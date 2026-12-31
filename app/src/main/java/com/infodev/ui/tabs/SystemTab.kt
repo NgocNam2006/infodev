@@ -1,16 +1,24 @@
 package com.infodev.ui.tabs
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -21,6 +29,7 @@ import com.infodev.ui.components.FeatureCheckRow
 import com.infodev.ui.components.InfoPairRow
 import com.infodev.ui.components.MonospaceBox
 import com.infodev.ui.components.TelemetryRow
+import com.infodev.ui.theme.BentoCardAlt
 import com.infodev.ui.theme.CyanAccent
 import com.infodev.ui.theme.EmeraldAccent
 import com.infodev.ui.theme.TextPrimary
@@ -47,11 +56,38 @@ fun SystemTab(sys: SystemInfo) {
         item {
             BentoCard(title = "Thông tin máy", accent = CyanAccent) {
                 Text(sys.deviceDisplayName, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(BentoCardAlt)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text("TÊN MÁY", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(sys.deviceDisplayName, color = CyanAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(0.75f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(BentoCardAlt)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text("MÃ MÁY", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(sys.model, color = EmeraldAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    }
+                }
                 Spacer(modifier = Modifier.height(10.dp))
-                InfoPairRow("Kiểu máy", sys.model, "Sản phẩm", sys.product)
-                InfoPairRow("Thiết bị", sys.device, "Bo mạch", sys.board)
+                InfoPairRow("Sản phẩm", sys.product, "Thiết bị", sys.device)
+                InfoPairRow("Bo mạch", sys.board, "SKU", sys.sku)
                 InfoPairRow("Nhà sản xuất", sys.manufacturer, "Thương hiệu", sys.brand)
-                TelemetryRow("SKU", sys.sku)
                 Spacer(modifier = Modifier.height(6.dp))
                 Text("Baseband", color = TextSecondary, fontSize = 12.sp)
                 Spacer(modifier = Modifier.height(4.dp))

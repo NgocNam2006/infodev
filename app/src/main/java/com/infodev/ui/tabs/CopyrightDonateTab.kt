@@ -33,11 +33,17 @@ import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Copyright
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Favorite
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,8 +56,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infodev.R
+import com.infodev.data.OtaReleaseInfo
+import com.infodev.data.OtaUpdater
 import com.infodev.ui.components.BentoCard
+import com.infodev.ui.components.OtaUpdateDialog
 import com.infodev.ui.components.TelemetryRow
+import kotlinx.coroutines.launch
 import com.infodev.ui.theme.CyanAccent
 import com.infodev.ui.theme.EmeraldAccent
 import com.infodev.ui.theme.ObsidianBg
@@ -65,6 +75,13 @@ import java.io.FileOutputStream
 @Composable
 fun CopyrightDonateTab() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var checkingOta by remember { mutableStateOf(false) }
+    var otaDialogRelease by remember { mutableStateOf<OtaReleaseInfo?>(null) }
+
+    if (otaDialogRelease != null) {
+        OtaUpdateDialog(release = otaDialogRelease!!, onDismiss = { otaDialogRelease = null })
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -73,7 +90,7 @@ fun CopyrightDonateTab() {
     ) {
         // 1. Copyright & Author Card
         item {
-            BentoCard(title = "Bản quyền & Tác giả", accent = CyanAccent, badge = "v0.2.3") {
+            BentoCard(title = "Bản quyền & Tác giả", accent = CyanAccent, badge = "v0.2.4") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
@@ -93,9 +110,39 @@ fun CopyrightDonateTab() {
                 Spacer(modifier = Modifier.height(12.dp))
                 TelemetryRow("Tác giả", "Hồ Ngọc Nam")
                 TelemetryRow("Package ID", "com.infodev")
-                TelemetryRow("Phiên bản", "0.2.3 (Official)")
+                TelemetryRow("Phiên bản", "0.2.4 (Official)")
                 TelemetryRow("Nền tảng", "Kotlin • Jetpack Compose • Glance")
                 Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    enabled = !checkingOta,
+                    onClick = {
+                        checkingOta = true
+                        scope.launch {
+                            val res = OtaUpdater.checkLatestRelease(context)
+                            checkingOta = false
+                            res.onSuccess { rel ->
+                                otaDialogRelease = rel
+                            }.onFailure { err ->
+                                Toast.makeText(context, "Lỗi kiểm tra OTA: ${err.message}", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = CyanAccent.copy(alpha = 0.16f),
+                        contentColor = CyanAccent
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Outlined.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (checkingOta) "Đang kiểm tra GitHub Releases..." else "Kiểm tra cập nhật OTA (GitHub)",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
                 Button(
                     onClick = {
                         val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/NgocNam2006/infodev"))
@@ -167,6 +214,36 @@ fun CopyrightDonateTab() {
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
+                Button(
+                    enabled = !checkingOta,
+                    onClick = {
+                        checkingOta = true
+                        scope.launch {
+                            val res = OtaUpdater.checkLatestRelease(context)
+                            checkingOta = false
+                            res.onSuccess { rel ->
+                                otaDialogRelease = rel
+                            }.onFailure { err ->
+                                Toast.makeText(context, "Lỗi kiểm tra OTA: ${err.message}", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = CyanAccent.copy(alpha = 0.16f),
+                        contentColor = CyanAccent
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Outlined.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (checkingOta) "Đang kiểm tra GitHub Releases..." else "Kiểm tra cập nhật OTA (GitHub)",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
                 Button(
                     onClick = { saveQrToGallery(context) },
                     colors = ButtonDefaults.buttonColors(

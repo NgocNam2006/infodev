@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infodev.model.DeviceDashboardState
 import com.infodev.ui.components.BentoCard
+import com.infodev.ui.components.ChipTag
 import com.infodev.ui.components.NeonWaveformChart
 import com.infodev.ui.components.TelemetryGauge
 import com.infodev.ui.components.TelemetryRow
@@ -95,6 +96,14 @@ fun DashboardTab(
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ChipTag("Mã: ${sys.model}", EmeraldAccent)
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "${hw.socName} (${hw.socCode})",
                             color = CyanAccent,

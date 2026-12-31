@@ -65,8 +65,26 @@ object SystemCollector {
         val romInfo = detectRomInfo()
         val deepBootloader = detectDeepBootloader(romInfo.type == "ROM Mod", rootExists)
 
+        val mfg = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
+        val marketName = listOf(
+            getSystemProperty("ro.product.marketname"),
+            getSystemProperty("ro.product.odm.marketname"),
+            getSystemProperty("ro.product.vendor.marketname"),
+            getSystemProperty("ro.oppo.market.name"),
+            getSystemProperty("ro.vivo.market.name"),
+            getSystemProperty("ro.config.marketing_name"),
+            getSystemProperty("persist.sys.device_name"),
+            runCatching { Settings.Global.getString(context.contentResolver, "device_name") }.getOrNull().orEmpty()
+        ).firstOrNull { it.isNotBlank() } ?: Build.MODEL
+
+        val fullDisplayName = if (marketName.startsWith(mfg, ignoreCase = true)) {
+            marketName
+        } else {
+            "$mfg $marketName"
+        }
+
         return SystemInfo(
-            deviceDisplayName = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}",
+            deviceDisplayName = fullDisplayName,
             model = Build.MODEL,
             product = Build.PRODUCT,
             device = Build.DEVICE,
@@ -314,10 +332,10 @@ object SystemCollector {
         val minutes = (totalSec % 3600) / 60
         val seconds = totalSec % 60
         return buildString {
-            if (days > 0) append("${days}ngày ")
-            if (hours > 0) append("${hours}giờ ")
-            if (minutes > 0) append("${minutes}phút ")
-            append("${seconds}giây")
+            if (days > 0) append("${days}d ")
+            if (hours > 0) append("${hours}h ")
+            if (minutes > 0) append("${minutes}p ")
+            append("${seconds}s")
         }.trim()
     }
 

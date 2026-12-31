@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.SettingsSuggest
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.WifiTethering
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -46,18 +47,23 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.infodev.data.OtaReleaseInfo
+import com.infodev.data.OtaUpdater
 import com.infodev.ui.DeviceViewModel
+import com.infodev.ui.components.OtaUpdateDialog
 import com.infodev.ui.components.SegmentedPillBar
 import com.infodev.ui.tabs.BatteryTab
 import com.infodev.ui.tabs.CameraTab
@@ -97,10 +103,26 @@ private data class NavItem(val label: String, val icon: ImageVector)
 @Composable
 fun MainScreen(vm: DeviceViewModel = viewModel()) {
     val state by vm.state.collectAsState()
+    val context = LocalContext.current
     var selectedNav by remember { mutableIntStateOf(0) }
     var connSubTab by remember { mutableIntStateOf(0) }
     var sensorSubTab by remember { mutableIntStateOf(0) }
     var sysSubTab by remember { mutableIntStateOf(0) }
+    var otaRelease by remember { mutableStateOf<OtaReleaseInfo?>(null) }
+    var showOtaDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        OtaUpdater.checkLatestRelease(context).onSuccess { rel ->
+            otaRelease = rel
+            if (rel.isUpdateAvailable) {
+                showOtaDialog = true
+            }
+        }
+    }
+
+    if (showOtaDialog && otaRelease != null) {
+        OtaUpdateDialog(release = otaRelease!!, onDismiss = { showOtaDialog = false })
+    }
 
     val navItems = listOf(
         NavItem("Tổng quan", Icons.Outlined.Dashboard),
@@ -157,7 +179,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 border = BorderStroke(1.dp, CyanAccent.copy(alpha = 0.4f))
                             ) {
                                 Text(
-                                    text = "v0.2.3",
+                                    text = "v0.2.4",
                                     color = EmeraldAccent,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
@@ -176,6 +198,34 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        if (otaRelease?.isUpdateAvailable == true) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = EmeraldAccent.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.5f)),
+                                modifier = Modifier.clickable { showOtaDialog = true }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.SystemUpdate,
+                                        contentDescription = "OTA Update",
+                                        tint = EmeraldAccent,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = otaRelease!!.tagName,
+                                        color = EmeraldAccent,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                }
+                            }
+                        }
                         Surface(
                             shape = RoundedCornerShape(50),
                             color = RoseAccent.copy(alpha = 0.14f),

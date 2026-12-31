@@ -21,11 +21,13 @@ class DeviceInfoWidget : GlanceAppWidget() {
         val hw = HardwareCollector.collect(context)
         provideContent {
             WidgetCard(title = "Thiết bị", subtitle = "API ${sys.apiLevel}", accent = WidgetCyan) {
-                WidgetModuleTile(
-                    label = sys.romType,
-                    value = sys.deviceDisplayName,
-                    valueColor = WidgetCyan,
-                    modifier = GlanceModifier.fillMaxWidth()
+                WidgetModuleRow(
+                    leftLabel = "Tên máy",
+                    leftValue = sys.deviceDisplayName,
+                    leftColor = WidgetCyan,
+                    rightLabel = "Mã máy",
+                    rightValue = sys.model,
+                    rightColor = WidgetEmerald
                 )
                 Spacer(modifier = GlanceModifier.height(6.dp))
                 WidgetModuleRow(
@@ -185,7 +187,7 @@ class OverviewWidget : GlanceAppWidget() {
         val bat = BatteryNetworkCollector.collectBattery(context)
         val net = BatteryNetworkCollector.collectNetwork(context)
         provideContent {
-            WidgetCard(title = sys.deviceDisplayName, subtitle = sys.androidVersion, accent = WidgetCyan) {
+            WidgetCard(title = sys.deviceDisplayName, subtitle = sys.model, accent = WidgetCyan) {
                 WidgetModuleRow(
                     leftLabel = "Pin (${bat.statusText})",
                     leftValue = "${bat.percent}% • ${String.format("%.0f°C", bat.temperatureC)}",
