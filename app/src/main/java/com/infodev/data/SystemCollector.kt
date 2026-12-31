@@ -129,30 +129,43 @@ object SystemCollector {
         val codeSource = listOf(hyperOsVer, incremental, Build.DISPLAY, Build.FINGERPRINT).firstOrNull { it.isNotEmpty() } ?: Build.DISPLAY
 
         // 1. Custom / Mod ROM checks
+        val isHyperOsMismatch = hyperOsVer.isNotEmpty() && incremental.isNotEmpty() && hyperOsVer != incremental
+        val isNonStandardHyperOsCode = hyperOsVer.isNotEmpty() && !Regex(".*\\.[A-Z]{4}(CN|MI|EU|IN|RU|ID|TW|TR|JP|KR)XM$").matches(hyperOsVer)
+
         val customName = when {
             lineageVer.isNotEmpty() -> "LineageOS" to lineageVer
             crDroidVer.isNotEmpty() -> "crDroid" to crDroidVer
             evoVer.isNotEmpty() -> "Evolution X" to evoVer
             pixelOsVer.isNotEmpty() -> "PixelOS" to pixelOsVer
             customVer.isNotEmpty() -> "Custom ROM" to customVer
+            Regex(".*\\.VS\\d+.*", RegexOption.IGNORE_CASE).matches(hyperOsVer) ||
+                hyperOsVer.contains("vsteam", true) || Build.DISPLAY.contains("vsteam", true) ->
+                "VsTeam • HyperOS" to buildHyperOsModVersion(hyperOsVer, incremental)
+            hyperOsVer.contains("elite", true) || Build.DISPLAY.contains("elite", true) ->
+                "EliteROM • HyperOS" to buildHyperOsModVersion(hyperOsVer, incremental)
+            hyperOsVer.contains("pulse", true) || Build.DISPLAY.contains("pulse", true) ->
+                "Pulse • HyperOS" to buildHyperOsModVersion(hyperOsVer, incremental)
             Build.FINGERPRINT.contains("xiaomi.eu", true) || buildHost.contains("xiaomi.eu", true) || custVariant.equals("eu", true) ->
-                "Xiaomi.eu (Mod)" to (hyperOsVer.ifEmpty { incremental.ifEmpty { Build.DISPLAY } })
+                "Xiaomi.eu" to buildHyperOsModVersion(hyperOsVer, incremental)
+            isHyperOsMismatch || isNonStandardHyperOsCode ->
+                "HyperOS Mod" to buildHyperOsModVersion(hyperOsVer, incremental)
             Build.TAGS?.contains("test-keys", true) == true || Build.TYPE != "user" ->
-                "ROM Mod / Custom (${Build.TYPE})" to (hyperOsVer.ifEmpty { incremental.ifEmpty { Build.DISPLAY } })
+                "Custom (${Build.TYPE})" to (hyperOsVer.ifEmpty { incremental.ifEmpty { Build.DISPLAY } })
             else -> null
         }
 
         // 2. Region detection (Xiaomi 7-char code, Samsung CSC, or hardware HWC)
+        val regionSource = listOf(incremental, hyperOsVer, Build.FINGERPRINT).joinToString(" ")
         val region = when {
-            Regex(".*CN[A-Z]{2}$").matches(hyperOsVer) || Regex(".*CN[A-Z]{2}").containsMatchIn(Build.FINGERPRINT) -> "China (Nội địa TQ)"
-            Regex(".*MI[A-Z]{2}$").matches(hyperOsVer) || Regex(".*MI[A-Z]{2}").containsMatchIn(Build.FINGERPRINT) -> "Global (Quốc tế)"
-            Regex(".*EU[A-Z]{2}$").matches(hyperOsVer) || Regex(".*EU[A-Z]{2}").containsMatchIn(Build.FINGERPRINT) -> "EEA / EU (Châu Âu)"
-            Regex(".*IN[A-Z]{2}$").matches(hyperOsVer) || Regex(".*IN[A-Z]{2}").containsMatchIn(Build.FINGERPRINT) -> "India (Ấn Độ)"
-            Regex(".*RU[A-Z]{2}$").matches(hyperOsVer) || Regex(".*RU[A-Z]{2}").containsMatchIn(Build.FINGERPRINT) -> "Russia (Nga)"
-            Regex(".*ID[A-Z]{2}$").matches(hyperOsVer) || Regex(".*ID[A-Z]{2}").containsMatchIn(Build.FINGERPRINT) -> "Indonesia"
-            Regex(".*TW[A-Z]{2}$").matches(hyperOsVer) || Regex(".*TW[A-Z]{2}").containsMatchIn(Build.FINGERPRINT) -> "Taiwan (Đài Loan)"
-            Regex(".*TR[A-Z]{2}$").matches(hyperOsVer) || Regex(".*TR[A-Z]{2}").containsMatchIn(Build.FINGERPRINT) -> "Turkey (Thổ Nhĩ Kỳ)"
-            Regex(".*JP[A-Z]{2}$").matches(hyperOsVer) || Regex(".*JP[A-Z]{2}").containsMatchIn(Build.FINGERPRINT) -> "Japan (Nhật Bản)"
+            Regex("CN[A-Z]{2}").containsMatchIn(regionSource) -> "China (Nội địa TQ)"
+            Regex("MI[A-Z]{2}").containsMatchIn(regionSource) -> "Global (Quốc tế)"
+            Regex("EU[A-Z]{2}").containsMatchIn(regionSource) -> "EEA / EU (Châu Âu)"
+            Regex("IN[A-Z]{2}").containsMatchIn(regionSource) -> "India (Ấn Độ)"
+            Regex("RU[A-Z]{2}").containsMatchIn(regionSource) -> "Russia (Nga)"
+            Regex("ID[A-Z]{2}").containsMatchIn(regionSource) -> "Indonesia"
+            Regex("TW[A-Z]{2}").containsMatchIn(regionSource) -> "Taiwan (Đài Loan)"
+            Regex("TR[A-Z]{2}").containsMatchIn(regionSource) -> "Turkey (Thổ Nhĩ Kỳ)"
+            Regex("JP[A-Z]{2}").containsMatchIn(regionSource) -> "Japan (Nhật Bản)"
             hwc.equals("CN", true) -> "China (Nội địa)"
             hwc.equals("GL", true) || hwc.equals("GLOBAL", true) -> "Global (Quốc tế)"
             else -> getSystemProperty("ro.csc.country_code").ifEmpty { "Quốc tế / Mặc định" }
@@ -188,6 +201,15 @@ object SystemCollector {
             region = region,
             version = versionStr
         )
+    }
+
+    private fun buildHyperOsModVersion(hyperOsVer: String, incremental: String): String {
+        val main = hyperOsVer.ifEmpty { incremental.ifEmpty { Build.DISPLAY } }
+        return if (hyperOsVer.isNotEmpty() && incremental.isNotEmpty() && hyperOsVer != incremental) {
+            "$main (Base: $incremental)"
+        } else {
+            main
+        }
     }
 
     fun collectAppCounts(context: Context): AppCounts {
