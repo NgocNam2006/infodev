@@ -120,7 +120,9 @@ data class SystemInfo(
     val romType: String = "",
     val romRegion: String = "",
     val romVersion: String = "",
-    val romBuildTags: String = ""
+    val romBuildTags: String = "",
+    val bootloaderDetails: String = "",
+    val verifiedBootState: String = ""
 )
 
 data class BatteryInfo(

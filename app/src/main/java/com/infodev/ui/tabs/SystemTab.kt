@@ -89,7 +89,10 @@ fun SystemTab(sys: SystemInfo) {
                 FeatureCheckRow("Phân vùng động", sys.dynamicPartitions)
                 FeatureCheckRow("Cập nhật liền mạch (A/B)", sys.seamlessUpdates)
                 TelemetryRow("Khe hoạt động", sys.activeSlot)
-                TelemetryRow("Bootloader", sys.bootloaderState)
+                TelemetryRow("Bootloader", sys.bootloaderState, if (sys.bootloaderState.contains("mở khóa", true)) com.infodev.ui.theme.AmberAccent else EmeraldAccent)
+                if (sys.bootloaderDetails.isNotEmpty()) {
+                    MonospaceBox(sys.bootloaderDetails)
+                }
                 TelemetryRow("Quyền Root", sys.rootAccess)
             }
         }

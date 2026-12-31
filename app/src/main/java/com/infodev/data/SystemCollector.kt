@@ -61,8 +61,9 @@ object SystemCollector {
             ""
         }
 
-        val rootExists = listOf("/system/bin/su", "/system/xbin/su", "/sbin/su").any { File(it).exists() }
+        val rootExists = listOf("/system/bin/su", "/system/xbin/su", "/sbin/su", "/data/adb/ksu", "/data/adb/magisk", "/data/adb/ap").any { File(it).exists() }
         val romInfo = detectRomInfo()
+        val deepBootloader = detectDeepBootloader(romInfo.type == "ROM Mod", rootExists)
 
         return SystemInfo(
             deviceDisplayName = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}",
@@ -88,8 +89,8 @@ object SystemCollector {
             dynamicPartitions = dynamicPart,
             seamlessUpdates = abUpdate,
             activeSlot = activeSlot.ifEmpty { "Không áp dụng" },
-            bootloaderState = bootloaderText,
-            rootAccess = if (rootExists) "Đã root" else "Thiết bị chưa root",
+            bootloaderState = deepBootloader.status,
+            rootAccess = if (rootExists) "Đã phát hiện Root / ADB-SU" else "Không phát hiện su",
             playServicesVersion = playServicesVersion,
             javaVm = System.getProperty("java.vm.version")?.let { "ART $it" } ?: "ART",
             language = "${Locale.getDefault().displayLanguage} (${Locale.getDefault().displayCountry})",
@@ -105,7 +106,57 @@ object SystemCollector {
             romType = romInfo.type,
             romRegion = romInfo.region,
             romVersion = romInfo.version,
-            romBuildTags = "${Build.TAGS ?: "unknown"} • ${Build.TYPE}"
+            romBuildTags = "${Build.TAGS ?: "unknown"} • ${Build.TYPE}",
+            bootloaderDetails = deepBootloader.details,
+            verifiedBootState = deepBootloader.verifiedState
+        )
+    }
+
+    private data class BootloaderCheck(val status: String, val verifiedState: String, val details: String)
+
+    private fun detectDeepBootloader(isModRom: Boolean, rootExists: Boolean): BootloaderCheck {
+        val flashLocked = getSystemProperty("ro.boot.flash.locked")
+        val verifiedBoot = getSystemProperty("ro.boot.verifiedbootstate")
+        val vbmetaState = getSystemProperty("ro.boot.vbmeta.device_state")
+        val verityMode = getSystemProperty("ro.boot.veritymode")
+        val oemUnlock = getSystemProperty("sys.oem_unlock_allowed")
+        val cmdline = runCatching { File("/proc/cmdline").readText() }.getOrDefault("")
+
+        val cmdUnlocked = cmdline.contains("androidboot.flash.locked=0") ||
+            cmdline.contains("androidboot.verifiedbootstate=orange") ||
+            cmdline.contains("androidboot.verifiedbootstate=yellow") ||
+            cmdline.contains("androidboot.vbmeta.device_state=unlocked")
+
+        val propUnlocked = flashLocked == "0" ||
+            verifiedBoot.equals("orange", true) ||
+            verifiedBoot.equals("yellow", true) ||
+            vbmetaState.equals("unlocked", true) ||
+            verityMode.equals("disabled", true)
+
+        val keyboxOrModSpoof = (isModRom || rootExists) && (flashLocked == "1" || verifiedBoot.equals("green", true))
+
+        val status = when {
+            cmdUnlocked || propUnlocked -> "Đã mở khóa (Unlocked)"
+            keyboxOrModSpoof -> "Đã mở khóa (Nghi giả mạo / Keybox Spoof)"
+            flashLocked == "1" && verifiedBoot.equals("green", true) -> "Đã khóa (Locked • Green)"
+            flashLocked == "1" -> "Đã khóa (Locked)"
+            else -> "Không xác định"
+        }
+
+        val details = buildString {
+            append("flash.locked=${flashLocked.ifEmpty { "?" }}")
+            append(" | verifiedboot=${verifiedBoot.ifEmpty { "?" }}")
+            append(" | verity=${verityMode.ifEmpty { "?" }}")
+            if (vbmetaState.isNotEmpty()) append(" | vbmeta=$vbmetaState")
+            if (oemUnlock.isNotEmpty()) append(" | oem_unlock=$oemUnlock")
+            if (cmdUnlocked) append(" | cmdline=unlocked")
+            if (keyboxOrModSpoof) append(" | cross-check=ROM Mod/Root")
+        }
+
+        return BootloaderCheck(
+            status = status,
+            verifiedState = verifiedBoot.ifEmpty { "Không rõ" },
+            details = details
         )
     }
 
