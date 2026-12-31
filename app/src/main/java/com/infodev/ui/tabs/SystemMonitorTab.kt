@@ -583,14 +583,14 @@ private fun MonitorChartCard(
             ) {
                 Column(
                     modifier = Modifier
-                        .width(52.dp)
+                        .width(60.dp)
                         .height(104.dp),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     val mid = (minVal + maxVal) / 2f
-                    Text("${maxVal.toInt()}$unit", color = TextSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                    Text("${mid.toInt()}$unit", color = TextSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                    Text("${minVal.toInt()}$unit", color = TextSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                    Text("${maxVal.toInt()}$unit", color = TextSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
+                    Text("${mid.toInt()}$unit", color = TextSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
+                    Text("${minVal.toInt()}$unit", color = TextSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
                 }
                 Box(
                     modifier = Modifier
@@ -660,7 +660,7 @@ private fun MonitorChartCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 52.dp),
+                    .padding(start = 60.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text("$winLabel trước", color = TextSecondary, fontSize = 10.sp)

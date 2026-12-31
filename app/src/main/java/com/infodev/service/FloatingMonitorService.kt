@@ -39,7 +39,7 @@ class FloatingMonitorService : Service() {
             val zones = CameraSensorCollector.collectThermalZones(bat.temperatureC)
             val cpuTemp = zones.firstOrNull { it.type.contains("CPU", true) }?.tempC ?: bat.temperatureC
             infoText?.text = "CPU ${hw.cpuLoadPercent}% • ${String.format("%.0f°C", cpuTemp)} • RAM ${hw.ramPercent}% • ${bat.currentMa}mA"
-            handler.postDelayed(this, 1500L)
+            handler.postDelayed(this, 750L)
         }
     }
 

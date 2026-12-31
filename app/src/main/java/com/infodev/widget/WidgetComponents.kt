@@ -66,9 +66,9 @@ fun WidgetCard(
         modifier = GlanceModifier
             .fillMaxSize()
             .background(WidgetBg)
-            .cornerRadius(20.dp)
+            .cornerRadius(18.dp)
             .clickable(actionStartActivity<MainActivity>())
-            .padding(12.dp),
+            .padding(10.dp),
         verticalAlignment = Alignment.Top
     ) {
         Row(
@@ -78,27 +78,29 @@ fun WidgetCard(
         ) {
             Text(
                 text = title.uppercase(),
-                style = TextStyle(color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                style = TextStyle(color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                maxLines = 1
             )
             Spacer(modifier = GlanceModifier.defaultWeight())
             if (subtitle.isNotEmpty()) {
                 Text(
                     text = subtitle,
-                    style = TextStyle(color = WidgetMuted, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                    style = TextStyle(color = WidgetMuted, fontSize = 9.sp, fontWeight = FontWeight.Medium),
+                    maxLines = 1
                 )
-                Spacer(modifier = GlanceModifier.width(6.dp))
+                Spacer(modifier = GlanceModifier.width(4.dp))
             }
             Text(
                 text = "↻",
-                style = TextStyle(color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                style = TextStyle(color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold),
                 modifier = GlanceModifier
                     .background(WidgetModuleBg)
-                    .cornerRadius(8.dp)
+                    .cornerRadius(6.dp)
                     .clickable(actionRunCallback<RefreshAllWidgetsAction>())
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .padding(horizontal = 5.dp, vertical = 1.dp)
             )
         }
-        Spacer(modifier = GlanceModifier.height(8.dp))
+        Spacer(modifier = GlanceModifier.height(6.dp))
         content()
     }
 }
@@ -113,19 +115,20 @@ fun WidgetModuleTile(
     Column(
         modifier = modifier
             .background(WidgetModuleBg)
-            .cornerRadius(12.dp)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .cornerRadius(10.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label.uppercase(),
-            style = TextStyle(color = WidgetMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            style = TextStyle(color = WidgetMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold),
+            maxLines = 1
         )
-        Spacer(modifier = GlanceModifier.height(3.dp))
+        Spacer(modifier = GlanceModifier.height(2.dp))
         Text(
             text = value,
-            style = TextStyle(color = valueColor, fontSize = 13.sp, fontWeight = FontWeight.Bold),
-            maxLines = 1
+            style = TextStyle(color = valueColor, fontSize = 11.sp, fontWeight = FontWeight.Bold),
+            maxLines = 2
         )
     }
 }

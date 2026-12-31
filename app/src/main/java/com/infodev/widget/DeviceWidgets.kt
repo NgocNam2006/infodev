@@ -245,9 +245,9 @@ class TerminalWidget : GlanceAppWidget() {
                 modifier = GlanceModifier
                     .fillMaxSize()
                     .background(WidgetBg)
-                    .cornerRadius(20.dp)
+                    .cornerRadius(18.dp)
                     .clickable(actionStartActivity<MainActivity>())
-                    .padding(14.dp)
+                    .padding(10.dp)
             ) {
                 Row(
                     modifier = GlanceModifier.fillMaxWidth(),
@@ -292,13 +292,14 @@ class TerminalWidget : GlanceAppWidget() {
 private fun TermLine(key: String, value: String, color: androidx.glance.unit.ColorProvider) {
     Row(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 1.dp)) {
         Text(
-            text = key.padEnd(8, ' ') + ": ",
-            style = TextStyle(color = WidgetMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            text = key.padEnd(7, ' ') + ": ",
+            style = TextStyle(color = WidgetMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace),
+            maxLines = 1
         )
         Text(
             text = value,
-            style = TextStyle(color = color, fontSize = 11.sp, fontFamily = FontFamily.Monospace),
-            maxLines = 1
+            style = TextStyle(color = color, fontSize = 10.sp, fontFamily = FontFamily.Monospace),
+            maxLines = 2
         )
     }
 }
@@ -324,15 +325,18 @@ class RamRingWidget : GlanceAppWidget() {
                 ) {
                     Text(
                         text = "${hw.ramPercent}%",
-                        style = TextStyle(color = WidgetEmerald, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        style = TextStyle(color = WidgetEmerald, fontSize = 20.sp, fontWeight = FontWeight.Bold),
+                        maxLines = 1
                     )
                     Text(
-                        text = String.format("%.2fG / %.2fG", hw.ramUsedGb, hw.ramTotalGb),
-                        style = TextStyle(color = WidgetDark, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                        text = String.format("%.1fG / %.1fG", hw.ramUsedGb, hw.ramTotalGb),
+                        style = TextStyle(color = WidgetDark, fontSize = 10.sp, fontFamily = FontFamily.Monospace),
+                        maxLines = 1
                     )
                     Text(
-                        text = String.format("Trống %.2fG", hw.ramFreeGb),
-                        style = TextStyle(color = WidgetMuted, fontSize = 10.sp)
+                        text = String.format("Trống %.1fG", hw.ramFreeGb),
+                        style = TextStyle(color = WidgetMuted, fontSize = 9.sp),
+                        maxLines = 1
                     )
                 }
             }

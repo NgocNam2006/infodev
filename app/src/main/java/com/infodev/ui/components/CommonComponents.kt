@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -169,14 +170,14 @@ fun TelemetryRow(label: String, value: String, valueColor: Color = TextPrimary) 
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 5.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
             color = TextSecondary,
             fontSize = 13.sp,
-            modifier = Modifier.weight(0.45f)
+            modifier = Modifier.weight(0.38f)
         )
         Text(
             text = value,
@@ -184,7 +185,8 @@ fun TelemetryRow(label: String, value: String, valueColor: Color = TextPrimary) 
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             fontFamily = FontFamily.Monospace,
-            modifier = Modifier.weight(0.55f)
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(0.62f)
         )
     }
 }
