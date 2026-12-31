@@ -123,7 +123,9 @@ data class SystemInfo(
     val romVersion: String = "",
     val romBuildTags: String = "",
     val bootloaderDetails: String = "",
-    val verifiedBootState: String = ""
+    val verifiedBootState: String = "",
+    val fastbootSerial: String = "N/A",
+    val shizukuGranted: Boolean = false
 )
 
 data class BatteryInfo(

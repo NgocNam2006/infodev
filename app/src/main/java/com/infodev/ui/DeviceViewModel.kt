@@ -2,6 +2,7 @@ package com.infodev.ui
 
 import android.app.Application
 import android.content.Context
+import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -12,9 +13,11 @@ import androidx.lifecycle.viewModelScope
 import com.infodev.data.BatteryNetworkCollector
 import com.infodev.data.CameraSensorCollector
 import com.infodev.data.HardwareCollector
+import com.infodev.data.ShizukuHelper
 import com.infodev.data.SystemCollector
 import com.infodev.model.DeviceDashboardState
 import com.infodev.model.MonitorSample
+import rikka.shizuku.Shizuku
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,8 +34,19 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
 
     private val sensorManager = application.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val liveValues = ConcurrentHashMap<Int, List<Float>>()
+    @Volatile
+    private var cachedFastbootSerial: String? = null
+
+    private val shizukuPermListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+        if (requestCode == ShizukuHelper.SHIZUKU_REQ_CODE && grantResult == PackageManager.PERMISSION_GRANTED) {
+            viewModelScope.launch(Dispatchers.IO) {
+                cachedFastbootSerial = ShizukuHelper.readFastbootSerial()
+            }
+        }
+    }
 
     init {
+        runCatching { Shizuku.addRequestPermissionResultListener(shizukuPermListener) }
         registerLiveSensors()
         loadStaticAndStartPolling()
     }
@@ -79,7 +93,16 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
 
             while (isActive) {
                 val hardware = HardwareCollector.collect(ctx)
-                val system = SystemCollector.collect(ctx)
+                val shizukuGranted = ShizukuHelper.hasPermission()
+                if ((shizukuGranted || ShizukuHelper.hasRootBinary()) && cachedFastbootSerial == null) {
+                    cachedFastbootSerial = ShizukuHelper.readFastbootSerial()
+                }
+                val serialReady = !cachedFastbootSerial.isNullOrBlank()
+                val rawSystem = SystemCollector.collect(ctx)
+                val system = rawSystem.copy(
+                    shizukuGranted = shizukuGranted || serialReady,
+                    fastbootSerial = if (serialReady) cachedFastbootSerial!! else "N/A"
+                )
                 val battery = BatteryNetworkCollector.collectBattery(ctx)
                 val network = BatteryNetworkCollector.collectNetwork(ctx)
                 val thermalZones = CameraSensorCollector.collectThermalZones(battery.temperatureC)
@@ -156,5 +179,6 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
     override fun onCleared() {
         super.onCleared()
         sensorManager.unregisterListener(this)
+        runCatching { Shizuku.removeRequestPermissionResultListener(shizukuPermListener) }
     }
 }

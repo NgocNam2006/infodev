@@ -37,10 +37,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.infodev.data.ShizukuHelper
 import com.infodev.model.DeviceDashboardState
 import com.infodev.ui.components.BentoCard
 import com.infodev.ui.components.ChipTag
@@ -66,6 +68,7 @@ fun DashboardTab(
     val bat = state.battery
     val net = state.network
     val sys = state.system
+    val context = LocalContext.current
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -103,6 +106,23 @@ fun DashboardTab(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             ChipTag("Mã: ${sys.model}", EmeraldAccent)
+                        }
+                        Spacer(modifier = Modifier.height(5.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = !sys.shizukuGranted) {
+                                    ShizukuHelper.requestPermission(context)
+                                }
+                        ) {
+                            ChipTag(
+                                text = if (sys.shizukuGranted) {
+                                    "Serial fastboot: ${sys.fastbootSerial}"
+                                } else {
+                                    "Serial fastboot: N/A (Bấm cấp Shizuku / Root)"
+                                },
+                                color = if (sys.shizukuGranted) CyanAccent else AmberAccent
+                            )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(

@@ -1,6 +1,7 @@
 package com.infodev.ui.tabs
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -18,10 +19,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.infodev.data.ShizukuHelper
 import com.infodev.model.SystemInfo
 import com.infodev.ui.components.BentoCard
 import com.infodev.ui.components.ChipTag
@@ -29,6 +32,7 @@ import com.infodev.ui.components.FeatureCheckRow
 import com.infodev.ui.components.InfoPairRow
 import com.infodev.ui.components.MonospaceBox
 import com.infodev.ui.components.TelemetryRow
+import com.infodev.ui.theme.AmberAccent
 import com.infodev.ui.theme.BentoCardAlt
 import com.infodev.ui.theme.CyanAccent
 import com.infodev.ui.theme.EmeraldAccent
@@ -39,6 +43,7 @@ import com.infodev.ui.theme.VioletAccent
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SystemTab(sys: SystemInfo) {
+    val context = LocalContext.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(14.dp),
@@ -83,6 +88,27 @@ fun SystemTab(sys: SystemInfo) {
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(sys.model, color = EmeraldAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                     }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(BentoCardAlt)
+                        .clickable(enabled = !sys.shizukuGranted) {
+                            ShizukuHelper.requestPermission(context)
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text("SERIAL FASTBOOT (SHIZUKU / ROOT)", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (sys.shizukuGranted) sys.fastbootSerial else "N/A (Bấm cấp Shizuku / Root)",
+                        color = if (sys.shizukuGranted) CyanAccent else AmberAccent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 InfoPairRow("Sản phẩm", sys.product, "Thiết bị", sys.device)
