@@ -90,7 +90,7 @@ fun CopyrightDonateTab() {
     ) {
         // 1. Copyright & Author Card
         item {
-            BentoCard(title = "Bản quyền & Tác giả", accent = CyanAccent, badge = "v0.2.6.1") {
+            BentoCard(title = "Bản quyền & Tác giả", accent = CyanAccent, badge = "v0.2.6.2") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
@@ -110,7 +110,7 @@ fun CopyrightDonateTab() {
                 Spacer(modifier = Modifier.height(12.dp))
                 TelemetryRow("Tác giả", "Hồ Ngọc Nam")
                 TelemetryRow("Package ID", "com.infodev")
-                TelemetryRow("Phiên bản", "0.2.6.1 (Official)")
+                TelemetryRow("Phiên bản", "0.2.6.2 (Official)")
                 TelemetryRow("Nền tảng", "Kotlin • Jetpack Compose • Glance")
                 Spacer(modifier = Modifier.height(10.dp))
                 Button(
@@ -214,36 +214,6 @@ fun CopyrightDonateTab() {
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Button(
-                    enabled = !checkingOta,
-                    onClick = {
-                        checkingOta = true
-                        scope.launch {
-                            val res = OtaUpdater.checkLatestRelease(context)
-                            checkingOta = false
-                            res.onSuccess { rel ->
-                                otaDialogRelease = rel
-                            }.onFailure { err ->
-                                Toast.makeText(context, "Lỗi kiểm tra OTA: ${err.message}", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = CyanAccent.copy(alpha = 0.16f),
-                        contentColor = CyanAccent
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Outlined.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (checkingOta) "Đang kiểm tra GitHub Releases..." else "Kiểm tra cập nhật OTA (GitHub)",
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
                 Button(
                     onClick = { saveQrToGallery(context) },
                     colors = ButtonDefaults.buttonColors(
