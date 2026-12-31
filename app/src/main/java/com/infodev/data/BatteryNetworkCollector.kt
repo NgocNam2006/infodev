@@ -1,4 +1,4 @@
-package com.deviceinfo.thongtinthietbi.data
+package com.infodev.data
 
 import android.Manifest
 import android.content.Context
@@ -13,9 +13,9 @@ import android.os.Build
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
-import com.deviceinfo.thongtinthietbi.model.BatteryInfo
-import com.deviceinfo.thongtinthietbi.model.NetworkInfo
-import com.deviceinfo.thongtinthietbi.model.SimInfo
+import com.infodev.model.BatteryInfo
+import com.infodev.model.NetworkInfo
+import com.infodev.model.SimInfo
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.NetworkInterface

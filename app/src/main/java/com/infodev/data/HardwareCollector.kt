@@ -1,4 +1,4 @@
-package com.deviceinfo.thongtinthietbi.data
+package com.infodev.data
 
 import android.app.ActivityManager
 import android.bluetooth.BluetoothAdapter
@@ -13,9 +13,9 @@ import android.os.StatFs
 import android.util.DisplayMetrics
 import android.view.Display
 import android.view.WindowManager
-import com.deviceinfo.thongtinthietbi.model.CpuCluster
-import com.deviceinfo.thongtinthietbi.model.CpuCoreFreq
-import com.deviceinfo.thongtinthietbi.model.HardwareInfo
+import com.infodev.model.CpuCluster
+import com.infodev.model.CpuCoreFreq
+import com.infodev.model.HardwareInfo
 import java.io.File
 import kotlin.math.pow
 import kotlin.math.sqrt

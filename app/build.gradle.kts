@@ -5,20 +5,30 @@ plugins {
 }
 
 android {
-    namespace = "com.deviceinfo.thongtinthietbi"
+    namespace = "com.infodev"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.deviceinfo.thongtinthietbi"
+        applicationId = "com.infodev"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "1.0.0"
+        versionName = "0.1.0-beta"
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = file("infodev-release.jks")
+            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "infodev2026"
+            keyAlias = System.getenv("KEY_ALIAS") ?: "infodev"
+            keyPassword = System.getenv("KEY_PASSWORD") ?: "infodev2026"
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

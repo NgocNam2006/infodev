@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer microchip frame -->
+    <path
+        android:strokeColor="#00E5FF"
+        android:strokeWidth="3.5"
+        android:fillColor="#00000000"
+        android:pathData="M34,30 L74,30 A4,4 0 0,1 78,34 L78,74 A4,4 0 0,1 74,78 L34,78 A4,4 0 0,1 30,74 L30,34 A4,4 0 0,1 34,30 Z" />
+    <!-- Top pins -->
+    <path android:strokeColor="#10B981" android:strokeWidth="3" android:strokeLineCap="round" android:pathData="M42,22 L42,30 M54,22 L54,30 M66,22 L66,30" />
+    <!-- Bottom pins -->
+    <path android:strokeColor="#10B981" android:strokeWidth="3" android:strokeLineCap="round" android:pathData="M42,78 L42,86 M54,78 L54,86 M66,78 L66,86" />
+    <!-- Left pins -->
+    <path android:strokeColor="#10B981" android:strokeWidth="3" android:strokeLineCap="round" android:pathData="M22,42 L30,42 M22,54 L30,54 M22,66 L30,66" />
+    <!-- Right pins -->
+    <path android:strokeColor="#10B981" android:strokeWidth="3" android:strokeLineCap="round" android:pathData="M78,42 L86,42 M78,54 L86,54 M78,66 L86,66" />
+    <!-- Inner info 'i' / telemetry pulse -->
+    <path
+        android:fillColor="#00E5FF"
+        android:pathData="M54,42 m-3.5,0 a3.5,3.5 0,1 1,7 0 a3.5,3.5 0,1 1,-7 0" />
+    <path
+        android:strokeColor="#00E5FF"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:pathData="M54,51 L54,67" />
+</vector>

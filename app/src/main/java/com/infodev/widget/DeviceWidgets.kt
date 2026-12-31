@@ -1,4 +1,4 @@
-package com.deviceinfo.thongtinthietbi.widget
+package com.infodev.widget
 
 import android.content.Context
 import androidx.compose.ui.unit.sp
@@ -9,9 +9,9 @@ import androidx.glance.appwidget.provideContent
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import com.deviceinfo.thongtinthietbi.data.BatteryNetworkCollector
-import com.deviceinfo.thongtinthietbi.data.HardwareCollector
-import com.deviceinfo.thongtinthietbi.data.SystemCollector
+import com.infodev.data.BatteryNetworkCollector
+import com.infodev.data.HardwareCollector
+import com.infodev.data.SystemCollector
 
 // 1. Widget Thông tin thiết bị
 class DeviceInfoWidget : GlanceAppWidget() {

@@ -1,0 +1,101 @@
+package com.infodev.ui.tabs
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.infodev.model.SystemInfo
+import com.infodev.ui.components.BentoCard
+import com.infodev.ui.components.ChipTag
+import com.infodev.ui.components.FeatureCheckRow
+import com.infodev.ui.components.InfoPairRow
+import com.infodev.ui.components.MonospaceBox
+import com.infodev.ui.components.TelemetryRow
+import com.infodev.ui.theme.CyanAccent
+import com.infodev.ui.theme.EmeraldAccent
+import com.infodev.ui.theme.TextPrimary
+import com.infodev.ui.theme.TextSecondary
+import com.infodev.ui.theme.VioletAccent
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SystemTab(sys: SystemInfo) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            BentoCard(title = "Thông tin máy", accent = CyanAccent) {
+                Text(sys.deviceDisplayName, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(10.dp))
+                InfoPairRow("Kiểu máy", sys.model, "Sản phẩm", sys.product)
+                InfoPairRow("Thiết bị", sys.device, "Bo mạch", sys.board)
+                InfoPairRow("Nhà sản xuất", sys.manufacturer, "Thương hiệu", sys.brand)
+                TelemetryRow("SKU", sys.sku)
+                Spacer(modifier = Modifier.height(6.dp))
+                Text("Baseband", color = TextSecondary, fontSize = 12.sp)
+                Spacer(modifier = Modifier.height(4.dp))
+                MonospaceBox(sys.baseband)
+            }
+        }
+
+        item {
+            BentoCard(title = "Hệ điều hành", accent = EmeraldAccent, badge = "API ${sys.apiLevel}") {
+                Text("${sys.androidVersion} (${sys.androidCodename})", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChipTag("API ${sys.apiLevel}", EmeraldAccent)
+                    ChipTag(sys.arch, CyanAccent)
+                    ChipTag(sys.instructionSet, VioletAccent)
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                TelemetryRow("Vá bảo mật", sys.securityPatch)
+                TelemetryRow("Bản dựng", sys.buildId)
+                TelemetryRow("Ngày tạo", sys.buildDate)
+                Spacer(modifier = Modifier.height(6.dp))
+                Text("Fingerprint", color = TextSecondary, fontSize = 12.sp)
+                Spacer(modifier = Modifier.height(4.dp))
+                MonospaceBox(sys.fingerprint)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text("Kernel", color = TextSecondary, fontSize = 12.sp)
+                Spacer(modifier = Modifier.height(4.dp))
+                MonospaceBox(sys.kernelVersion)
+            }
+        }
+
+        item {
+            BentoCard(title = "Cập nhật & Bảo mật", accent = VioletAccent) {
+                FeatureCheckRow("Project Treble", sys.projectTreble)
+                FeatureCheckRow("Phân vùng động", sys.dynamicPartitions)
+                FeatureCheckRow("Cập nhật liền mạch (A/B)", sys.seamlessUpdates)
+                TelemetryRow("Khe hoạt động", sys.activeSlot)
+                TelemetryRow("Bootloader", sys.bootloaderState)
+                TelemetryRow("Quyền Root", sys.rootAccess)
+            }
+        }
+
+        item {
+            BentoCard(title = "Môi trường & Widevine DRM", accent = CyanAccent) {
+                TelemetryRow("Google Play Services", sys.playServicesVersion)
+                TelemetryRow("Máy ảo Java", sys.javaVm)
+                TelemetryRow("Ngôn ngữ", sys.language)
+                TelemetryRow("Múi giờ", sys.timezone)
+                TelemetryRow("Gỡ lỗi USB", if (sys.usbDebugging) "Đã bật" else "Đã tắt")
+                TelemetryRow("Widevine", "${sys.widevineVendor} (${sys.widevineSecurityLevel})")
+                TelemetryRow("Phiên bản DRM", sys.widevineVersion)
+                TelemetryRow("HDCP tối đa", sys.widevineHdcp)
+            }
+        }
+    }
+}

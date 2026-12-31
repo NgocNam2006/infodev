@@ -1,4 +1,4 @@
-package com.deviceinfo.thongtinthietbi.data
+package com.infodev.data
 
 import android.content.Context
 import android.hardware.Sensor
@@ -8,8 +8,10 @@ import android.hardware.camera2.CameraManager
 import android.hardware.camera2.params.StreamConfigurationMap
 import android.media.CamcorderProfile
 import android.os.Build
-import com.deviceinfo.thongtinthietbi.model.CameraDetail
-import com.deviceinfo.thongtinthietbi.model.SensorDetail
+import com.infodev.model.CameraDetail
+import com.infodev.model.SensorDetail
+import com.infodev.model.ThermalZoneInfo
+import java.io.File
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -132,6 +134,7 @@ object CameraSensorCollector {
                 vendor = sensor.vendor,
                 type = sensor.type,
                 typeName = mapSensorTypeName(sensor.type, sensor.stringType),
+                category = mapSensorCategory(sensor.type, sensor.stringType),
                 resolution = sensor.resolution,
                 maxRange = sensor.maximumRange,
                 powerMa = sensor.power,
@@ -140,10 +143,63 @@ object CameraSensorCollector {
         }
     }
 
+    fun collectThermalZones(batteryTempC: Double): List<ThermalZoneInfo> {
+        val zones = mutableListOf<ThermalZoneInfo>()
+        if (batteryTempC > 0.0) {
+            zones.add(ThermalZoneInfo("battery", "Pin (Battery)", batteryTempC))
+        }
+        try {
+            val thermalDir = File("/sys/class/thermal")
+            val dirs = thermalDir.listFiles { f -> f.isDirectory && f.name.startsWith("thermal_zone") }
+                ?.sortedBy { it.name.removePrefix("thermal_zone").toIntOrNull() ?: 999 }
+                ?: emptyList()
+            for (dir in dirs) {
+                val type = runCatching { File(dir, "type").readText().trim() }.getOrNull() ?: continue
+                val rawTemp = runCatching { File(dir, "temp").readText().trim().toDoubleOrNull() }.getOrNull() ?: continue
+                val tempC = if (rawTemp > 1000.0 || rawTemp < -1000.0) rawTemp / 1000.0 else rawTemp
+                if (tempC in -30.0..130.0 && tempC != 0.0) {
+                    zones.add(ThermalZoneInfo(dir.name, formatThermalType(type), tempC))
+                }
+                if (zones.size >= 24) break
+            }
+        } catch (_: Exception) {
+        }
+        return zones
+    }
+
+    private fun formatThermalType(raw: String): String = when {
+        raw.contains("cpu", true) -> "CPU ($raw)"
+        raw.contains("gpu", true) -> "GPU ($raw)"
+        raw.contains("skin", true) || raw.contains("shell", true) -> "Vỏ máy ($raw)"
+        raw.contains("batt", true) -> "Pin ($raw)"
+        raw.contains("pmic", true) -> "PMIC ($raw)"
+        raw.contains("soc", true) -> "SoC ($raw)"
+        else -> raw
+    }
+
+    @Suppress("DEPRECATION")
+    private fun mapSensorCategory(type: Int, stringType: String): String = when (type) {
+        Sensor.TYPE_AMBIENT_TEMPERATURE, Sensor.TYPE_TEMPERATURE,
+        Sensor.TYPE_LIGHT, Sensor.TYPE_PRESSURE, Sensor.TYPE_RELATIVE_HUMIDITY -> "Môi trường"
+        Sensor.TYPE_ACCELEROMETER, Sensor.TYPE_ACCELEROMETER_UNCALIBRATED,
+        Sensor.TYPE_GYROSCOPE, Sensor.TYPE_GYROSCOPE_UNCALIBRATED,
+        Sensor.TYPE_GRAVITY, Sensor.TYPE_LINEAR_ACCELERATION,
+        Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_GAME_ROTATION_VECTOR,
+        Sensor.TYPE_STEP_DETECTOR, Sensor.TYPE_STEP_COUNTER,
+        Sensor.TYPE_SIGNIFICANT_MOTION -> "Chuyển động"
+        Sensor.TYPE_MAGNETIC_FIELD, Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED,
+        Sensor.TYPE_PROXIMITY -> "Vị trí & Tiệm cận"
+        else -> if (stringType.contains("temp", true)) "Nhiệt độ" else "OEM / Khác"
+    }
+
+    @Suppress("DEPRECATION")
     private fun mapSensorTypeName(type: Int, stringType: String): String = when (type) {
         Sensor.TYPE_ACCELEROMETER -> "Gia tốc kế"
+        Sensor.TYPE_ACCELEROMETER_UNCALIBRATED -> "Gia tốc kế (Chưa hiệu chuẩn)"
         Sensor.TYPE_MAGNETIC_FIELD -> "Cảm ứng từ trường"
+        Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED -> "Từ trường (Chưa hiệu chuẩn)"
         Sensor.TYPE_GYROSCOPE -> "Con quay hồi chuyển"
+        Sensor.TYPE_GYROSCOPE_UNCALIBRATED -> "Con quay (Chưa hiệu chuẩn)"
         Sensor.TYPE_LIGHT -> "Ánh sáng"
         Sensor.TYPE_PRESSURE -> "Áp suất"
         Sensor.TYPE_PROXIMITY -> "Tiệm cận"
@@ -154,7 +210,10 @@ object CameraSensorCollector {
         Sensor.TYPE_STEP_DETECTOR -> "Dò bước đi"
         Sensor.TYPE_STEP_COUNTER -> "Đếm bước đi"
         Sensor.TYPE_SIGNIFICANT_MOTION -> "Chuyển động đáng chú ý"
-        Sensor.TYPE_AMBIENT_TEMPERATURE -> "Nhiệt độ"
+        Sensor.TYPE_AMBIENT_TEMPERATURE -> "Nhiệt độ môi trường"
+        Sensor.TYPE_TEMPERATURE -> "Nhiệt độ thiết bị"
+        Sensor.TYPE_RELATIVE_HUMIDITY -> "Độ ẩm tương đối"
+        Sensor.TYPE_HEART_RATE -> "Nhịp tim"
         else -> stringType.substringAfterLast('.').replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 }

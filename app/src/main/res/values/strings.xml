@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Thông tin thiết bị</string>
+    <string name="app_name">InfoDev</string>
     <string name="widget_device_info_name">Thông tin thiết bị</string>
     <string name="widget_device_info_desc">Hiển thị tên máy, chip xử lý, phiên bản Android và thời gian chạy</string>
     <string name="widget_battery_name">Pin &amp; Dòng điện</string>

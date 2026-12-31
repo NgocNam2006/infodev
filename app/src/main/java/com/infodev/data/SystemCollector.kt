@@ -1,4 +1,4 @@
-package com.deviceinfo.thongtinthietbi.data
+package com.infodev.data
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
@@ -6,8 +6,8 @@ import android.media.MediaDrm
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
-import com.deviceinfo.thongtinthietbi.model.AppCounts
-import com.deviceinfo.thongtinthietbi.model.SystemInfo
+import com.infodev.model.AppCounts
+import com.infodev.model.SystemInfo
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date

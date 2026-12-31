@@ -1,11 +1,15 @@
-name: Build Android APK
+name: Build & Release InfoDev APK
 
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -26,11 +30,46 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --stacktrace
+      - name: Generate Release Keystore
+        run: |
+          if [ ! -f app/infodev-release.jks ]; then
+            keytool -genkeypair -v \
+              -keystore app/infodev-release.jks \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -alias "${{ secrets.KEY_ALIAS || 'infodev' }}" \
+              -storepass "${{ secrets.KEYSTORE_PASSWORD || 'infodev2026' }}" \
+              -keypass "${{ secrets.KEY_PASSWORD || 'infodev2026' }}" \
+              -dname "CN=InfoDev, OU=Mobile, O=NgocNam2006, L=VN, C=VN"
+          fi
 
-      - name: Upload Debug APK
+      - name: Build Signed Release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'infodev2026' }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'infodev' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'infodev2026' }}
+        run: |
+          gradle assembleRelease --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.1.0-beta.apk
+
+      - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: ThongTinThietBi-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: InfoDev-v0.1.0-beta-apk
+          path: InfoDev-v0.1.0-beta.apk
+
+      - name: Create GitHub Beta Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: true
+          name: "InfoDev v0.1.0-beta"
+          body: |
+            ### InfoDev v0.1.0-beta
+            - Giao diện Dark Telemetry Bento hoàn toàn mới (Bottom Navigation + Segmented Pills)
+            - Package ID: `com.infodev`
+            - Đầy đủ cảm biến phần cứng, **Thermal Zones (nhiệt độ CPU/GPU/Pin/Vỏ máy)** và dữ liệu cảm biến trực tiếp
+            - 6 Widget màn hình chính (Jetpack Glance) đồng bộ giao diện tối
+            - APK đã được ký keystore release
+          files: InfoDev-v0.1.0-beta.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

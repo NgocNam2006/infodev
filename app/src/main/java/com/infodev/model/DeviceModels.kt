@@ -1,4 +1,4 @@
-package com.deviceinfo.thongtinthietbi.model
+package com.infodev.model
 
 data class CpuCluster(
     val coreCount: Int,
@@ -197,10 +197,17 @@ data class SensorDetail(
     val vendor: String,
     val type: Int,
     val typeName: String,
+    val category: String,
     val resolution: Float,
     val maxRange: Float,
     val powerMa: Float,
     val isWakeUp: Boolean
+)
+
+data class ThermalZoneInfo(
+    val zoneName: String,
+    val type: String,
+    val tempC: Double
 )
 
 data class AppCounts(
@@ -216,6 +223,8 @@ data class DeviceDashboardState(
     val network: NetworkInfo = NetworkInfo(),
     val cameras: List<CameraDetail> = emptyList(),
     val sensors: List<SensorDetail> = emptyList(),
+    val thermalZones: List<ThermalZoneInfo> = emptyList(),
+    val sensorLiveValues: Map<Int, List<Float>> = emptyMap(),
     val appCounts: AppCounts = AppCounts(),
     val cpuHistory: List<Int> = emptyList(),
     val currentHistory: List<Int> = emptyList()

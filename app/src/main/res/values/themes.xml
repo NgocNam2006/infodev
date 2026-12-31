@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.ThongTinThietBi" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.ThongTinThietBi" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#0B0F17</item>
+        <item name="android:navigationBarColor">#131926</item>
+    </style>
 </resources>

@@ -1,4 +1,4 @@
-package com.deviceinfo.thongtinthietbi.widget
+package com.infodev.widget
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -22,12 +22,12 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
-import com.deviceinfo.thongtinthietbi.MainActivity
+import com.infodev.MainActivity
 
-val WidgetBg = ColorProvider(Color(0xFFFFFFFF))
-val WidgetGreen = ColorProvider(Color(0xFF2E7D32))
-val WidgetDark = ColorProvider(Color(0xFF1A1C1A))
-val WidgetMuted = ColorProvider(Color(0xFF5F6368))
+val WidgetBg = ColorProvider(Color(0xFF131926))
+val WidgetGreen = ColorProvider(Color(0xFF00E5FF))
+val WidgetDark = ColorProvider(Color(0xFFF1F5F9))
+val WidgetMuted = ColorProvider(Color(0xFF94A3B8))
 
 @Composable
 fun WidgetCard(
@@ -39,7 +39,7 @@ fun WidgetCard(
         modifier = GlanceModifier
             .fillMaxSize()
             .background(WidgetBg)
-            .cornerRadius(18.dp)
+            .cornerRadius(20.dp)
             .clickable(actionStartActivity<MainActivity>())
             .padding(14.dp),
         verticalAlignment = Alignment.Top
@@ -50,8 +50,8 @@ fun WidgetCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = title,
-                style = TextStyle(color = WidgetGreen, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                text = title.uppercase(),
+                style = TextStyle(color = WidgetGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             )
             if (subtitle.isNotEmpty()) {
                 Spacer(modifier = GlanceModifier.defaultWeight())
