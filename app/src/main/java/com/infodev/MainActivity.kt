@@ -20,29 +20,42 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.Copyright
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.SettingsSuggest
 import androidx.compose.material.icons.outlined.SystemUpdate
-import androidx.compose.material.icons.outlined.WifiTethering
+import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -50,6 +63,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,7 +79,6 @@ import com.infodev.data.OtaReleaseInfo
 import com.infodev.data.OtaUpdater
 import com.infodev.ui.DeviceViewModel
 import com.infodev.ui.components.OtaUpdateDialog
-import com.infodev.ui.components.SegmentedPillBar
 import com.infodev.ui.tabs.AppsTab
 import com.infodev.ui.tabs.BatteryTab
 import com.infodev.ui.tabs.CameraTab
@@ -85,6 +98,7 @@ import com.infodev.ui.theme.RoseAccent
 import com.infodev.ui.theme.TextPrimary
 import com.infodev.ui.theme.TextSecondary
 import com.infodev.ui.theme.ThongTinThietBiTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -101,17 +115,16 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class NavItem(val label: String, val icon: ImageVector)
+private data class DrawerNavItem(val label: String, val icon: ImageVector)
 
 @Composable
 fun MainScreen(vm: DeviceViewModel = viewModel()) {
     val state by vm.state.collectAsState()
     val context = LocalContext.current
-    var selectedNav by remember { mutableIntStateOf(0) }
-    var hwSubTab by remember { mutableIntStateOf(0) }
-    var connSubTab by remember { mutableIntStateOf(0) }
-    var sensorSubTab by remember { mutableIntStateOf(0) }
-    var sysSubTab by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+
+    var selectedTab by remember { mutableIntStateOf(0) }
     var otaRelease by remember { mutableStateOf<OtaReleaseInfo?>(null) }
     var showOtaDialog by remember { mutableStateOf(false) }
 
@@ -129,12 +142,16 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
     }
 
     val navItems = listOf(
-        NavItem("Tổng quan", Icons.Outlined.Dashboard),
-        NavItem("Phần cứng", Icons.Outlined.Memory),
-        NavItem("Pin & Mạng", Icons.Outlined.WifiTethering),
-        NavItem("Cảm biến", Icons.Outlined.Sensors),
-        NavItem("Ứng dụng", Icons.Outlined.Apps),
-        NavItem("Hệ thống", Icons.Outlined.SettingsSuggest)
+        DrawerNavItem("Tổng quan", Icons.Outlined.Dashboard),
+        DrawerNavItem("Phần cứng", Icons.Outlined.Memory),
+        DrawerNavItem("Giám sát hệ thống", Icons.Outlined.MonitorHeart),
+        DrawerNavItem("Pin & Năng lượng", Icons.Outlined.BatteryChargingFull),
+        DrawerNavItem("Mạng & SIM", Icons.Outlined.Wifi),
+        DrawerNavItem("Cảm biến & Nhiệt độ", Icons.Outlined.Sensors),
+        DrawerNavItem("Máy ảnh (${state.cameras.size})", Icons.Outlined.CameraAlt),
+        DrawerNavItem("Ứng dụng (${state.appCounts.total})", Icons.Outlined.Apps),
+        DrawerNavItem("Hệ thống & ROM", Icons.Outlined.SettingsSuggest),
+        DrawerNavItem("Copyright & Donate", Icons.Outlined.Copyright)
     )
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -152,36 +169,33 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
         permissionLauncher.launch(perms.toTypedArray())
     }
 
-    Scaffold(
-        containerColor = ObsidianBg,
-        topBar = {
-            Surface(
-                color = ObsidianBg,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = BentoCardBg,
+                drawerContentColor = TextPrimary,
+                modifier = Modifier.width(290.dp)
             ) {
-                Row(
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 16.dp, horizontal = 12.dp)
                 ) {
-                    Column {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = "InfoDev",
                                 color = TextPrimary,
                                 fontSize = 22.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 0.5.sp
+                                fontWeight = FontWeight.ExtraBold
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = CyanAccent.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, CyanAccent.copy(alpha = 0.4f))
+                                color = EmeraldAccent.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                             ) {
                                 Text(
                                     text = "v0.2.6",
@@ -189,40 +203,195 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
                         }
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = state.system.deviceDisplayName.ifEmpty { "Đang đọc thiết bị..." },
-                            color = TextSecondary,
-                            fontSize = 12.sp
+                            text = state.system.deviceDisplayName.ifEmpty { "Thông tin thiết bị" },
+                            color = CyanAccent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
                         )
                     }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    HorizontalDivider(color = BentoBorder)
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    navItems.forEachIndexed { idx, item ->
+                        val selected = selectedTab == idx
+                        NavigationDrawerItem(
+                            selected = selected,
+                            onClick = {
+                                selectedTab = idx
+                                scope.launch { drawerState.close() }
+                            },
+                            icon = {
+                                Icon(
+                                    imageVector = item.icon,
+                                    contentDescription = item.label,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = item.label,
+                                    fontSize = 14.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                )
+                            },
+                            colors = NavigationDrawerItemDefaults.colors(
+                                selectedContainerColor = CyanAccent.copy(alpha = 0.16f),
+                                selectedIconColor = CyanAccent,
+                                selectedTextColor = CyanAccent,
+                                unselectedIconColor = TextSecondary,
+                                unselectedTextColor = TextPrimary
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+        }
+    ) {
+        Scaffold(
+            containerColor = ObsidianBg,
+            topBar = {
+                Surface(
+                    color = ObsidianBg,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (otaRelease?.isUpdateAvailable == true) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { scope.launch { drawerState.open() } },
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Menu,
+                                    contentDescription = "Menu",
+                                    tint = CyanAccent,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = navItems.getOrNull(selectedTab)?.label?.substringBefore(" (") ?: "InfoDev",
+                                        color = TextPrimary,
+                                        fontSize = 19.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = EmeraldAccent.copy(alpha = 0.14f),
+                                        border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
+                                    ) {
+                                        Text(
+                                            text = "v0.2.6",
+                                            color = EmeraldAccent,
+                                            fontSize = 10.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = state.system.deviceDisplayName.ifEmpty { "Đang đọc thiết bị..." },
+                                    color = TextSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (otaRelease?.isUpdateAvailable == true) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = EmeraldAccent.copy(alpha = 0.16f),
+                                    border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.5f)),
+                                    modifier = Modifier.clickable { showOtaDialog = true }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.SystemUpdate,
+                                            contentDescription = "OTA Update",
+                                            tint = EmeraldAccent,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = otaRelease!!.tagName,
+                                            color = EmeraldAccent,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = FontFamily.Monospace
+                                        )
+                                    }
+                                }
+                            }
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = EmeraldAccent.copy(alpha = 0.16f),
-                                border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.5f)),
-                                modifier = Modifier.clickable { showOtaDialog = true }
+                                color = RoseAccent.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, RoseAccent.copy(alpha = 0.4f)),
+                                modifier = Modifier.clickable { selectedTab = 9 }
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.SystemUpdate,
-                                        contentDescription = "OTA Update",
-                                        tint = EmeraldAccent,
+                                        imageVector = Icons.Outlined.FavoriteBorder,
+                                        contentDescription = "Donate",
+                                        tint = RoseAccent,
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
-                                        text = otaRelease!!.tagName,
+                                        text = "Donate",
+                                        color = RoseAccent,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = BentoCardBg,
+                                border = BorderStroke(1.dp, BentoBorder)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(EmeraldAccent)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "LIVE",
                                         color = EmeraldAccent,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
@@ -231,155 +400,27 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 }
                             }
                         }
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = RoseAccent.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, RoseAccent.copy(alpha = 0.4f)),
-                            modifier = Modifier.clickable {
-                                selectedNav = 5
-                                sysSubTab = 1
-                            }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.FavoriteBorder,
-                                    contentDescription = "Donate",
-                                    tint = RoseAccent,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "Donate",
-                                    color = RoseAccent,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = BentoCardBg,
-                            border = BorderStroke(1.dp, BentoBorder)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(EmeraldAccent)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "LIVE",
-                                    color = EmeraldAccent,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace
-                                )
-                            }
-                        }
                     }
                 }
             }
-        },
-        bottomBar = {
-            Column {
-                HorizontalDivider(thickness = 1.dp, color = BentoBorder)
-                NavigationBar(
-                    containerColor = BentoCardBg,
-                    tonalElevation = 0.dp
-                ) {
-                navItems.forEachIndexed { idx, item ->
-                    val selected = selectedNav == idx
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = { selectedNav = idx },
-                        icon = {
-                            Icon(
-                                imageVector = item.icon,
-                                contentDescription = item.label,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = item.label,
-                                fontSize = 10.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1
-                            )
-                        },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = CyanAccent,
-                            selectedTextColor = CyanAccent,
-                            indicatorColor = CyanAccent.copy(alpha = 0.14f),
-                            unselectedIconColor = TextSecondary,
-                            unselectedTextColor = TextSecondary
-                        )
-                    )
-                }
-            }
-        }
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            when (selectedNav) {
-                0 -> DashboardTab(state) { navTarget, subTarget ->
-                    selectedNav = navTarget
-                    if (navTarget == 1) hwSubTab = subTarget
-                    if (navTarget == 2) connSubTab = subTarget
-                    if (navTarget == 3) sensorSubTab = subTarget
-                }
-                1 -> Column(modifier = Modifier.fillMaxSize()) {
-                    SegmentedPillBar(
-                        options = listOf("Phần cứng", "Giám sát hệ thống"),
-                        selectedIndex = hwSubTab,
-                        onSelect = { hwSubTab = it },
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                    )
-                    if (hwSubTab == 0) HardwareTab(state.hardware)
-                    else SystemMonitorTab(state)
-                }
-                2 -> Column(modifier = Modifier.fillMaxSize()) {
-                    SegmentedPillBar(
-                        options = listOf("Pin & Năng lượng", "Mạng & SIM"),
-                        selectedIndex = connSubTab,
-                        onSelect = { connSubTab = it },
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                    )
-                    if (connSubTab == 0) BatteryTab(state.battery, state.currentHistory)
-                    else NetworkTab(state.network)
-                }
-                3 -> Column(modifier = Modifier.fillMaxSize()) {
-                    SegmentedPillBar(
-                        options = listOf("Cảm biến & Nhiệt độ", "Máy ảnh (${state.cameras.size})"),
-                        selectedIndex = sensorSubTab,
-                        onSelect = { sensorSubTab = it },
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                    )
-                    if (sensorSubTab == 0) SensorsTab(state.sensors, state.thermalZones, state.sensorLiveValues)
-                    else CameraTab(state.cameras)
-                }
-                4 -> AppsTab(state.installedApps, state.appCounts)
-                5 -> Column(modifier = Modifier.fillMaxSize()) {
-                    SegmentedPillBar(
-                        options = listOf("Hệ thống", "Copyright & Donate"),
-                        selectedIndex = sysSubTab,
-                        onSelect = { sysSubTab = it },
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                    )
-                    if (sysSubTab == 0) SystemTab(state.system)
-                    else CopyrightDonateTab()
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+            ) {
+                when (selectedTab) {
+                    0 -> DashboardTab(state) { navTarget, _ -> selectedTab = navTarget }
+                    1 -> HardwareTab(state.hardware)
+                    2 -> SystemMonitorTab(state)
+                    3 -> BatteryTab(state.battery, state.currentHistory)
+                    4 -> NetworkTab(state.network)
+                    5 -> SensorsTab(state.sensors, state.thermalZones, state.sensorLiveValues)
+                    6 -> CameraTab(state.cameras)
+                    7 -> AppsTab(state.installedApps, state.appCounts)
+                    8 -> SystemTab(state.system)
+                    9 -> CopyrightDonateTab()
                 }
             }
         }
