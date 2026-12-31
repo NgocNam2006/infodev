@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>InfoDev — Thông tin thiết bị Android</title>
+  <meta name="description" content="InfoDev (com.infodev) — Ứng dụng theo dõi phần cứng, hệ thống, kiểm tra ROM Mod/Stock, Bootloader chuyên sâu, Thermal Zones, Cảm biến và 6 Widget màn hình chính." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="bg-glow"></div>
+
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="#" class="brand">
+        <svg class="brand-icon" viewBox="0 0 108 108" width="34" height="34" aria-hidden="true">
+          <rect width="108" height="108" rx="24" fill="#131926" stroke="#263147" stroke-width="2" />
+          <rect x="30" y="30" width="48" height="48" rx="6" fill="none" stroke="#00E5FF" stroke-width="4" />
+          <path d="M42 20v10M54 20v10M66 20v10M42 78v10M54 78v10M66 78v10M20 42h10M20 54h10M20 66h10M78 42h10M78 54h10M78 66h10" stroke="#10B981" stroke-width="3.5" stroke-linecap="round" />
+          <circle cx="54" cy="42" r="4" fill="#00E5FF" />
+          <path d="M54 51v16" stroke="#00E5FF" stroke-width="5" stroke-linecap="round" />
+        </svg>
+        <span>InfoDev</span>
+        <span class="badge-mono" id="nav-version">Đang tải...</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#features">Tính năng</a>
+        <a href="#widgets">Widgets</a>
+        <a href="#releases">Tải xuống</a>
+        <a href="https://github.com/NgocNam2006/infodev" target="_blank" rel="noopener" class="btn-outline-sm">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero Section -->
+    <section class="hero container">
+      <div class="hero-content">
+        <div class="live-pill">
+          <span class="pulse-dot"></span>
+          <span id="hero-release-pill">Đang kiểm tra bản phát hành mới nhất...</span>
+        </div>
+        <h1>Giám sát thiết bị Android<br /><span class="gradient-text">chuẩn xác &amp; chuyên sâu</span></h1>
+        <p class="hero-desc">
+          <strong>InfoDev</strong> (<code>com.infodev</code>) là ứng dụng Android Native viết bằng Kotlin, Jetpack Compose &amp; Glance, mang giao diện <strong>Dark Bento Telemetry</strong> với khả năng kiểm tra ROM Stock/Mod, Bootloader chống giả mạo Keybox, cảm biến nhiệt độ và 6 Widget màn hình chính dạng module.
+        </p>
+
+        <div class="hero-actions">
+          <a id="primary-download-btn" href="https://github.com/NgocNam2006/infodev/releases/latest" class="btn-primary">
+            <span class="btn-label" id="primary-download-text">Đang lấy link APK mới nhất...</span>
+            <span class="btn-meta" id="primary-download-meta">Kiểm tra GitHub Releases</span>
+          </a>
+          <a href="#releases" class="btn-secondary">Xem tất cả phiên bản</a>
+        </div>
+
+        <div class="hero-stats">
+          <div class="stat-chip">
+            <span class="stat-val" id="stat-version">--</span>
+            <span class="stat-lbl">Phiên bản mới nhất</span>
+          </div>
+          <div class="stat-chip">
+            <span class="stat-val" id="stat-size">--</span>
+            <span class="stat-lbl">Dung lượng APK</span>
+          </div>
+          <div class="stat-chip">
+            <span class="stat-val" id="stat-downloads">--</span>
+            <span class="stat-lbl">Lượt tải Release</span>
+          </div>
+          <div class="stat-chip">
+            <span class="stat-val">6</span>
+            <span class="stat-lbl">Glance Widgets</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mockup Bento Card -->
+      <div class="hero-mockup">
+        <div class="phone-frame">
+          <div class="phone-header">
+            <div>
+              <div class="phone-title">InfoDev <span class="badge-mono" id="mockup-ver">v0.2.0</span></div>
+              <div class="phone-sub">Snapdragon • Android</div>
+            </div>
+            <div class="live-badge"><span class="pulse-dot"></span> LIVE</div>
+          </div>
+          <div class="bento-mock">
+            <div class="mock-card cyan-top">
+              <div class="mock-card-title">KIỂM TRA ROM &amp; BOOTLOADER</div>
+              <div class="mock-row"><span>Loại ROM</span><span class="cyan">ROM Mod / Stock</span></div>
+              <div class="mock-row"><span>Mã ROM</span><span class="emerald">Base Cross-Check</span></div>
+              <div class="mock-row"><span>Bootloader</span><span class="amber">Keybox Spoof Check</span></div>
+            </div>
+            <div class="mock-grid-2">
+              <div class="mock-card emerald-top">
+                <div class="mock-card-title">RAM</div>
+                <div class="mock-big emerald">58%</div>
+                <div class="mock-muted">6.8 / 12.0 GB</div>
+              </div>
+              <div class="mock-card violet-top">
+                <div class="mock-card-title">LƯU TRỮ</div>
+                <div class="mock-big violet">76%</div>
+                <div class="mock-muted">191 / 250 GB</div>
+              </div>
+            </div>
+            <div class="mock-card amber-top">
+              <div class="mock-card-title">THERMAL ZONES</div>
+              <div class="mock-grid-2">
+                <div class="mock-pill"><span>CPU</span><span class="emerald">38.4°C</span></div>
+                <div class="mock-pill"><span>Pin</span><span class="amber">34.0°C</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features Section -->
+    <section id="features" class="section container">
+      <div class="section-head">
+        <span class="eyebrow">TÍNH NĂNG CỐT LÕI</span>
+        <h2>Mọi thông số phần cứng &amp; hệ thống trong tầm tay</h2>
+      </div>
+
+      <div class="bento-grid">
+        <article class="bento-feature">
+          <div class="feature-dot cyan-bg"></div>
+          <h3>Kiểm tra ROM Stock / ROM Mod</h3>
+          <p>Nhận diện chính xác ROM chính hãng (HyperOS, MIUI, One UI, ColorOS...) hay ROM Mod (hypervs, hyperur, projectryuu, xiaomi.eu, vsteam...) kèm mã Base gốc.</p>
+        </article>
+
+        <article class="bento-feature">
+          <div class="feature-dot amber-bg"></div>
+          <h3>Bootloader xuyên sâu</h3>
+          <p>Đọc trực tiếp <code>/proc/cmdline</code>, <code>vbmeta</code>, <code>veritymode</code> và đối chiếu chéo với trạng thái ROM để phát hiện đánh lừa qua Keybox.</p>
+        </article>
+
+        <article class="bento-feature">
+          <div class="feature-dot emerald-bg"></div>
+          <h3>Cảm biến &amp; Thermal Zones</h3>
+          <p>Hiển thị đầy đủ cảm biến HAL kèm dữ liệu trực tiếp (X/Y/Z, lux, áp suất) và đọc nhiệt độ từng vùng phần cứng CPU, GPU, SoC, PMIC, Pin.</p>
+        </article>
+
+        <article class="bento-feature">
+          <div class="feature-dot violet-bg"></div>
+          <h3>Phần cứng &amp; Camera2 API</h3>
+          <p>Chi tiết cụm nhân CPU, GPU Vulkan/OpenGL, màn hình HDR/Hz, Bluetooth 4/5, Audio/Video Codecs, độ phân giải, khẩu độ, ISO và hồ sơ quay video.</p>
+        </article>
+
+        <article class="bento-feature">
+          <div class="feature-dot rose-bg"></div>
+          <h3>Pin &amp; Mạng thời gian thực</h3>
+          <p>Biểu đồ sóng dòng điện (mA), điện áp (V), công suất (W), chi tiết Wi-Fi/DHCP/IPv4/IPv6 và trạng thái Dual SIM.</p>
+        </article>
+
+        <article class="bento-feature">
+          <div class="feature-dot cyan-bg"></div>
+          <h3>Mã nguồn mở &amp; Bảo mật</h3>
+          <p>Không quảng cáo, không theo dõi người dùng. APK được build tự động và ký keystore an toàn qua GitHub Actions.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Widgets Section -->
+    <section id="widgets" class="section container">
+      <div class="section-head">
+        <span class="eyebrow">JETPACK GLANCE</span>
+        <h2>6 Widget màn hình chính dạng Module</h2>
+        <p class="section-sub">Mỗi thông số được đóng gói trong từng ô module tách biệt, đồng bộ giao diện Dark Bento.</p>
+      </div>
+
+      <div class="widget-showcase-grid">
+        <div class="widget-preview">
+          <div class="wp-head"><span>THIẾT BỊ</span><span class="wp-sub">API 35</span></div>
+          <div class="wp-tile full"><small>ROM MOD</small><strong>Xiaomi Redmi</strong></div>
+          <div class="wp-row">
+            <div class="wp-tile"><small>CHIP</small><strong>Snapdragon</strong></div>
+            <div class="wp-tile"><small>HĐH</small><strong>Android 15</strong></div>
+          </div>
+        </div>
+
+        <div class="widget-preview">
+          <div class="wp-head"><span class="amber">PIN &amp; NĂNG LƯỢNG</span><span class="wp-sub">Đang sạc</span></div>
+          <div class="wp-row">
+            <div class="wp-tile"><small>DUNG LƯỢNG</small><strong class="emerald">82%</strong></div>
+            <div class="wp-tile"><small>NHIỆT ĐỘ</small><strong class="amber">35.2 °C</strong></div>
+          </div>
+          <div class="wp-row">
+            <div class="wp-tile"><small>DÒNG ĐIỆN</small><strong>+2450 mA</strong></div>
+            <div class="wp-tile"><small>ĐIỆN ÁP</small><strong>4.21V • 10W</strong></div>
+          </div>
+        </div>
+
+        <div class="widget-preview">
+          <div class="wp-head"><span>CPU TELEMETRY</span><span class="wp-sub">8 nhân</span></div>
+          <div class="wp-row">
+            <div class="wp-tile"><small>TẢI CPU</small><strong class="cyan">24%</strong></div>
+            <div class="wp-tile"><small>XUNG TB</small><strong>1850 MHz</strong></div>
+          </div>
+          <div class="wp-row">
+            <div class="wp-tile"><small>VI XỬ LÝ</small><strong>SM8735</strong></div>
+            <div class="wp-tile"><small>GOVERNOR</small><strong>walt</strong></div>
+          </div>
+        </div>
+
+        <div class="widget-preview">
+          <div class="wp-head"><span class="emerald">RAM &amp; LƯU TRỮ</span><span class="wp-sub">Bộ nhớ</span></div>
+          <div class="wp-row">
+            <div class="wp-tile"><small>RAM (58%)</small><strong class="emerald">6.9 / 12 GB</strong></div>
+            <div class="wp-tile"><small>TRỐNG</small><strong>5.1 GB</strong></div>
+          </div>
+          <div class="wp-row">
+            <div class="wp-tile"><small>LƯU TRỮ (76%)</small><strong class="violet">191 / 250 GB</strong></div>
+            <div class="wp-tile"><small>CÒN TRỐNG</small><strong>59 GB</strong></div>
+          </div>
+        </div>
+
+        <div class="widget-preview">
+          <div class="wp-head"><span class="emerald">MẠNG &amp; KẾT NỐI</span><span class="wp-sub">Wi-Fi</span></div>
+          <div class="wp-row">
+            <div class="wp-tile"><small>TỐC ĐỘ</small><strong class="emerald">433 Mbps</strong></div>
+            <div class="wp-tile"><small>TÍN HIỆU</small><strong>85% (-54dBm)</strong></div>
+          </div>
+          <div class="wp-row">
+            <div class="wp-tile"><small>KÊNH</small><strong>CH 149 • 5GHz</strong></div>
+            <div class="wp-tile"><small>IPV4</small><strong>192.168.1.10</strong></div>
+          </div>
+        </div>
+
+        <div class="widget-preview">
+          <div class="wp-head"><span>TỔNG QUAN THIẾT BỊ</span><span class="wp-sub">Android 15</span></div>
+          <div class="wp-row">
+            <div class="wp-tile"><small>PIN</small><strong class="amber">82% • 35°C</strong></div>
+            <div class="wp-tile"><small>RAM</small><strong class="emerald">58% (6.9G)</strong></div>
+          </div>
+          <div class="wp-row">
+            <div class="wp-tile"><small>LƯU TRỮ</small><strong class="violet">76% (59G trống)</strong></div>
+            <div class="wp-tile"><small>MẠNG</small><strong class="cyan">Wi-Fi 433M</strong></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Dynamic Releases Section -->
+    <section id="releases" class="section container">
+      <div class="section-head">
+        <span class="eyebrow">GITHUB RELEASES</span>
+        <h2>Tải xuống phiên bản phát hành</h2>
+        <p class="section-sub">Danh sách và link tải APK được đồng bộ trực tiếp theo thời gian thực từ <code>NgocNam2006/infodev</code>.</p>
+      </div>
+
+      <div id="releases-list" class="releases-list">
+        <div class="release-loading">Đang tải danh sách phát hành từ GitHub API...</div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer container">
+    <div class="footer-inner">
+      <div>
+        <strong>InfoDev</strong> — © 2026 Hồ Ngọc Nam (<a href="https://github.com/NgocNam2006" target="_blank" rel="noopener">NgocNam2006</a>)
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/NgocNam2006/infodev/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+        <a href="https://github.com/NgocNam2006/infodev/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/NgocNam2006/infodev" target="_blank" rel="noopener">Source Code</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
