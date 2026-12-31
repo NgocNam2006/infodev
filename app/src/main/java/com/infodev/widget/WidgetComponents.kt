@@ -1,13 +1,19 @@
 package com.infodev.widget
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
@@ -31,8 +37,23 @@ val WidgetCyan = ColorProvider(Color(0xFF00E5FF))
 val WidgetEmerald = ColorProvider(Color(0xFF10B981))
 val WidgetAmber = ColorProvider(Color(0xFFF59E0B))
 val WidgetViolet = ColorProvider(Color(0xFF8B5CF6))
+val WidgetRose = ColorProvider(Color(0xFFF43F5E))
 val WidgetDark = ColorProvider(Color(0xFFF1F5F9))
 val WidgetMuted = ColorProvider(Color(0xFF94A3B8))
+
+class RefreshAllWidgetsAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        DeviceInfoWidget().updateAll(context)
+        BatteryWidget().updateAll(context)
+        CpuWidget().updateAll(context)
+        MemoryWidget().updateAll(context)
+        NetworkWidget().updateAll(context)
+        OverviewWidget().updateAll(context)
+        TerminalWidget().updateAll(context)
+        RamRingWidget().updateAll(context)
+        BentoOverviewWidget().updateAll(context)
+    }
+}
 
 @Composable
 fun WidgetCard(
@@ -59,13 +80,23 @@ fun WidgetCard(
                 text = title.uppercase(),
                 style = TextStyle(color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             )
+            Spacer(modifier = GlanceModifier.defaultWeight())
             if (subtitle.isNotEmpty()) {
-                Spacer(modifier = GlanceModifier.defaultWeight())
                 Text(
                     text = subtitle,
                     style = TextStyle(color = WidgetMuted, fontSize = 10.sp, fontWeight = FontWeight.Medium)
                 )
+                Spacer(modifier = GlanceModifier.width(6.dp))
             }
+            Text(
+                text = "↻",
+                style = TextStyle(color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                modifier = GlanceModifier
+                    .background(WidgetModuleBg)
+                    .cornerRadius(8.dp)
+                    .clickable(actionRunCallback<RefreshAllWidgetsAction>())
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
         }
         Spacer(modifier = GlanceModifier.height(8.dp))
         content()

@@ -6,10 +6,15 @@ import android.media.MediaDrm
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import com.infodev.model.AppCounts
 import com.infodev.model.InstalledAppInfo
 import com.infodev.model.SystemInfo
 import java.io.File
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.cert.X509Certificate
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -153,9 +158,10 @@ object SystemCollector {
             verityMode.equals("disabled", true)
 
         val keyboxOrModSpoof = (isModRom || rootExists) && (flashLocked == "1" || verifiedBoot.equals("green", true))
+        val teeAttestation = checkHardwareKeyAttestation()
 
         val status = when {
-            cmdUnlocked || propUnlocked -> "Đã mở khóa (Unlocked)"
+            cmdUnlocked || propUnlocked || teeAttestation == false -> "Đã mở khóa (Unlocked)"
             keyboxOrModSpoof -> "Đã mở khóa (Nghi giả mạo / Keybox Spoof)"
             flashLocked == "1" && verifiedBoot.equals("green", true) -> "Đã khóa (Locked • Green)"
             flashLocked == "1" -> "Đã khóa (Locked)"
@@ -169,6 +175,7 @@ object SystemCollector {
             if (vbmetaState.isNotEmpty()) append(" | vbmeta=$vbmetaState")
             if (oemUnlock.isNotEmpty()) append(" | oem_unlock=$oemUnlock")
             if (cmdUnlocked) append(" | cmdline=unlocked")
+            if (teeAttestation != null) append(" | TEE_locked=$teeAttestation")
             if (keyboxOrModSpoof) append(" | cross-check=ROM Mod/Root")
         }
 
@@ -177,6 +184,40 @@ object SystemCollector {
             verifiedState = verifiedBoot.ifEmpty { "Không rõ" },
             details = details
         )
+    }
+
+    /**
+     * Queries Android KeyStore Hardware Key Attestation (OID 1.3.6.1.4.1.11129.2.1.17)
+     * to check TEE-reported deviceLocked flag if available. Returns null if unavailable.
+     */
+    private fun checkHardwareKeyAttestation(): Boolean? {
+        return try {
+            val alias = "infodev_attest_probe"
+            val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            if (ks.containsAlias(alias)) ks.deleteEntry(alias)
+            val kpg = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore")
+            val spec = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
+                .setDigests(KeyProperties.DIGEST_SHA256)
+                .setAttestationChallenge("infodev_probe".toByteArray())
+                .build()
+            kpg.initialize(spec)
+            kpg.generateKeyPair()
+            val cert = ks.getCertificateChain(alias)?.firstOrNull() as? X509Certificate
+            val extBytes = cert?.getExtensionValue("1.3.6.1.4.1.11129.2.1.17")
+            ks.deleteEntry(alias)
+            if (extBytes == null || extBytes.size < 10) return null
+            // RootOfTrust sequence contains: verifiedBootKey (OCTET STRING), deviceLocked (BOOLEAN: 0x01 0x01 0xFF or 0x00)
+            for (i in 0 until extBytes.size - 3) {
+                if (extBytes[i] == 0x01.toByte() && extBytes[i + 1] == 0x01.toByte()) {
+                    val v = extBytes[i + 2].toInt() and 0xFF
+                    if (v == 0x00) return false
+                    if (v == 0xFF) return true
+                }
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private data class RomDetection(val type: String, val region: String, val version: String)

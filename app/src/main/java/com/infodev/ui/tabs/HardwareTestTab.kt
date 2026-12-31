@@ -1,0 +1,370 @@
+package com.infodev.ui.tabs
+
+import android.content.Context
+import android.content.Intent
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.net.Uri
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.provider.Settings
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FlashlightOn
+import androidx.compose.material.icons.outlined.MonitorHeart
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Sensors
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.Vibration
+import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.infodev.service.FloatingMonitorService
+import com.infodev.ui.components.BentoCard
+import com.infodev.ui.theme.AmberAccent
+import com.infodev.ui.theme.BentoCardAlt
+import com.infodev.ui.theme.CyanAccent
+import com.infodev.ui.theme.EmeraldAccent
+import com.infodev.ui.theme.ObsidianBg
+import com.infodev.ui.theme.RoseAccent
+import com.infodev.ui.theme.TextPrimary
+import com.infodev.ui.theme.TextSecondary
+import com.infodev.ui.theme.VioletAccent
+
+@Composable
+fun HardwareTestTab() {
+    val context = LocalContext.current
+    var screenTestColorIdx by remember { mutableIntStateOf(-1) }
+    var showMultiTouch by remember { mutableStateOf(false) }
+    var torchOn by remember { mutableStateOf(false) }
+    var proximityVal by remember { mutableFloatStateOf(-1f) }
+    var overlayRunning by remember { mutableStateOf(FloatingMonitorService.isRunning) }
+
+    DisposableEffect(Unit) {
+        val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val prox = sm.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent?) {
+                proximityVal = event?.values?.firstOrNull() ?: -1f
+            }
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        }
+        if (prox != null) {
+            sm.registerListener(listener, prox, SensorManager.SENSOR_DELAY_UI)
+        }
+        onDispose {
+            sm.unregisterListener(listener)
+        }
+    }
+
+    val testColors = listOf(Color.Red, Color.Green, Color.Blue, Color.White, Color.Black)
+    if (screenTestColorIdx in testColors.indices) {
+        Dialog(
+            onDismissRequest = { screenTestColorIdx = -1 },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(testColors[screenTestColorIdx])
+                    .clickable {
+                        if (screenTestColorIdx < testColors.lastIndex) screenTestColorIdx++
+                        else screenTestColorIdx = -1
+                    },
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Text(
+                    text = "Chạm để đổi màu (${screenTestColorIdx + 1}/${testColors.size})",
+                    color = if (testColors[screenTestColorIdx] == Color.White) Color.Black else Color.White,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(bottom = 36.dp)
+                )
+            }
+        }
+    }
+
+    if (showMultiTouch) {
+        var touchPoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
+        Dialog(
+            onDismissRequest = { showMultiTouch = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(ObsidianBg)
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val ev = awaitPointerEvent()
+                                touchPoints = ev.changes.filter { it.pressed }.map { it.position }
+                            }
+                        }
+                    }
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    touchPoints.forEach { pt ->
+                        drawCircle(color = CyanAccent.copy(alpha = 0.25f), radius = 90f, center = pt)
+                        drawCircle(color = CyanAccent, radius = 32f, center = pt)
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Điểm chạm: ${touchPoints.size}",
+                        color = CyanAccent,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Button(
+                        onClick = { showMultiTouch = false },
+                        colors = ButtonDefaults.buttonColors(containerColor = RoseAccent)
+                    ) {
+                        Text("Đóng")
+                    }
+                }
+            }
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Floating Overlay Monitor
+        item {
+            BentoCard(
+                title = "Cửa sổ nổi (Floating Monitor)",
+                accent = CyanAccent,
+                badge = if (overlayRunning) "ĐANG BẬT" else "TẮT"
+            ) {
+                Text(
+                    text = "Hiển thị ô nhỏ nổi CPU %, Nhiệt độ, Pin mA và RAM đè lên các ứng dụng/game khác.",
+                    color = TextSecondary,
+                    fontSize = 13.sp
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
+                            val intent = Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:${context.packageName}")
+                            )
+                            context.startActivity(intent)
+                        } else {
+                            if (overlayRunning) {
+                                context.stopService(Intent(context, FloatingMonitorService::class.java))
+                                overlayRunning = false
+                            } else {
+                                context.startService(Intent(context, FloatingMonitorService::class.java))
+                                overlayRunning = true
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (overlayRunning) RoseAccent else EmeraldAccent,
+                        contentColor = ObsidianBg
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Outlined.MonitorHeart, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (overlayRunning) "Tắt cửa sổ nổi" else "Bật cửa sổ nổi (Floating Monitor)",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+        }
+
+        // Display & Multi-touch Tests
+        item {
+            BentoCard(title = "Kiểm tra Màn hình & Cảm ứng", accent = EmeraldAccent) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = { screenTestColorIdx = 0 },
+                        colors = ButtonDefaults.buttonColors(containerColor = BentoCardAlt, contentColor = CyanAccent),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Outlined.PhoneAndroid, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Điểm chết", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Button(
+                        onClick = { showMultiTouch = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = BentoCardAlt, contentColor = EmeraldAccent),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Outlined.TouchApp, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Đa chạm", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+
+        // Vibration, Flashlight, Speaker Tests
+        item {
+            BentoCard(title = "Kiểm tra Phần cứng khác", accent = AmberAccent) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { triggerVibration(context) },
+                            colors = ButtonDefaults.buttonColors(containerColor = BentoCardAlt, contentColor = AmberAccent),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Outlined.Vibration, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Test Rung", fontSize = 13.sp)
+                        }
+                        Button(
+                            onClick = {
+                                torchOn = !torchOn
+                                toggleTorch(context, torchOn)
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (torchOn) AmberAccent else BentoCardAlt,
+                                contentColor = if (torchOn) ObsidianBg else TextPrimary
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Outlined.FlashlightOn, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (torchOn) "Tắt Đèn" else "Đèn pin", fontSize = 13.sp)
+                        }
+                    }
+
+                    Button(
+                        onClick = { playTestTone() },
+                        colors = ButtonDefaults.buttonColors(containerColor = BentoCardAlt, contentColor = VioletAccent),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Outlined.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Phát âm thanh kiểm tra loa (880 Hz)", fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+
+        // Proximity Live Test
+        item {
+            BentoCard(title = "Cảm biến tiệm cận (Proximity)", accent = VioletAccent) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(BentoCardAlt)
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Sensors, contentDescription = null, tint = VioletAccent)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text("Che cảm biến phía trên màn hình", color = TextSecondary, fontSize = 13.sp)
+                    }
+                    Text(
+                        text = if (proximityVal < 0f) "--" else if (proximityVal < 2f) "GẦN (${proximityVal})" else "XA (${proximityVal})",
+                        color = if (proximityVal in 0f..2f) AmberAccent else EmeraldAccent,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun triggerVibration(context: Context) {
+    try {
+        if (Build.VERSION.SDK_INT >= 31) {
+            val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
+            vm.defaultVibrator.vibrate(VibrationEffect.createOneShot(400, VibrationEffect.DEFAULT_AMPLITUDE))
+        } else {
+            @Suppress("DEPRECATION")
+            val v = context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            v.vibrate(VibrationEffect.createOneShot(400, VibrationEffect.DEFAULT_AMPLITUDE))
+        }
+    } catch (_: Exception) {
+    }
+}
+
+private fun toggleTorch(context: Context, enabled: Boolean) {
+    try {
+        val cm = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        val id = cm.cameraIdList.firstOrNull() ?: return
+        cm.setTorchMode(id, enabled)
+    } catch (_: Exception) {
+    }
+}
+
+private fun playTestTone() {
+    try {
+        val tg = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
+        tg.startTone(ToneGenerator.TONE_DTMF_1, 350)
+    } catch (_: Exception) {
+    }
+}

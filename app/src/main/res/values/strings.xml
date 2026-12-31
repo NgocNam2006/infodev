@@ -1,15 +1,21 @@
 <resources>
     <string name="app_name">InfoDev</string>
     <string name="widget_device_info_name">Thông tin thiết bị</string>
-    <string name="widget_device_info_desc">Hiển thị tên máy, chip xử lý, phiên bản Android và thời gian chạy</string>
+    <string name="widget_device_info_desc">Hiển thị tên máy, mã máy, CPU, GPU và thời gian chạy</string>
     <string name="widget_battery_name">Pin &amp; Dòng điện</string>
     <string name="widget_battery_desc">Hiển thị phần trăm pin, nhiệt độ, điện áp và dòng điện mA</string>
     <string name="widget_cpu_name">CPU &amp; Xung nhịp</string>
-    <string name="widget_cpu_desc">Hiển thị tải CPU, số nhân và xung nhịp các nhân</string>
+    <string name="widget_cpu_desc">Hiển thị tải CPU, tên/mã CPU, GPU và governor</string>
     <string name="widget_memory_name">RAM &amp; Lưu trữ</string>
     <string name="widget_memory_desc">Hiển thị dung lượng RAM và bộ nhớ trong đã dùng</string>
     <string name="widget_network_name">Mạng &amp; Kết nối</string>
     <string name="widget_network_desc">Hiển thị trạng thái Wi-Fi/Di động, tốc độ và địa chỉ IP</string>
     <string name="widget_overview_name">Tổng quan thiết bị</string>
-    <string name="widget_overview_desc">Bảng điều khiển thu gọn: Thiết bị, Pin, RAM, Lưu trữ và Mạng</string>
+    <string name="widget_overview_desc">Bảng điều khiển thu gọn: Pin, RAM, Lưu trữ và Mạng</string>
+    <string name="widget_terminal_name">Kiểu terminal</string>
+    <string name="widget_terminal_desc">Hiển thị thông số thiết bị theo giao diện dòng lệnh terminal</string>
+    <string name="widget_ram_ring_name">RAM sử dụng</string>
+    <string name="widget_ram_ring_desc">Widget 2x1 hiển thị % RAM đang sử dụng và dung lượng</string>
+    <string name="widget_bento_overview_name">Tổng quan về thiết bị (Bento)</string>
+    <string name="widget_bento_overview_desc">Widget 4x2 3 cột: Kết nối, Pin, CPU, Bộ nhớ trống và Mã máy</string>
 </resources>

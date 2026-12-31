@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Copyright
 import androidx.compose.material.icons.outlined.Dashboard
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.SettingsSuggest
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.DrawerValue
@@ -77,6 +79,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.infodev.data.OtaReleaseInfo
 import com.infodev.data.OtaUpdater
+import com.infodev.data.ReportExporter
 import com.infodev.ui.DeviceViewModel
 import com.infodev.ui.components.OtaUpdateDialog
 import com.infodev.ui.tabs.AppsTab
@@ -85,6 +88,7 @@ import com.infodev.ui.tabs.CameraTab
 import com.infodev.ui.tabs.CopyrightDonateTab
 import com.infodev.ui.tabs.DashboardTab
 import com.infodev.ui.tabs.HardwareTab
+import com.infodev.ui.tabs.HardwareTestTab
 import com.infodev.ui.tabs.NetworkTab
 import com.infodev.ui.tabs.SensorsTab
 import com.infodev.ui.tabs.SystemMonitorTab
@@ -150,6 +154,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
         DrawerNavItem("Cảm biến & Nhiệt độ", Icons.Outlined.Sensors),
         DrawerNavItem("Máy ảnh (${state.cameras.size})", Icons.Outlined.CameraAlt),
         DrawerNavItem("Ứng dụng (${state.appCounts.total})", Icons.Outlined.Apps),
+        DrawerNavItem("Kiểm tra & Cửa sổ nổi", Icons.Outlined.Build),
         DrawerNavItem("Hệ thống & ROM", Icons.Outlined.SettingsSuggest),
         DrawerNavItem("Copyright & Donate", Icons.Outlined.Copyright)
     )
@@ -198,7 +203,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                             ) {
                                 Text(
-                                    text = "v0.2.6",
+                                    text = "v0.3.0",
                                     color = EmeraldAccent,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
@@ -300,7 +305,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                         border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                                     ) {
                                         Text(
-                                            text = "v0.2.6.2",
+                                            text = "v0.3.0",
                                             color = EmeraldAccent,
                                             fontSize = 10.sp,
                                             fontFamily = FontFamily.Monospace,
@@ -349,11 +354,22 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                     }
                                 }
                             }
+                            IconButton(
+                                onClick = { ReportExporter.shareReport(context, state) },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Share,
+                                    contentDescription = "Xuất báo cáo",
+                                    tint = CyanAccent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                             Surface(
                                 shape = RoundedCornerShape(50),
                                 color = RoseAccent.copy(alpha = 0.14f),
                                 border = BorderStroke(1.dp, RoseAccent.copy(alpha = 0.4f)),
-                                modifier = Modifier.clickable { selectedTab = 9 }
+                                modifier = Modifier.clickable { selectedTab = 10 }
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -394,8 +410,9 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                     5 -> SensorsTab(state.sensors, state.thermalZones, state.sensorLiveValues)
                     6 -> CameraTab(state.cameras)
                     7 -> AppsTab(state.installedApps, state.appCounts)
-                    8 -> SystemTab(state.system)
-                    9 -> CopyrightDonateTab()
+                    8 -> HardwareTestTab()
+                    9 -> SystemTab(state.system)
+                    10 -> CopyrightDonateTab()
                 }
             }
         }

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_preview_card"
+    android:orientation="vertical"
+    android:padding="12dp">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="MẠNG &amp; KẾT NỐI • WI-FI" android:textColor="#10B981" android:textSize="11sp" android:textStyle="bold" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:background="#161E2E" android:padding="8dp" android:text="TỐC ĐỘ\n433 Mbps" android:textColor="#10B981" android:textSize="11sp" android:textStyle="bold" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:layout_weight="1" android:background="#161E2E" android:padding="8dp" android:text="TÍN HIỆU\n88% (-52dBm)" android:textColor="#F1F5F9" android:textSize="11sp" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:background="#161E2E" android:padding="8dp" android:text="KÊNH\nCH 149 • 5GHz" android:textColor="#F1F5F9" android:textSize="11sp" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:layout_weight="1" android:background="#161E2E" android:padding="8dp" android:text="IPV4\n192.168.1.10" android:textColor="#F1F5F9" android:textSize="11sp" />
+    </LinearLayout>
+</LinearLayout>

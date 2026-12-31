@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.DeviceThermostat
 import androidx.compose.material.icons.outlined.Memory
@@ -343,7 +344,7 @@ fun DashboardTab(
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 QuickJumpTile("Giám sát", Icons.Outlined.Memory, CyanAccent, Modifier.weight(1f)) { onNavigate(2, 0) }
-                QuickJumpTile("Nhiệt độ", Icons.Outlined.DeviceThermostat, AmberAccent, Modifier.weight(1f)) { onNavigate(5, 0) }
+                QuickJumpTile("Kiểm tra", Icons.Outlined.Build, AmberAccent, Modifier.weight(1f)) { onNavigate(8, 0) }
                 QuickJumpTile("Cảm biến", Icons.Outlined.Sensors, VioletAccent, Modifier.weight(1f)) { onNavigate(5, 0) }
                 QuickJumpTile("Máy ảnh", Icons.Outlined.CameraAlt, EmeraldAccent, Modifier.weight(1f)) { onNavigate(6, 0) }
             }

@@ -2,17 +2,37 @@ package com.infodev.widget
 
 import android.content.Context
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.action.actionStartActivity
+import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
+import androidx.glance.background
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.width
+import androidx.glance.text.FontFamily
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextStyle
+import com.infodev.MainActivity
 import com.infodev.data.BatteryNetworkCollector
 import com.infodev.data.HardwareCollector
 import com.infodev.data.SystemCollector
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 // 1. Widget Thông tin thiết bị (Modular)
 class DeviceInfoWidget : GlanceAppWidget() {
@@ -212,4 +232,185 @@ class OverviewWidget : GlanceAppWidget() {
 
 class OverviewWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = OverviewWidget()
+}
+
+// 7. Widget Kiểu Terminal (4x2)
+class TerminalWidget : GlanceAppWidget() {
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val sys = SystemCollector.collect(context)
+        val hw = HardwareCollector.collect(context)
+        val bat = BatteryNetworkCollector.collectBattery(context)
+        provideContent {
+            Column(
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .background(WidgetBg)
+                    .cornerRadius(20.dp)
+                    .clickable(actionStartActivity<MainActivity>())
+                    .padding(14.dp)
+            ) {
+                Row(
+                    modifier = GlanceModifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("● ", style = TextStyle(color = WidgetRose, fontSize = 11.sp))
+                    Text("● ", style = TextStyle(color = WidgetAmber, fontSize = 11.sp))
+                    Text("● ", style = TextStyle(color = WidgetEmerald, fontSize = 11.sp))
+                    Spacer(modifier = GlanceModifier.width(6.dp))
+                    Text(
+                        text = "device_info.sh",
+                        style = TextStyle(color = WidgetMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                    )
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Text(
+                        text = "↻",
+                        style = TextStyle(color = WidgetCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                        modifier = GlanceModifier
+                            .background(WidgetModuleBg)
+                            .cornerRadius(8.dp)
+                            .clickable(actionRunCallback<RefreshAllWidgetsAction>())
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                }
+                Spacer(modifier = GlanceModifier.height(6.dp))
+                TermLine("Device", "${sys.deviceDisplayName} (${sys.model})", WidgetCyan)
+                TermLine("System", "${sys.androidVersion} (API ${sys.apiLevel})", WidgetDark)
+                TermLine("SOC", "${hw.socName} (${hw.socCode})", WidgetEmerald)
+                TermLine("Battery", "${bat.percent}% ${String.format("%.1f°C", bat.temperatureC)} ${bat.statusText}", WidgetAmber)
+                TermLine("Disk", String.format("%.1fG / %.0fG (%d%%)", hw.storageUsedGb, hw.storageTotalGb, hw.storagePercent), WidgetViolet)
+                Spacer(modifier = GlanceModifier.height(4.dp))
+                Text(
+                    text = "InfoDev@${sys.device}:~$ _",
+                    style = TextStyle(color = WidgetEmerald, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                )
+            }
+        }
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun TermLine(key: String, value: String, color: androidx.glance.unit.ColorProvider) {
+    Row(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 1.dp)) {
+        Text(
+            text = key.padEnd(8, ' ') + ": ",
+            style = TextStyle(color = WidgetMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+        )
+        Text(
+            text = value,
+            style = TextStyle(color = color, fontSize = 11.sp, fontFamily = FontFamily.Monospace),
+            maxLines = 1
+        )
+    }
+}
+
+class TerminalWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = TerminalWidget()
+}
+
+// 8. Widget RAM sử dụng (2x1 Compact)
+class RamRingWidget : GlanceAppWidget() {
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val hw = HardwareCollector.collect(context)
+        provideContent {
+            WidgetCard(title = "RAM sử dụng", accent = WidgetEmerald) {
+                Column(
+                    modifier = GlanceModifier
+                        .fillMaxSize()
+                        .background(WidgetModuleBg)
+                        .cornerRadius(14.dp)
+                        .padding(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${hw.ramPercent}%",
+                        style = TextStyle(color = WidgetEmerald, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    )
+                    Text(
+                        text = String.format("%.2fG / %.2fG", hw.ramUsedGb, hw.ramTotalGb),
+                        style = TextStyle(color = WidgetDark, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                    )
+                    Text(
+                        text = String.format("Trống %.2fG", hw.ramFreeGb),
+                        style = TextStyle(color = WidgetMuted, fontSize = 10.sp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+class RamRingWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = RamRingWidget()
+}
+
+// 9. Widget Tổng quan về thiết bị (4x2 3-Column Bento)
+class BentoOverviewWidget : GlanceAppWidget() {
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val sys = SystemCollector.collect(context)
+        val hw = HardwareCollector.collect(context)
+        val bat = BatteryNetworkCollector.collectBattery(context)
+        val net = BatteryNetworkCollector.collectNetwork(context)
+        val dateStr = SimpleDateFormat("EEE, dd/MM", Locale("vi", "VN")).format(Date())
+
+        provideContent {
+            WidgetCard(title = "Tổng quan về thiết bị", subtitle = dateStr, accent = WidgetCyan) {
+                Row(modifier = GlanceModifier.fillMaxSize()) {
+                    // Col 1: Connectivity & Battery
+                    Column(modifier = GlanceModifier.defaultWeight()) {
+                        WidgetModuleTile(
+                            label = "Wi-Fi",
+                            value = if (net.isWifiConnected) "${net.wifiSpeedMbps}M" else "Tắt",
+                            valueColor = if (net.isWifiConnected) WidgetEmerald else WidgetMuted,
+                            modifier = GlanceModifier.fillMaxWidth()
+                        )
+                        Spacer(modifier = GlanceModifier.height(5.dp))
+                        WidgetModuleTile(
+                            label = "Pin",
+                            value = "${bat.percent}%",
+                            valueColor = WidgetAmber,
+                            modifier = GlanceModifier.fillMaxWidth()
+                        )
+                    }
+                    Spacer(modifier = GlanceModifier.width(6.dp))
+                    // Col 2: Device & SoC & Android
+                    Column(modifier = GlanceModifier.defaultWeight()) {
+                        WidgetModuleTile(
+                            label = sys.deviceDisplayName,
+                            value = hw.socName,
+                            valueColor = WidgetCyan,
+                            modifier = GlanceModifier.fillMaxWidth()
+                        )
+                        Spacer(modifier = GlanceModifier.height(5.dp))
+                        WidgetModuleTile(
+                            label = "Hệ điều hành",
+                            value = sys.androidVersion,
+                            modifier = GlanceModifier.fillMaxWidth()
+                        )
+                    }
+                    Spacer(modifier = GlanceModifier.width(6.dp))
+                    // Col 3: Storage Free & Model
+                    Column(modifier = GlanceModifier.defaultWeight()) {
+                        WidgetModuleTile(
+                            label = "Bộ nhớ trống",
+                            value = String.format("%.1fG", hw.storageFreeGb),
+                            valueColor = WidgetViolet,
+                            modifier = GlanceModifier.fillMaxWidth()
+                        )
+                        Spacer(modifier = GlanceModifier.height(5.dp))
+                        WidgetModuleTile(
+                            label = sys.brand,
+                            value = sys.model,
+                            valueColor = WidgetEmerald,
+                            modifier = GlanceModifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+class BentoOverviewWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = BentoOverviewWidget()
 }

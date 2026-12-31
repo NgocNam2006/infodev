@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_preview_card"
+    android:orientation="vertical"
+    android:padding="12dp">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="TỔNG QUAN VỀ THIẾT BỊ" android:textColor="#00E5FF" android:textSize="11sp" android:textStyle="bold" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:background="#161E2E" android:padding="8dp" android:text="WI-FI: 433M\nPIN: 75%" android:textColor="#10B981" android:textSize="10sp" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:layout_weight="1" android:background="#161E2E" android:padding="8dp" android:text="TURBO 4 PRO\nSD 8s Gen 4" android:textColor="#00E5FF" android:textSize="10sp" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:layout_weight="1" android:background="#161E2E" android:padding="8dp" android:text="TRỐNG: 58G\n25053RT47C" android:textColor="#8B5CF6" android:textSize="10sp" />
+    </LinearLayout>
+</LinearLayout>
