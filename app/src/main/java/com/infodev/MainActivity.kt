@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.SettingsSuggest
 import androidx.compose.material.icons.outlined.WifiTethering
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -156,12 +157,12 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 border = BorderStroke(1.dp, CyanAccent.copy(alpha = 0.4f))
                             ) {
                                 Text(
-                                    text = "v0.1.1-beta",
-                                    color = CyanAccent,
+                                    text = "v0.2.0",
+                                    color = EmeraldAccent,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
                             }
                         }
@@ -233,10 +234,12 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
             }
         },
         bottomBar = {
-            NavigationBar(
-                containerColor = BentoCardBg,
-                tonalElevation = 0.dp
-            ) {
+            Column {
+                HorizontalDivider(thickness = 1.dp, color = BentoBorder)
+                NavigationBar(
+                    containerColor = BentoCardBg,
+                    tonalElevation = 0.dp
+                ) {
                 navItems.forEachIndexed { idx, item ->
                     val selected = selectedNav == idx
                     NavigationBarItem(
@@ -267,6 +270,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                     )
                 }
             }
+        }
         }
     ) { innerPadding ->
         Box(

@@ -1,5 +1,7 @@
 package com.infodev.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -60,7 +62,20 @@ fun BentoCard(
         color = BentoCardBg,
         border = BorderStroke(1.dp, BentoBorder)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column {
+            if (title != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(accent.copy(alpha = 0.7f), Color.Transparent)
+                            )
+                        )
+                )
+            }
+            Column(modifier = Modifier.padding(16.dp)) {
             if (title != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -101,6 +116,7 @@ fun BentoCard(
                 Spacer(modifier = Modifier.height(12.dp))
             }
             content()
+            }
         }
     }
 }
@@ -267,9 +283,14 @@ fun TelemetryGauge(
     size: Dp = 68.dp,
     strokeWidth: Dp = 7.dp
 ) {
+    val animatedPercent by animateFloatAsState(
+        targetValue = percent.coerceIn(0, 100).toFloat(),
+        animationSpec = tween(durationMillis = 500),
+        label = "gauge"
+    )
     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(size)) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val sweep = (percent.coerceIn(0, 100) / 100f) * 270f
+            val sweep = (animatedPercent / 100f) * 270f
             val stroke = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
             drawArc(
                 color = BentoBorder,
@@ -346,6 +367,11 @@ fun NeonWaveformChart(
 
 @Composable
 fun UsageBar(usedFraction: Float, barColor: Color = CyanAccent) {
+    val animatedFraction by animateFloatAsState(
+        targetValue = usedFraction.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 500),
+        label = "usageBar"
+    )
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -355,7 +381,7 @@ fun UsageBar(usedFraction: Float, barColor: Color = CyanAccent) {
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(usedFraction.coerceIn(0f, 1f))
+                .fillMaxWidth(animatedFraction)
                 .height(8.dp)
                 .clip(CircleShape)
                 .background(barColor)

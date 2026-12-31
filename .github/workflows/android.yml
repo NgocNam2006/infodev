@@ -30,44 +30,52 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
-      - name: Generate Release Keystore
+      - name: Prepare Release Keystore from Secrets
         run: |
-          if [ ! -f app/infodev-release.jks ]; then
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > app/infodev-release.jks
+            echo "KEYSTORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }}" >> $GITHUB_ENV
+            echo "KEY_ALIAS=${{ secrets.KEY_ALIAS }}" >> $GITHUB_ENV
+            echo "KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}" >> $GITHUB_ENV
+          else
+            RAND_PASS=$(openssl rand -base64 24)
             keytool -genkeypair -v \
               -keystore app/infodev-release.jks \
               -keyalg RSA -keysize 2048 -validity 10000 \
-              -alias "${{ secrets.KEY_ALIAS || 'infodev' }}" \
-              -storepass "${{ secrets.KEYSTORE_PASSWORD || 'infodev2026' }}" \
-              -keypass "${{ secrets.KEY_PASSWORD || 'infodev2026' }}" \
+              -alias "infodev" \
+              -storepass "$RAND_PASS" \
+              -keypass "$RAND_PASS" \
               -dname "CN=InfoDev, OU=Mobile, O=NgocNam2006, L=VN, C=VN"
+            echo "::add-mask::$RAND_PASS"
+            echo "KEYSTORE_PASSWORD=$RAND_PASS" >> $GITHUB_ENV
+            echo "KEY_ALIAS=infodev" >> $GITHUB_ENV
+            echo "KEY_PASSWORD=$RAND_PASS" >> $GITHUB_ENV
           fi
 
       - name: Build Signed Release APK
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'infodev2026' }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'infodev' }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'infodev2026' }}
         run: |
           gradle assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.1.1-beta.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.2.0.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v0.1.1-beta-apk
-          path: InfoDev-v0.1.1-beta.apk
+          name: InfoDev-v0.2.0-apk
+          path: InfoDev-v0.2.0.apk
 
-      - name: Create GitHub Beta Release
+      - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          prerelease: true
-          name: "InfoDev v0.1.1-beta"
+          prerelease: false
+          name: "InfoDev v0.2.0"
           body: |
-            ### InfoDev v0.1.1-beta
-            - Bổ sung tab **Copyright & Donate** (tác giả Hồ Ngọc Nam, mã nguồn GitHub)
-            - Tích hợp **QR Donate MoMo (VietQR / Napas 247)** + nút lưu ảnh QR vào thư viện máy
-            - Giao diện Dark Telemetry Bento (`com.infodev`) + 6 Widget màn hình chính + Cảm biến & Thermal Zones
-          files: InfoDev-v0.1.1-beta.apk
+            ### InfoDev v0.2.0 (Official Release)
+            - **Widget dạng Module**: Thiết kế lại toàn bộ 6 Widget màn hình chính với các ô module độc lập (`WidgetModuleTile`)
+            - **Giao diện Dark Bento Telemetry nâng cấp**: Hiệu ứng thanh tiến trình mượt mà, phân cấp thẻ trực quan hơn
+            - **Bảo mật Keystore**: Loại bỏ thông số nhạy cảm khỏi mã nguồn, sử dụng GitHub Secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`)
+            - **Kiểm tra ROM & Bootloader chuyên sâu**: Nhận diện `ROM Stock` / `ROM Mod` kèm mã Base và phát hiện giả mạo Keybox
+            - **Copyright & Donate**: Tích hợp thông tin bản quyền MIT & QR Donate MoMo
+          files: InfoDev-v0.2.0.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -12,23 +12,29 @@ android {
         applicationId = "com.infodev"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.1.1-beta"
+        versionCode = 3
+        versionName = "0.2.0"
     }
 
     signingConfigs {
         create("release") {
-            storeFile = file("infodev-release.jks")
-            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "infodev2026"
-            keyAlias = System.getenv("KEY_ALIAS") ?: "infodev"
-            keyPassword = System.getenv("KEY_PASSWORD") ?: "infodev2026"
+            val ksFile = file("infodev-release.jks")
+            if (ksFile.exists()) {
+                storeFile = ksFile
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
         }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            val relSigning = signingConfigs.getByName("release")
+            if (relSigning.storeFile != null) {
+                signingConfig = relSigning
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

@@ -18,14 +18,19 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.infodev.MainActivity
 
-val WidgetBg = ColorProvider(Color(0xFF131926))
-val WidgetGreen = ColorProvider(Color(0xFF00E5FF))
+val WidgetBg = ColorProvider(Color(0xFF0D1117))
+val WidgetModuleBg = ColorProvider(Color(0xFF161E2E))
+val WidgetCyan = ColorProvider(Color(0xFF00E5FF))
+val WidgetEmerald = ColorProvider(Color(0xFF10B981))
+val WidgetAmber = ColorProvider(Color(0xFFF59E0B))
+val WidgetViolet = ColorProvider(Color(0xFF8B5CF6))
 val WidgetDark = ColorProvider(Color(0xFFF1F5F9))
 val WidgetMuted = ColorProvider(Color(0xFF94A3B8))
 
@@ -33,6 +38,7 @@ val WidgetMuted = ColorProvider(Color(0xFF94A3B8))
 fun WidgetCard(
     title: String,
     subtitle: String = "",
+    accent: ColorProvider = WidgetCyan,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
@@ -41,7 +47,7 @@ fun WidgetCard(
             .background(WidgetBg)
             .cornerRadius(20.dp)
             .clickable(actionStartActivity<MainActivity>())
-            .padding(14.dp),
+            .padding(12.dp),
         verticalAlignment = Alignment.Top
     ) {
         Row(
@@ -51,35 +57,70 @@ fun WidgetCard(
         ) {
             Text(
                 text = title.uppercase(),
-                style = TextStyle(color = WidgetGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                style = TextStyle(color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             )
             if (subtitle.isNotEmpty()) {
                 Spacer(modifier = GlanceModifier.defaultWeight())
                 Text(
                     text = subtitle,
-                    style = TextStyle(color = WidgetMuted, fontSize = 11.sp)
+                    style = TextStyle(color = WidgetMuted, fontSize = 10.sp, fontWeight = FontWeight.Medium)
                 )
             }
         }
-        Spacer(modifier = GlanceModifier.height(6.dp))
+        Spacer(modifier = GlanceModifier.height(8.dp))
         content()
     }
 }
 
 @Composable
-fun WidgetMetricRow(label: String, value: String) {
-    Row(
-        modifier = GlanceModifier.fillMaxWidth().padding(vertical = 2.dp),
+fun WidgetModuleTile(
+    label: String,
+    value: String,
+    valueColor: ColorProvider = WidgetDark,
+    modifier: GlanceModifier = GlanceModifier
+) {
+    Column(
+        modifier = modifier
+            .background(WidgetModuleBg)
+            .cornerRadius(12.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = label,
-            style = TextStyle(color = WidgetMuted, fontSize = 12.sp)
+            text = label.uppercase(),
+            style = TextStyle(color = WidgetMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
         )
-        Spacer(modifier = GlanceModifier.defaultWeight())
+        Spacer(modifier = GlanceModifier.height(3.dp))
         Text(
             text = value,
-            style = TextStyle(color = WidgetDark, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            style = TextStyle(color = valueColor, fontSize = 13.sp, fontWeight = FontWeight.Bold),
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+fun WidgetModuleRow(
+    leftLabel: String,
+    leftValue: String,
+    leftColor: ColorProvider = WidgetDark,
+    rightLabel: String,
+    rightValue: String,
+    rightColor: ColorProvider = WidgetDark
+) {
+    Row(modifier = GlanceModifier.fillMaxWidth()) {
+        WidgetModuleTile(
+            label = leftLabel,
+            value = leftValue,
+            valueColor = leftColor,
+            modifier = GlanceModifier.defaultWeight()
+        )
+        Spacer(modifier = GlanceModifier.width(6.dp))
+        WidgetModuleTile(
+            label = rightLabel,
+            value = rightValue,
+            valueColor = rightColor,
+            modifier = GlanceModifier.defaultWeight()
         )
     }
 }
