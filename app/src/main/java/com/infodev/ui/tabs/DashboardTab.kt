@@ -190,7 +190,7 @@ fun DashboardTab(
                 title = "CPU Telemetry",
                 accent = CyanAccent,
                 badge = "${hw.cpuLoadPercent}% LOAD",
-                modifier = Modifier.clickable { onNavigate(1, 0) }
+                modifier = Modifier.clickable { onNavigate(1, 1) }
             ) {
                 NeonWaveformChart(
                     values = if (state.cpuHistory.size >= 2) state.cpuHistory else listOf(10, hw.cpuLoadPercent),
@@ -342,10 +342,10 @@ fun DashboardTab(
         // Quick Telemetry Jump Pills
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QuickJumpTile("Giám sát", Icons.Outlined.Memory, CyanAccent, Modifier.weight(1f)) { onNavigate(1, 1) }
                 QuickJumpTile("Nhiệt độ", Icons.Outlined.DeviceThermostat, AmberAccent, Modifier.weight(1f)) { onNavigate(3, 0) }
-                QuickJumpTile("Cảm biến", Icons.Outlined.Sensors, CyanAccent, Modifier.weight(1f)) { onNavigate(3, 0) }
+                QuickJumpTile("Cảm biến", Icons.Outlined.Sensors, VioletAccent, Modifier.weight(1f)) { onNavigate(3, 0) }
                 QuickJumpTile("Máy ảnh", Icons.Outlined.CameraAlt, EmeraldAccent, Modifier.weight(1f)) { onNavigate(3, 1) }
-                QuickJumpTile("CPU/GPU", Icons.Outlined.Memory, VioletAccent, Modifier.weight(1f)) { onNavigate(1, 0) }
             }
         }
     }

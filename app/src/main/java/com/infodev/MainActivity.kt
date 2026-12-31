@@ -74,6 +74,7 @@ import com.infodev.ui.tabs.DashboardTab
 import com.infodev.ui.tabs.HardwareTab
 import com.infodev.ui.tabs.NetworkTab
 import com.infodev.ui.tabs.SensorsTab
+import com.infodev.ui.tabs.SystemMonitorTab
 import com.infodev.ui.tabs.SystemTab
 import com.infodev.ui.theme.BentoBorder
 import com.infodev.ui.theme.BentoCardBg
@@ -107,6 +108,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
     val state by vm.state.collectAsState()
     val context = LocalContext.current
     var selectedNav by remember { mutableIntStateOf(0) }
+    var hwSubTab by remember { mutableIntStateOf(0) }
     var connSubTab by remember { mutableIntStateOf(0) }
     var sensorSubTab by remember { mutableIntStateOf(0) }
     var sysSubTab by remember { mutableIntStateOf(0) }
@@ -182,7 +184,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 border = BorderStroke(1.dp, CyanAccent.copy(alpha = 0.4f))
                             ) {
                                 Text(
-                                    text = "v0.2.5.1",
+                                    text = "v0.2.6",
                                     color = EmeraldAccent,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
@@ -334,10 +336,20 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
             when (selectedNav) {
                 0 -> DashboardTab(state) { navTarget, subTarget ->
                     selectedNav = navTarget
+                    if (navTarget == 1) hwSubTab = subTarget
                     if (navTarget == 2) connSubTab = subTarget
                     if (navTarget == 3) sensorSubTab = subTarget
                 }
-                1 -> HardwareTab(state.hardware)
+                1 -> Column(modifier = Modifier.fillMaxSize()) {
+                    SegmentedPillBar(
+                        options = listOf("Phần cứng", "Giám sát hệ thống"),
+                        selectedIndex = hwSubTab,
+                        onSelect = { hwSubTab = it },
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
+                    if (hwSubTab == 0) HardwareTab(state.hardware)
+                    else SystemMonitorTab(state)
+                }
                 2 -> Column(modifier = Modifier.fillMaxSize()) {
                     SegmentedPillBar(
                         options = listOf("Pin & Năng lượng", "Mạng & SIM"),

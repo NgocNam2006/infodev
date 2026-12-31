@@ -6,6 +6,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.net.TrafficStats
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.infodev.data.BatteryNetworkCollector
@@ -13,6 +14,7 @@ import com.infodev.data.CameraSensorCollector
 import com.infodev.data.HardwareCollector
 import com.infodev.data.SystemCollector
 import com.infodev.model.DeviceDashboardState
+import com.infodev.model.MonitorSample
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,6 +73,10 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
             val appCounts = SystemCollector.collectAppCounts(ctx)
             val installedApps = SystemCollector.collectInstalledApps(ctx)
 
+            var prevRxBytes = TrafficStats.getTotalRxBytes().coerceAtLeast(0L)
+            var prevTxBytes = TrafficStats.getTotalTxBytes().coerceAtLeast(0L)
+            var prevTimeMs = System.currentTimeMillis()
+
             while (isActive) {
                 val hardware = HardwareCollector.collect(ctx)
                 val system = SystemCollector.collect(ctx)
@@ -78,9 +84,53 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
                 val network = BatteryNetworkCollector.collectNetwork(ctx)
                 val thermalZones = CameraSensorCollector.collectThermalZones(battery.temperatureC)
 
+                val nowMs = System.currentTimeMillis()
+                val dtSec = ((nowMs - prevTimeMs).coerceAtLeast(500L)) / 1000f
+                val curRx = TrafficStats.getTotalRxBytes().coerceAtLeast(0L)
+                val curTx = TrafficStats.getTotalTxBytes().coerceAtLeast(0L)
+                val rxKbps = ((curRx - prevRxBytes).coerceAtLeast(0L) / 1024f) / dtSec
+                val txKbps = ((curTx - prevTxBytes).coerceAtLeast(0L) / 1024f) / dtSec
+                prevRxBytes = curRx
+                prevTxBytes = curTx
+                prevTimeMs = nowMs
+
+                val cpuTemp = thermalZones.firstOrNull { it.type.contains("CPU", true) }?.tempC?.toFloat() ?: battery.temperatureC.toFloat()
+                val gpuTemp = thermalZones.firstOrNull { it.type.contains("GPU", true) }?.tempC?.toFloat() ?: cpuTemp
+                val socTemp = thermalZones.firstOrNull { it.type.contains("SoC", true) }?.tempC?.toFloat() ?: cpuTemp
+
+                var coreOffset = 0
+                val clusterAvg = hardware.clusters.map { cluster ->
+                    val slice = hardware.coreFreqs.drop(coreOffset).take(cluster.coreCount)
+                    coreOffset += cluster.coreCount
+                    if (slice.isNotEmpty()) slice.map { it.currentMhz }.average().toInt() else 0
+                }
+
+                val sample = MonitorSample(
+                    cpuLoad = hardware.cpuLoadPercent,
+                    cpuTempC = cpuTemp,
+                    gpuTempC = gpuTemp,
+                    socTempC = socTemp,
+                    batteryTempC = battery.temperatureC.toFloat(),
+                    clusterAvgMhz = clusterAvg,
+                    coreMhz = hardware.coreFreqs.map { it.currentMhz },
+                    ramAvailGb = hardware.ramFreeGb.toFloat(),
+                    ramUsedGb = hardware.ramUsedGb.toFloat(),
+                    zramUsedGb = hardware.zramUsedGb.toFloat(),
+                    batteryPowerW = kotlin.math.abs(battery.powerW).toFloat(),
+                    batteryCurrentMa = battery.currentMa,
+                    batteryVoltageV = battery.voltageV.toFloat(),
+                    batteryChargeMah = battery.chargeCounterMah,
+                    netRxKbps = rxKbps,
+                    netTxKbps = txKbps,
+                    wifiDbm = network.wifiDbm,
+                    wifiMbps = network.wifiSpeedMbps,
+                    refreshRateHz = hardware.screenRefreshRateHz
+                )
+
                 val prev = _state.value
                 val nextCpuHist = (prev.cpuHistory + hardware.cpuLoadPercent).takeLast(30)
                 val nextCurHist = (prev.currentHistory + battery.currentMa).takeLast(30)
+                val nextMonitorHist = (prev.monitorHistory + sample).takeLast(1200)
 
                 _state.value = DeviceDashboardState(
                     hardware = hardware,
@@ -94,7 +144,8 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
                     appCounts = appCounts,
                     installedApps = installedApps,
                     cpuHistory = nextCpuHist,
-                    currentHistory = nextCurHist
+                    currentHistory = nextCurHist,
+                    monitorHistory = nextMonitorHist
                 )
                 delay(1500L)
             }

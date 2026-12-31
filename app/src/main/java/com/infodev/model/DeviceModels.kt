@@ -233,6 +233,28 @@ data class InstalledAppInfo(
     val sizeMb: Double
 )
 
+data class MonitorSample(
+    val cpuLoad: Int = 0,
+    val cpuTempC: Float = 0f,
+    val gpuTempC: Float = 0f,
+    val socTempC: Float = 0f,
+    val batteryTempC: Float = 0f,
+    val clusterAvgMhz: List<Int> = emptyList(),
+    val coreMhz: List<Int> = emptyList(),
+    val ramAvailGb: Float = 0f,
+    val ramUsedGb: Float = 0f,
+    val zramUsedGb: Float = 0f,
+    val batteryPowerW: Float = 0f,
+    val batteryCurrentMa: Int = 0,
+    val batteryVoltageV: Float = 0f,
+    val batteryChargeMah: Int = 0,
+    val netRxKbps: Float = 0f,
+    val netTxKbps: Float = 0f,
+    val wifiDbm: Int = -100,
+    val wifiMbps: Int = 0,
+    val refreshRateHz: Int = 60
+)
+
 data class DeviceDashboardState(
     val hardware: HardwareInfo = HardwareInfo(),
     val system: SystemInfo = SystemInfo(),
@@ -245,5 +267,6 @@ data class DeviceDashboardState(
     val appCounts: AppCounts = AppCounts(),
     val installedApps: List<InstalledAppInfo> = emptyList(),
     val cpuHistory: List<Int> = emptyList(),
-    val currentHistory: List<Int> = emptyList()
+    val currentHistory: List<Int> = emptyList(),
+    val monitorHistory: List<MonitorSample> = emptyList()
 )
