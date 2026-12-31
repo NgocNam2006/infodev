@@ -46,7 +46,8 @@ Workflow [.github/workflows/android.yml](.github/workflows/android.yml) tự đ�
 
 ---
 
-## Giấy phép (License)
+## Bảo mật, Bản quyền & Miễn trừ trách nhiệm
 
-Phát hành theo giấy phép **MIT License** — xem chi tiết tại [LICENSE](LICENSE).  
-© 2026 **Hồ Ngọc Nam (NgocNam2006)**.
+- **Bảo mật (Security Policy)**: Xem chi tiết tại [SECURITY.md](SECURITY.md). InfoDev không thu thập dữ liệu cá nhân, chỉ kết nối HTTPS tới GitHub Releases khi kiểm tra/tải bản cập nhật OTA.
+- **Bản quyền (License)**: Phát hành theo giấy phép **MIT License** — xem chi tiết tại [LICENSE](LICENSE). © 2026 **Hồ Ngọc Nam (NgocNam2006)**. Các nhãn hiệu bên thứ ba (Android, Qualcomm Snapdragon, MediaTek Dimensity, Xiaomi, HyperOS, MoMo, VietQR...) thuộc quyền sở hữu của các đơn vị tương ứng.
+- **Miễn trừ trách nhiệm (Disclaimer)**: Mọi thông số phần cứng, cảm biến, nhiệt độ, trạng thái ROM (`ROM Stock` / `ROM Mod`) và Bootloader được thu thập từ API hệ thống Android và thuộc tính phần mềm của thiết bị; độ chính xác có thể phụ thuộc vào firmware/HAL của từng nhà sản xuất (OEM) hoặc ROM tùy chỉnh. Ứng dụng chỉ phục vụ mục đích tra cứu, theo dõi và kiểm tra phần cứng không can thiệp ghi hệ thống; tác giả không chịu trách nhiệm đối với các rủi ro phát sinh từ việc người dùng tự ý root, mở khóa bootloader hoặc cài đặt ROM bên thứ ba.
