@@ -131,28 +131,21 @@ object SystemCollector {
         // 1. Custom / Mod ROM checks
         val isHyperOsMismatch = hyperOsVer.isNotEmpty() && incremental.isNotEmpty() && hyperOsVer != incremental
         val isNonStandardHyperOsCode = hyperOsVer.isNotEmpty() && !Regex(".*\\.[A-Z]{4}(CN|MI|EU|IN|RU|ID|TW|TR|JP|KR)XM$").matches(hyperOsVer)
-
-        val customName = when {
-            lineageVer.isNotEmpty() -> "LineageOS" to lineageVer
-            crDroidVer.isNotEmpty() -> "crDroid" to crDroidVer
-            evoVer.isNotEmpty() -> "Evolution X" to evoVer
-            pixelOsVer.isNotEmpty() -> "PixelOS" to pixelOsVer
-            customVer.isNotEmpty() -> "Custom ROM" to customVer
-            Regex(".*\\.VS\\d+.*", RegexOption.IGNORE_CASE).matches(hyperOsVer) ||
-                hyperOsVer.contains("vsteam", true) || Build.DISPLAY.contains("vsteam", true) ->
-                "VsTeam • HyperOS" to buildHyperOsModVersion(hyperOsVer, incremental)
-            hyperOsVer.contains("elite", true) || Build.DISPLAY.contains("elite", true) ->
-                "EliteROM • HyperOS" to buildHyperOsModVersion(hyperOsVer, incremental)
-            hyperOsVer.contains("pulse", true) || Build.DISPLAY.contains("pulse", true) ->
-                "Pulse • HyperOS" to buildHyperOsModVersion(hyperOsVer, incremental)
-            Build.FINGERPRINT.contains("xiaomi.eu", true) || buildHost.contains("xiaomi.eu", true) || custVariant.equals("eu", true) ->
-                "Xiaomi.eu" to buildHyperOsModVersion(hyperOsVer, incremental)
-            isHyperOsMismatch || isNonStandardHyperOsCode ->
-                "HyperOS Mod" to buildHyperOsModVersion(hyperOsVer, incremental)
-            Build.TAGS?.contains("test-keys", true) == true || Build.TYPE != "user" ->
-                "Custom (${Build.TYPE})" to (hyperOsVer.ifEmpty { incremental.ifEmpty { Build.DISPLAY } })
-            else -> null
+        val hasModKeyword = listOf(hyperOsVer, Build.DISPLAY, Build.FINGERPRINT, buildHost, custVariant).any { src ->
+            src.contains("vsteam", true) || src.contains("hypervs", true) ||
+                src.contains("hyperur", true) || src.contains("projectryuu", true) ||
+                src.contains("xiaomi.eu", true) || src.contains("elite", true) ||
+                src.contains("pulse", true) || src.contains("hypertn", true)
         }
+
+        val isModRom = lineageVer.isNotEmpty() || crDroidVer.isNotEmpty() || evoVer.isNotEmpty() ||
+            pixelOsVer.isNotEmpty() || customVer.isNotEmpty() || hasModKeyword ||
+            custVariant.equals("eu", true) || isHyperOsMismatch || isNonStandardHyperOsCode ||
+            Build.TAGS?.contains("test-keys", true) == true || Build.TYPE != "user"
+
+        val modVersion = listOf(
+            lineageVer, crDroidVer, evoVer, pixelOsVer, customVer
+        ).firstOrNull { it.isNotEmpty() } ?: buildHyperOsModVersion(hyperOsVer, incremental)
 
         // 2. Region detection (Xiaomi 7-char code, Samsung CSC, or hardware HWC)
         val regionSource = listOf(incremental, hyperOsVer, Build.FINGERPRINT).joinToString(" ")
@@ -171,11 +164,11 @@ object SystemCollector {
             else -> getSystemProperty("ro.csc.country_code").ifEmpty { "Quốc tế / Mặc định" }
         }
 
-        if (customName != null) {
+        if (isModRom) {
             return RomDetection(
-                type = "ROM Mod (${customName.first})",
+                type = "ROM Mod",
                 region = region,
-                version = customName.second.ifEmpty { codeSource }
+                version = modVersion.ifEmpty { codeSource }
             )
         }
 
