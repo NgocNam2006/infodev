@@ -63,24 +63,24 @@ class FloatingMonitorService : Service() {
             setPadding(24, 14, 18, 14)
         }
 
-        val text = TextView(this).apply {
+        val tv = TextView(this).apply {
             setTextColor(Color.parseColor("#F1F5F9"))
             textSize = 12f
             typeface = Typeface.MONOSPACE
-            text = "InfoDev..."
+            setText("InfoDev...")
         }
 
         val closeBtn = TextView(this).apply {
             setTextColor(Color.parseColor("#F43F5E"))
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
-            text = "  ✕"
+            setText("  ✕")
             setOnClickListener { stopSelf() }
         }
 
-        container.addView(text)
+        container.addView(tv)
         container.addView(closeBtn)
-        infoText = text
+        infoText = tv
         rootView = container
 
         val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
