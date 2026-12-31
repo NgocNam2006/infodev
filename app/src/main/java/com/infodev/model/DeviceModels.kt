@@ -225,6 +225,14 @@ data class AppCounts(
     val system: Int = 0
 )
 
+data class InstalledAppInfo(
+    val name: String,
+    val packageName: String,
+    val versionName: String,
+    val isSystemApp: Boolean,
+    val sizeMb: Double
+)
+
 data class DeviceDashboardState(
     val hardware: HardwareInfo = HardwareInfo(),
     val system: SystemInfo = SystemInfo(),
@@ -235,6 +243,7 @@ data class DeviceDashboardState(
     val thermalZones: List<ThermalZoneInfo> = emptyList(),
     val sensorLiveValues: Map<Int, List<Float>> = emptyMap(),
     val appCounts: AppCounts = AppCounts(),
+    val installedApps: List<InstalledAppInfo> = emptyList(),
     val cpuHistory: List<Int> = emptyList(),
     val currentHistory: List<Int> = emptyList()
 )

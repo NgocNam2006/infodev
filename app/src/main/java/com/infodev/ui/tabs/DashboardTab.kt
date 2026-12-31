@@ -323,7 +323,9 @@ fun DashboardTab(
                 BentoCard(
                     title = "Ứng dụng",
                     accent = VioletAccent,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onNavigate(1, 1) }
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.Apps, contentDescription = null, tint = VioletAccent, modifier = Modifier.size(24.dp))

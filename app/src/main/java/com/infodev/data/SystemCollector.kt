@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import com.infodev.model.AppCounts
+import com.infodev.model.InstalledAppInfo
 import com.infodev.model.SystemInfo
 import java.io.File
 import java.text.SimpleDateFormat
@@ -285,6 +286,30 @@ object SystemCollector {
             AppCounts(total = apps.size, user = userCount, system = systemCount)
         } catch (_: Exception) {
             AppCounts()
+        }
+    }
+
+    fun collectInstalledApps(context: Context): List<InstalledAppInfo> {
+        return try {
+            val pm = context.packageManager
+            val packages = pm.getInstalledPackages(0)
+            packages.mapNotNull { pInfo ->
+                val appInfo = pInfo.applicationInfo ?: return@mapNotNull null
+                val isSys = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                val label = appInfo.loadLabel(pm).toString().ifBlank { pInfo.packageName }
+                val apkSizeMb = runCatching {
+                    File(appInfo.sourceDir).length() / (1024.0 * 1024.0)
+                }.getOrDefault(0.0)
+                InstalledAppInfo(
+                    name = label,
+                    packageName = pInfo.packageName,
+                    versionName = pInfo.versionName ?: "--",
+                    isSystemApp = isSys,
+                    sizeMb = apkSizeMb
+                )
+            }.sortedBy { it.name.lowercase() }
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 

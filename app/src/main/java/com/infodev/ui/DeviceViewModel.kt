@@ -69,6 +69,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
             val cameras = CameraSensorCollector.collectCameras(ctx)
             val sensors = CameraSensorCollector.collectSensors(ctx)
             val appCounts = SystemCollector.collectAppCounts(ctx)
+            val installedApps = SystemCollector.collectInstalledApps(ctx)
 
             while (isActive) {
                 val hardware = HardwareCollector.collect(ctx)
@@ -91,6 +92,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
                     thermalZones = thermalZones,
                     sensorLiveValues = liveValues.toMap(),
                     appCounts = appCounts,
+                    installedApps = installedApps,
                     cpuHistory = nextCpuHist,
                     currentHistory = nextCurHist
                 )
