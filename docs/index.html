@@ -46,7 +46,7 @@
         </div>
         <h1>Giám sát thiết bị Android<br /><span class="gradient-text">chuẩn xác &amp; chuyên sâu</span></h1>
         <p class="hero-desc">
-          <strong>InfoDev</strong> (<code>com.infodev</code>) là ứng dụng Android Native viết bằng Kotlin, Jetpack Compose &amp; Glance, mang giao diện <strong>Dark Bento Telemetry</strong> với khả năng kiểm tra ROM Stock/Mod, Bootloader chống giả mạo Keybox, cảm biến nhiệt độ và 6 Widget màn hình chính dạng module.
+          <strong>InfoDev</strong> (<code>com.infodev</code>) là ứng dụng Android Native viết bằng Kotlin, Jetpack Compose &amp; Glance, mang giao diện <strong>Dark Bento Telemetry</strong> với khả năng kiểm tra ROM Stock/Mod, Bootloader + TEE Key Attestation, Serial Fastboot (Shizuku/Root), giám sát <code>0.75s</code>, kiểm tra phần cứng &amp; 9 Widget màn hình chính.
         </p>
 
         <div class="hero-actions">
@@ -71,7 +71,7 @@
             <span class="stat-lbl">Lượt tải Release</span>
           </div>
           <div class="stat-chip">
-            <span class="stat-val">6</span>
+            <span class="stat-val">9</span>
             <span class="stat-lbl">Glance Widgets</span>
           </div>
         </div>
@@ -134,8 +134,8 @@
 
         <article class="bento-feature">
           <div class="feature-dot amber-bg"></div>
-          <h3>Bootloader xuyên sâu</h3>
-          <p>Đọc trực tiếp <code>/proc/cmdline</code>, <code>vbmeta</code>, <code>veritymode</code> và đối chiếu chéo với trạng thái ROM để phát hiện đánh lừa qua Keybox.</p>
+          <h3>Bootloader TEE &amp; Serial Fastboot</h3>
+          <p>Đọc <code>/proc/cmdline</code>, <code>vbmeta</code>, <strong>Hardware Key Attestation</strong> để phát hiện giả mạo Keybox, đồng thời hỗ trợ đọc <strong>Serial Fastboot</strong> qua Shizuku/Root (1 chạm copy).</p>
         </article>
 
         <article class="bento-feature">
@@ -158,8 +158,8 @@
 
         <article class="bento-feature">
           <div class="feature-dot cyan-bg"></div>
-          <h3>Mã nguồn mở &amp; Bảo mật</h3>
-          <p>Không quảng cáo, không theo dõi người dùng. APK được build tự động và ký keystore an toàn qua GitHub Actions.</p>
+          <h3>Kiểm tra Phần cứng &amp; OTA</h3>
+          <p>Test điểm chết màn hình, đa chạm, rung, đèn pin, loa, tiệm cận, bật <strong>Cửa sổ nổi (Floating Monitor)</strong>, xuất báo cáo Markdown và cập nhật <strong>GitHub OTA</strong> ngay trong app.</p>
         </article>
       </div>
     </section>
@@ -168,8 +168,8 @@
     <section id="widgets" class="section container">
       <div class="section-head">
         <span class="eyebrow">JETPACK GLANCE</span>
-        <h2>6 Widget màn hình chính dạng Module</h2>
-        <p class="section-sub">Mỗi thông số được đóng gói trong từng ô module tách biệt, đồng bộ giao diện Dark Bento.</p>
+        <h2>9 Widget màn hình chính dạng Module</h2>
+        <p class="section-sub">Kèm ảnh mẫu sẵn trong trình chọn Widget và nút Refresh <code>↻</code> trực tiếp trên góc Widget.</p>
       </div>
 
       <div class="widget-showcase-grid">
@@ -256,7 +256,7 @@
           <div class="feature-dot emerald-bg"></div>
           <h3>Chính sách Bảo mật</h3>
           <p>
-            <strong>InfoDev</strong> hoạt động hoàn toàn cục bộ (Zero Telemetry), không thu thập hay gửi thông tin thiết bị ra bên ngoài. Kết nối mạng chỉ dùng để kiểm tra &amp; tải APK chính thức qua HTTPS từ <code>GitHub Releases</code>. APK được ký keystore qua GitHub Secrets.
+            <strong>InfoDev</strong> hoạt động cục bộ (Zero Telemetry), không thu thập dữ liệu cá nhân. Quyền Shizuku/Root chỉ dùng để đọc <code>ro.boot.serialno</code> ở chế độ chỉ đọc; Key Attestation tự xóa khóa tạm sau khi kiểm tra. APK ký keystore qua GitHub Secrets.
           </p>
           <p style="margin-top: 10px;">
             <a href="https://github.com/NgocNam2006/infodev/blob/main/SECURITY.md" target="_blank" rel="noopener" class="inline-link">Xem chi tiết SECURITY.md →</a>
@@ -267,7 +267,7 @@
           <div class="feature-dot cyan-bg"></div>
           <h3>Bản quyền (MIT License)</h3>
           <p>
-            © 2026 <strong>Hồ Ngọc Nam (NgocNam2006)</strong>. Mã nguồn phát hành theo giấy phép <strong>MIT License</strong>. Mọi nhãn hiệu bên thứ ba (Android, Snapdragon, Dimensity, Xiaomi, HyperOS, MoMo, VietQR...) thuộc quyền sở hữu của các đơn vị tương ứng.
+            © 2026 <strong>Hồ Ngọc Nam (NgocNam2006)</strong>. Mã nguồn phát hành theo <strong>MIT License</strong>. Các nhãn hiệu bên thứ ba (Android, Snapdragon, Dimensity, Xiaomi, HyperOS, MoMo, VietQR, Shizuku...) thuộc quyền sở hữu của các đơn vị tương ứng.
           </p>
           <p style="margin-top: 10px;">
             <a href="https://github.com/NgocNam2006/infodev/blob/main/LICENSE" target="_blank" rel="noopener" class="inline-link">Xem chi tiết LICENSE →</a>
@@ -276,9 +276,12 @@
 
         <article class="bento-feature">
           <div class="feature-dot amber-bg"></div>
-          <h3>Miễn trừ trách nhiệm</h3>
+          <h3>Miễn trừ trách nhiệm pháp lý</h3>
           <p>
-            Thông số phần cứng, cảm biến, nhiệt độ, ROM và Bootloader phụ thuộc vào API/HAL của thiết bị. Ứng dụng chỉ đọc và kiểm tra phần cứng không can thiệp ghi hệ thống; tác giả không chịu trách nhiệm đối với rủi ro từ việc người dùng tự root, mở khóa bootloader hoặc cài ROM mod.
+            Phần mềm cung cấp nguyên trạng ("AS IS"). Thông số phụ thuộc vào API/HAL của OEM; tác giả không chịu trách nhiệm pháp lý đối với rủi ro phát sinh từ việc người dùng tự ý root, mở khóa Bootloader hoặc cài ROM bên thứ ba.
+          </p>
+          <p style="margin-top: 10px;">
+            <a href="https://github.com/NgocNam2006/infodev/blob/main/DISCLAIMER.md" target="_blank" rel="noopener" class="inline-link">Xem chi tiết DISCLAIMER.md →</a>
           </p>
         </article>
       </div>
@@ -305,6 +308,7 @@
       </div>
       <div class="footer-links">
         <a href="https://github.com/NgocNam2006/infodev/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a>
+        <a href="https://github.com/NgocNam2006/infodev/blob/main/DISCLAIMER.md" target="_blank" rel="noopener">Disclaimer</a>
         <a href="https://github.com/NgocNam2006/infodev/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
         <a href="https://github.com/NgocNam2006/infodev/releases" target="_blank" rel="noopener">Releases</a>
         <a href="https://github.com/NgocNam2006/infodev" target="_blank" rel="noopener">Source Code</a>

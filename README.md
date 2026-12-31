@@ -1,53 +1,43 @@
 # InfoDev — Thông tin thiết bị (`v0.3.2`)
 
-**InfoDev** (`com.infodev`) là ứng dụng Android Native viết bằng **Kotlin**, **Jetpack Compose (Material 3)** và **Jetpack Glance**, mang phong cách giao diện **Dark Bento Telemetry** hiện đại để theo dõi toàn diện phần cứng, hệ thống, ROM, cảm biến, nhiệt độ, pin, mạng, máy ảnh và hỗ trợ **6 Widget màn hình chính dạng module**.
+**InfoDev** (`com.infodev`) là ứng dụng Android Native viết bằng **Kotlin**, **Jetpack Compose (Material 3)** và **Jetpack Glance**, mang giao diện **Dark Bento Telemetry** hiện đại để theo dõi toàn diện phần cứng, hệ thống, ROM, cảm biến, nhiệt độ, pin, mạng, máy ảnh, ứng dụng, kiểm tra phần cứng và hỗ trợ **9 Widget màn hình chính dạng module**.
 
 ---
 
 ## Tính năng nổi bật
 
-- **Giao diện Dark Bento Telemetry**:
-  - Bố cục **Bottom Navigation Bar 5 mục** kết hợp **Segmented Pill Bar** chuyển nhanh các phân mục.
-  - Đồng hồ đo cung tròn (`TelemetryGauge`), biểu đồ sóng neon (`NeonWaveformChart`) và thanh tiến trình mượt mà.
-- **Kiểm tra ROM & Bootloader chuyên sâu**:
-  - Phân biệt **ROM Stock** (HyperOS, MIUI, One UI, ColorOS/OxygenOS, Stock Android) và **ROM Mod** (hypervs, hyperur, projectryuu, xiaomi.eu, vsteam, custom ROM...) kèm ghi chú `(Base: <mã gốc>)` khi mã phiên bản khác chuẩn hãng.
-  - Kiểm tra chéo Bootloader từ `/proc/cmdline`, `ro.boot.flash.locked`, `ro.boot.verifiedbootstate`, `ro.boot.vbmeta.device_state`, `ro.boot.veritymode` và đối chiếu trạng thái ROM Mod / Root để phát hiện nghi vấn giả mạo Keybox.
-- **Đầy đủ thông số Phần cứng, Pin, Mạng, Máy ảnh & Cảm biến**:
-  - **Tổng quan**: Tải CPU & xung nhịp từng nhân, RAM, Lưu trữ, Pin, Mạng, Màn hình, Ứng dụng.
-  - **Phần cứng**: Cụm nhân CPU, GPU (OpenGL/Vulkan), Màn hình (Hz, ppi, HDR), RAM/ZRAM, Bluetooth 4/5, Audio/Video Codecs, NFC/UWB/USB/Sinh trắc học.
-  - **Pin & Mạng**: % pin, nhiệt độ, dòng điện (mA), điện áp (V), công suất (W), Wi-Fi + DHCP + IPv4/IPv6 + Di động / Dual SIM.
-  - **Cảm biến & Máy ảnh**: Đọc toàn bộ cảm biến HAL + dữ liệu trực tiếp (`X/Y/Z`, `lux`, `°C`...), **Thermal Zones** (`/sys/class/thermal/thermal_zone*`), và thông số Camera2 API.
-- **6 Widget màn hình chính dạng Module (Jetpack Glance)**:
-  1. `Thông tin thiết bị`
-  2. `Pin & Năng lượng`
-  3. `CPU Telemetry`
-  4. `RAM & Lưu trữ`
-  5. `Mạng & Kết nối`
-  6. `Tổng quan thiết bị`
-- **Copyright & Donate**: Tích hợp thông tin bản quyền và QR Donate MoMo (VietQR / Napas 247) hỗ trợ lưu ảnh về máy.
+- **Điều hướng Menu 3 gạch (`☰`) gọn gàng (11 mục)**:
+  1. **Tổng quan**: Tên máy thương mại, ô **Mã máy** & **Serial Fastboot** (qua Shizuku/Root, chạm để sao chép), ROM & Base, RAM, Lưu trữ, CPU Telemetry, Pin, Mạng, Màn hình, Ứng dụng.
+  2. **Phần cứng**: Ô riêng **Tên CPU** & **Mã CPU**, cụm nhân CPU, **GPU** từ `GL_RENDERER` (Vulkan/OpenGL ES), Màn hình (Hz, ppi, HDR), RAM/ZRAM, Bluetooth 4/5, Audio/Video Codecs, NFC/UWB/USB/Sinh trắc học.
+  3. **Giám sát hệ thống (`0.75s/lần`)**: Biểu đồ nhật ký thời gian thực theo 6 khung thời gian **`1m, 2m, 5m, 10m, 15m, 30m`** cho CPU (Theo cụm/Theo lõi), GPU, Bộ nhớ, Pin, Mạng và Nhiệt độ.
+  4. **Pin & Năng lượng**: %, nhiệt độ, dòng điện (mA), điện áp (V), công suất (W), dung lượng thiết kế, chu kỳ sạc.
+  5. **Mạng & SIM**: Wi-Fi (SSID, BSSID, tần số, kênh, chuẩn, DHCP, IPv4/IPv6) và Di động / Dual SIM.
+  6. **Cảm biến & Nhiệt độ**: Toàn bộ cảm biến HAL + dữ liệu trực tiếp (`X/Y/Z`, `lux`, `°C`...) và **Thermal Zones** (`/sys/class/thermal/thermal_zone*`).
+  7. **Máy ảnh**: Camera2 API + nhận diện **Quad-Bayer 4-in-1** (`50 MP`, `20 MP`...) tách rõ **Cảm biến gốc (Max Res)** và **Megapixel hiệu dụng**.
+  8. **Ứng dụng**: Danh sách ứng dụng đã cài, tìm kiếm theo tên/package, dung lượng APK và nút gạt **Hiện/Ẩn ứng dụng hệ thống**.
+  9. **Kiểm tra & Cửa sổ nổi**: Test điểm chết màn hình, đa chạm (Multi-touch), rung, đèn pin, loa (880Hz), tiệm cận và **Cửa sổ nổi (Floating Monitor)** hiển thị `CPU % • °C • RAM % • mA`.
+  10. **Hệ thống & ROM**: Nhận diện **ROM Stock** / **ROM Mod** (`hypervs`, `hyperur`, `projectryuu`, `xiaomi.eu`, `vsteam`...) kèm `(Base: <mã gốc>)`, kiểm tra Bootloader xuyên sâu (`cmdline`, `vbmeta`, `veritymode`, **Hardware Key Attestation TEE**) và **Serial Fastboot**.
+  11. **Copyright & Donate**: Thông tin bản quyền, QR Donate MoMo (VietQR / Napas 247) và **GitHub OTA Updater** (đọc Markdown Changelog, tải APK và cài đặt trực tiếp).
+- **9 Widget màn hình chính có ảnh mẫu sẵn (`previewLayout`) & nút Refresh `↻`**:
+  - `Thông tin thiết bị`, `Pin & Dòng điện`, `CPU & Xung nhịp`, `RAM & Lưu trữ`, `Mạng & Kết nối`, `Tổng quan thiết bị`, `Kiểu terminal (4x2)`, `RAM sử dụng (2x1)` và `Tổng quan về thiết bị Bento (4x2)`.
+- **Xuất & Chia sẻ Báo cáo thiết bị**: Nút chia sẻ nhanh toàn bộ thông số máy dạng Markdown ngay trên thanh tiêu đề.
 
 ---
 
 ## Build & Ký Keystore trên GitHub Actions
 
-Workflow [.github/workflows/android.yml](.github/workflows/android.yml) tự động build bản Release APK (`assembleRelease`) và xuất bản GitHub Release khi có tag `v*`.
+Workflow [.github/workflows/android.yml](.github/workflows/android.yml) tự động build Release APK (`assembleRelease`) và xuất bản GitHub Release khi có tag `v*`.
 
 ### Cấu hình GitHub Repository Secrets
-Để ký APK bằng keystore cố định của bạn (không lưu mật khẩu trong mã nguồn), hãy thêm 4 secrets sau trong **Settings → Secrets and variables → Actions**:
-
-| Secret | Mô tả |
-| :--- | :--- |
-| `KEYSTORE_BASE64` | Nội dung file `.jks` đã mã hóa Base64 (`base64 -w0 infodev-release.jks`) |
-| `KEYSTORE_PASSWORD` | Mật khẩu keystore |
-| `KEY_ALIAS` | Alias của key trong keystore |
-| `KEY_PASSWORD` | Mật khẩu của key |
-
-*(Nếu chưa cấu hình `KEYSTORE_BASE64`, CI sẽ tự tạo keystore tạm thời bằng mật khẩu ngẫu nhiên `openssl rand` trong lúc build).*
+Thêm 4 secrets trong **Settings → Secrets and variables → Actions**:
+- `KEYSTORE_BASE64`: Nội dung file `.jks` mã hóa Base64
+- `KEYSTORE_PASSWORD`: Mật khẩu keystore
+- `KEY_ALIAS`: Alias của key
+- `KEY_PASSWORD`: Mật khẩu của key
 
 ---
 
-## Bảo mật, Bản quyền & Miễn trừ trách nhiệm
+## Bảo mật, Bản quyền & Miễn trừ trách nhiệm pháp lý
 
-- **Bảo mật (Security Policy)**: Xem chi tiết tại [SECURITY.md](SECURITY.md). InfoDev không thu thập dữ liệu cá nhân, chỉ kết nối HTTPS tới GitHub Releases khi kiểm tra/tải bản cập nhật OTA.
-- **Bản quyền (License)**: Phát hành theo giấy phép **MIT License** — xem chi tiết tại [LICENSE](LICENSE). © 2026 **Hồ Ngọc Nam (NgocNam2006)**. Các nhãn hiệu bên thứ ba (Android, Qualcomm Snapdragon, MediaTek Dimensity, Xiaomi, HyperOS, MoMo, VietQR...) thuộc quyền sở hữu của các đơn vị tương ứng.
-- **Miễn trừ trách nhiệm (Disclaimer)**: Mọi thông số phần cứng, cảm biến, nhiệt độ, trạng thái ROM (`ROM Stock` / `ROM Mod`) và Bootloader được thu thập từ API hệ thống Android và thuộc tính phần mềm của thiết bị; độ chính xác có thể phụ thuộc vào firmware/HAL của từng nhà sản xuất (OEM) hoặc ROM tùy chỉnh. Ứng dụng chỉ phục vụ mục đích tra cứu, theo dõi và kiểm tra phần cứng không can thiệp ghi hệ thống; tác giả không chịu trách nhiệm đối với các rủi ro phát sinh từ việc người dùng tự ý root, mở khóa bootloader hoặc cài đặt ROM bên thứ ba.
+- **Chính sách Bảo mật**: Xem chi tiết tại [SECURITY.md](SECURITY.md).
+- **Bản quyền & Miễn trừ trách nhiệm pháp lý**: Xem chi tiết tại [DISCLAIMER.md](DISCLAIMER.md) và [LICENSE](LICENSE) (MIT License — © 2026 **Hồ Ngọc Nam / NgocNam2006**).
