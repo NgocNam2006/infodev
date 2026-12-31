@@ -71,8 +71,9 @@ jobs:
           name: "InfoDev v0.2.4"
           body: |
             ### InfoDev v0.2.4
-            - **Hiển thị đúng Tên máy thương mại** (ví dụ `Xiaomi REDMI Turbo 4 Pro`) thay vì chỉ hiện mã máy
-            - **Tách riêng ô nhỏ Mã máy** (`25053RT47C`) ở Tổng quan, Hệ thống và Widget màn hình chính
+            - **GitHub OTA Updater tích hợp trong app**: Tự động kiểm tra bản cập nhật mới từ GitHub Releases, **đọc ghi chú phát hành Markdown**, tải APK trực tiếp và mở trình cài đặt
+            - **Hiển thị đúng Tên máy thương mại** (ví dụ `Xiaomi REDMI Turbo 4 Pro`) & tách riêng ô nhỏ **Mã máy** (`25053RT47C`) trên cả app và Widget
+            - **Định dạng thời gian gọn** (`6d 2h 41m 50s`) cho Uptime và Deep Sleep trên app và Widget
           files: InfoDev-v0.2.4.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
