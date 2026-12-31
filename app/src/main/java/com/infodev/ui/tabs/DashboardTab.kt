@@ -1,5 +1,9 @@
 package com.infodev.ui.tabs
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -111,13 +115,19 @@ fun DashboardTab(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable(enabled = !sys.shizukuGranted) {
-                                    ShizukuHelper.requestPermission(context)
+                                .clickable {
+                                    if (!sys.shizukuGranted) {
+                                        ShizukuHelper.requestPermission(context)
+                                    } else if (sys.fastbootSerial != "N/A") {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        cm.setPrimaryClip(ClipData.newPlainText("Fastboot Serial", sys.fastbootSerial))
+                                        Toast.makeText(context, "Đã sao chép Serial: ${sys.fastbootSerial}", Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                         ) {
                             ChipTag(
                                 text = if (sys.shizukuGranted) {
-                                    "Serial fastboot: ${sys.fastbootSerial}"
+                                    "Serial fastboot: ${sys.fastbootSerial} ⎘"
                                 } else {
                                     "Serial fastboot: N/A (Bấm cấp Shizuku / Root)"
                                 },
