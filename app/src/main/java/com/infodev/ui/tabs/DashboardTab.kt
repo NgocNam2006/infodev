@@ -325,7 +325,7 @@ fun DashboardTab(
                     accent = VioletAccent,
                     modifier = Modifier
                         .weight(1f)
-                        .clickable { onNavigate(1, 1) }
+                        .clickable { onNavigate(4, 0) }
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.Apps, contentDescription = null, tint = VioletAccent, modifier = Modifier.size(24.dp))

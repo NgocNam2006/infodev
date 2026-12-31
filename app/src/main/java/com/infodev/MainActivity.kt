@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Memory
@@ -106,7 +107,6 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
     val state by vm.state.collectAsState()
     val context = LocalContext.current
     var selectedNav by remember { mutableIntStateOf(0) }
-    var hwSubTab by remember { mutableIntStateOf(0) }
     var connSubTab by remember { mutableIntStateOf(0) }
     var sensorSubTab by remember { mutableIntStateOf(0) }
     var sysSubTab by remember { mutableIntStateOf(0) }
@@ -131,6 +131,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
         NavItem("Phần cứng", Icons.Outlined.Memory),
         NavItem("Pin & Mạng", Icons.Outlined.WifiTethering),
         NavItem("Cảm biến", Icons.Outlined.Sensors),
+        NavItem("Ứng dụng", Icons.Outlined.Apps),
         NavItem("Hệ thống", Icons.Outlined.SettingsSuggest)
     )
 
@@ -181,7 +182,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 border = BorderStroke(1.dp, CyanAccent.copy(alpha = 0.4f))
                             ) {
                                 Text(
-                                    text = "v0.2.5",
+                                    text = "v0.2.5.1",
                                     color = EmeraldAccent,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
@@ -233,7 +234,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                             color = RoseAccent.copy(alpha = 0.14f),
                             border = BorderStroke(1.dp, RoseAccent.copy(alpha = 0.4f)),
                             modifier = Modifier.clickable {
-                                selectedNav = 4
+                                selectedNav = 5
                                 sysSubTab = 1
                             }
                         ) {
@@ -307,7 +308,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                         label = {
                             Text(
                                 text = item.label,
-                                fontSize = 11.sp,
+                                fontSize = 10.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1
                             )
@@ -333,20 +334,10 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
             when (selectedNav) {
                 0 -> DashboardTab(state) { navTarget, subTarget ->
                     selectedNav = navTarget
-                    if (navTarget == 1) hwSubTab = subTarget
                     if (navTarget == 2) connSubTab = subTarget
                     if (navTarget == 3) sensorSubTab = subTarget
                 }
-                1 -> Column(modifier = Modifier.fillMaxSize()) {
-                    SegmentedPillBar(
-                        options = listOf("Phần cứng", "Ứng dụng (${state.appCounts.total})"),
-                        selectedIndex = hwSubTab,
-                        onSelect = { hwSubTab = it },
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                    )
-                    if (hwSubTab == 0) HardwareTab(state.hardware)
-                    else AppsTab(state.installedApps, state.appCounts)
-                }
+                1 -> HardwareTab(state.hardware)
                 2 -> Column(modifier = Modifier.fillMaxSize()) {
                     SegmentedPillBar(
                         options = listOf("Pin & Năng lượng", "Mạng & SIM"),
@@ -367,7 +358,8 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                     if (sensorSubTab == 0) SensorsTab(state.sensors, state.thermalZones, state.sensorLiveValues)
                     else CameraTab(state.cameras)
                 }
-                4 -> Column(modifier = Modifier.fillMaxSize()) {
+                4 -> AppsTab(state.installedApps, state.appCounts)
+                5 -> Column(modifier = Modifier.fillMaxSize()) {
                     SegmentedPillBar(
                         options = listOf("Hệ thống", "Copyright & Donate"),
                         selectedIndex = sysSubTab,
