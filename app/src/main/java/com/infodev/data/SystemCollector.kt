@@ -62,6 +62,7 @@ object SystemCollector {
         }
 
         val rootExists = listOf("/system/bin/su", "/system/xbin/su", "/sbin/su").any { File(it).exists() }
+        val romInfo = detectRomInfo()
 
         return SystemInfo(
             deviceDisplayName = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}",
@@ -100,7 +101,92 @@ object SystemCollector {
             widevineSecurityLevel = widevineInfo.third,
             widevineHdcp = widevineInfo.fourth,
             uptimeFormatted = formatDuration(uptimeMs),
-            deepSleepFormatted = "${formatDuration(deepSleepMs)} ($deepSleepPct%)"
+            deepSleepFormatted = "${formatDuration(deepSleepMs)} ($deepSleepPct%)",
+            romType = romInfo.type,
+            romRegion = romInfo.region,
+            romVersion = romInfo.version,
+            romBuildTags = "${Build.TAGS ?: "unknown"} • ${Build.TYPE}"
+        )
+    }
+
+    private data class RomDetection(val type: String, val region: String, val version: String)
+
+    private fun detectRomInfo(): RomDetection {
+        val hyperOsVer = getSystemProperty("ro.mi.os.version.incremental")
+        val miuiVer = getSystemProperty("ro.miui.ui.version.name")
+        val incremental = getSystemProperty("ro.build.version.incremental")
+        val lineageVer = getSystemProperty("ro.lineage.display.version").ifEmpty { getSystemProperty("ro.lineage.version") }
+        val crDroidVer = getSystemProperty("ro.crdroid.version")
+        val evoVer = getSystemProperty("ro.evolution.version")
+        val pixelOsVer = getSystemProperty("ro.pixelos.version")
+        val customVer = getSystemProperty("ro.modversion")
+        val oneUiVer = getSystemProperty("ro.build.version.oneui")
+        val oplusVer = getSystemProperty("ro.build.version.oplusrom")
+        val buildHost = getSystemProperty("ro.build.host")
+        val custVariant = getSystemProperty("ro.miui.cust_variant")
+        val hwc = getSystemProperty("ro.boot.hwc")
+
+        val codeSource = listOf(hyperOsVer, incremental, Build.DISPLAY, Build.FINGERPRINT).firstOrNull { it.isNotEmpty() } ?: Build.DISPLAY
+
+        // 1. Custom / Mod ROM checks
+        val customName = when {
+            lineageVer.isNotEmpty() -> "LineageOS" to lineageVer
+            crDroidVer.isNotEmpty() -> "crDroid" to crDroidVer
+            evoVer.isNotEmpty() -> "Evolution X" to evoVer
+            pixelOsVer.isNotEmpty() -> "PixelOS" to pixelOsVer
+            customVer.isNotEmpty() -> "Custom ROM" to customVer
+            Build.FINGERPRINT.contains("xiaomi.eu", true) || buildHost.contains("xiaomi.eu", true) || custVariant.equals("eu", true) ->
+                "Xiaomi.eu (Mod)" to (hyperOsVer.ifEmpty { incremental.ifEmpty { Build.DISPLAY } })
+            Build.TAGS?.contains("test-keys", true) == true || Build.TYPE != "user" ->
+                "ROM Mod / Custom (${Build.TYPE})" to (hyperOsVer.ifEmpty { incremental.ifEmpty { Build.DISPLAY } })
+            else -> null
+        }
+
+        // 2. Region detection (Xiaomi 7-char code, Samsung CSC, or hardware HWC)
+        val region = when {
+            Regex(".*CN[A-Z]{2}$").matches(hyperOsVer) || Regex(".*CN[A-Z]{2}").containsMatchIn(Build.FINGERPRINT) -> "China (Nội địa TQ)"
+            Regex(".*MI[A-Z]{2}$").matches(hyperOsVer) || Regex(".*MI[A-Z]{2}").containsMatchIn(Build.FINGERPRINT) -> "Global (Quốc tế)"
+            Regex(".*EU[A-Z]{2}$").matches(hyperOsVer) || Regex(".*EU[A-Z]{2}").containsMatchIn(Build.FINGERPRINT) -> "EEA / EU (Châu Âu)"
+            Regex(".*IN[A-Z]{2}$").matches(hyperOsVer) || Regex(".*IN[A-Z]{2}").containsMatchIn(Build.FINGERPRINT) -> "India (Ấn Độ)"
+            Regex(".*RU[A-Z]{2}$").matches(hyperOsVer) || Regex(".*RU[A-Z]{2}").containsMatchIn(Build.FINGERPRINT) -> "Russia (Nga)"
+            Regex(".*ID[A-Z]{2}$").matches(hyperOsVer) || Regex(".*ID[A-Z]{2}").containsMatchIn(Build.FINGERPRINT) -> "Indonesia"
+            Regex(".*TW[A-Z]{2}$").matches(hyperOsVer) || Regex(".*TW[A-Z]{2}").containsMatchIn(Build.FINGERPRINT) -> "Taiwan (Đài Loan)"
+            Regex(".*TR[A-Z]{2}$").matches(hyperOsVer) || Regex(".*TR[A-Z]{2}").containsMatchIn(Build.FINGERPRINT) -> "Turkey (Thổ Nhĩ Kỳ)"
+            Regex(".*JP[A-Z]{2}$").matches(hyperOsVer) || Regex(".*JP[A-Z]{2}").containsMatchIn(Build.FINGERPRINT) -> "Japan (Nhật Bản)"
+            hwc.equals("CN", true) -> "China (Nội địa)"
+            hwc.equals("GL", true) || hwc.equals("GLOBAL", true) -> "Global (Quốc tế)"
+            else -> getSystemProperty("ro.csc.country_code").ifEmpty { "Quốc tế / Mặc định" }
+        }
+
+        if (customName != null) {
+            return RomDetection(
+                type = "ROM Mod (${customName.first})",
+                region = region,
+                version = customName.second.ifEmpty { codeSource }
+            )
+        }
+
+        // 3. Stock ROM skin & version
+        val skin = when {
+            hyperOsVer.isNotEmpty() -> "HyperOS"
+            miuiVer.isNotEmpty() -> "MIUI"
+            oneUiVer.isNotEmpty() -> "One UI"
+            oplusVer.isNotEmpty() -> "ColorOS / OxygenOS"
+            else -> "Stock Android"
+        }
+
+        val versionStr = when {
+            hyperOsVer.isNotEmpty() -> "$skin $hyperOsVer"
+            miuiVer.isNotEmpty() -> "$skin $miuiVer ($incremental)"
+            oneUiVer.isNotEmpty() -> "$skin ($incremental)"
+            oplusVer.isNotEmpty() -> "$skin $oplusVer ($incremental)"
+            else -> Build.DISPLAY.ifEmpty { incremental }
+        }
+
+        return RomDetection(
+            type = "ROM Stock ($skin)",
+            region = region,
+            version = versionStr
         )
     }
 

@@ -104,6 +104,8 @@ fun DashboardTab(
                     }
                 }
                 Spacer(modifier = Modifier.height(10.dp))
+                TelemetryRow("Loại ROM", "${sys.romType} • ${sys.romRegion}")
+                TelemetryRow("Mã ROM", sys.romVersion, CyanAccent)
                 TelemetryRow("Thời gian chạy", sys.uptimeFormatted)
                 TelemetryRow("Ngủ sâu", sys.deepSleepFormatted)
             }

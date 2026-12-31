@@ -116,7 +116,11 @@ data class SystemInfo(
     val widevineSecurityLevel: String = "",
     val widevineHdcp: String = "",
     val uptimeFormatted: String = "",
-    val deepSleepFormatted: String = ""
+    val deepSleepFormatted: String = "",
+    val romType: String = "",
+    val romRegion: String = "",
+    val romVersion: String = "",
+    val romBuildTags: String = ""
 )
 
 data class BatteryInfo(

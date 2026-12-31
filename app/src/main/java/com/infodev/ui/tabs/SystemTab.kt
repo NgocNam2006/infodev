@@ -36,6 +36,15 @@ fun SystemTab(sys: SystemInfo) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
+            BentoCard(title = "Kiểm tra ROM", accent = CyanAccent, badge = sys.romRegion) {
+                TelemetryRow("Loại ROM", sys.romType, CyanAccent)
+                TelemetryRow("Khu vực / Phiên bản", sys.romRegion)
+                TelemetryRow("Mã phiên bản ROM", sys.romVersion, EmeraldAccent)
+                TelemetryRow("Build Tags", sys.romBuildTags)
+            }
+        }
+
+        item {
             BentoCard(title = "Thông tin máy", accent = CyanAccent) {
                 Text(sys.deviceDisplayName, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(10.dp))
