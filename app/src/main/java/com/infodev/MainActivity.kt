@@ -300,7 +300,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                         border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                                     ) {
                                         Text(
-                                            text = "v0.2.6",
+                                            text = "v0.2.6.1",
                                             color = EmeraldAccent,
                                             fontSize = 10.sp,
                                             fontFamily = FontFamily.Monospace,
@@ -371,31 +371,6 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                         color = RoseAccent,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = BentoCardBg,
-                                border = BorderStroke(1.dp, BentoBorder)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(7.dp)
-                                            .clip(CircleShape)
-                                            .background(EmeraldAccent)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "LIVE",
-                                        color = EmeraldAccent,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.Monospace
                                     )
                                 }
                             }

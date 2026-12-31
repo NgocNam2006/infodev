@@ -58,16 +58,26 @@ import com.infodev.ui.theme.VioletAccent
 
 @Composable
 fun SystemMonitorTab(state: DeviceDashboardState) {
-    val windows = listOf("1m" to 40, "2m" to 80, "5m" to 200, "10m" to 400, "15m" to 600, "30m" to 1200)
+    val windows = listOf(
+        "1m" to 60_000L,
+        "2m" to 120_000L,
+        "5m" to 300_000L,
+        "10m" to 600_000L,
+        "15m" to 900_000L,
+        "30m" to 1_800_000L
+    )
     var selectedWinIdx by remember { mutableIntStateOf(1) } // Default 2m
     val subTabs = listOf("CPU", "GPU", "Bộ nhớ", "Pin", "Mạng", "Nhiệt độ")
     var selectedSubTab by remember { mutableIntStateOf(0) }
     var cpuFreqMode by remember { mutableIntStateOf(0) } // 0 = Theo cụm, 1 = Theo lõi
 
-    val (winLabel, sampleCount) = windows[selectedWinIdx]
-    val samples = remember(state.monitorHistory, sampleCount) {
-        state.monitorHistory.takeLast(sampleCount)
+    val (winLabel, windowMs) = windows[selectedWinIdx]
+    val nowMs = state.monitorHistory.lastOrNull()?.timestampMs ?: System.currentTimeMillis()
+    val windowStartMs = nowMs - windowMs
+    val samples = remember(state.monitorHistory, windowStartMs) {
+        state.monitorHistory.filter { it.timestampMs >= windowStartMs }
     }
+    val timestamps = remember(samples) { samples.map { it.timestampMs } }
     val latest = samples.lastOrNull() ?: MonitorSample()
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -144,6 +154,9 @@ fun SystemMonitorTab(state: DeviceDashboardState) {
                             maxVal = 100f,
                             unit = "%",
                             winLabel = winLabel,
+                            timestamps = timestamps,
+                            windowStartMs = windowStartMs,
+                            windowMs = windowMs,
                             color = CyanAccent
                         )
                     }
@@ -156,6 +169,9 @@ fun SystemMonitorTab(state: DeviceDashboardState) {
                             maxVal = 90f,
                             unit = "°C",
                             winLabel = winLabel,
+                            timestamps = timestamps,
+                            windowStartMs = windowStartMs,
+                            windowMs = windowMs,
                             color = AmberAccent,
                             warningThreshold = 80f
                         )
@@ -181,6 +197,9 @@ fun SystemMonitorTab(state: DeviceDashboardState) {
                                 maxVal = c.maxMhz.toFloat().coerceAtLeast(c.minMhz + 100f),
                                 unit = "",
                                 winLabel = winLabel,
+                                timestamps = timestamps,
+                                windowStartMs = windowStartMs,
+                                windowMs = windowMs,
                                 color = Color(c.colorHex)
                             )
                         }
@@ -219,6 +238,9 @@ fun SystemMonitorTab(state: DeviceDashboardState) {
                             maxVal = 90f,
                             unit = "°C",
                             winLabel = winLabel,
+                            timestamps = timestamps,
+                            windowStartMs = windowStartMs,
+                            windowMs = windowMs,
                             color = AmberAccent,
                             warningThreshold = 80f
                         )
@@ -232,6 +254,9 @@ fun SystemMonitorTab(state: DeviceDashboardState) {
                             maxVal = 144f,
                             unit = " Hz",
                             winLabel = winLabel,
+                            timestamps = timestamps,
+                            windowStartMs = windowStartMs,
+                            windowMs = windowMs,
                             color = EmeraldAccent
                         )
                     }
@@ -268,6 +293,9 @@ fun SystemMonitorTab(state: DeviceDashboardState) {
                             maxVal = hw.ramTotalGb.toFloat().coerceAtLeast(4f),
                             unit = " GB",
                             winLabel = winLabel,
+                            timestamps = timestamps,
+                            windowStartMs = windowStartMs,
+                            windowMs = windowMs,
                             color = EmeraldAccent
                         )
                     }
@@ -280,6 +308,9 @@ fun SystemMonitorTab(state: DeviceDashboardState) {
                             maxVal = hw.ramTotalGb.toFloat().coerceAtLeast(4f),
                             unit = " GB",
                             winLabel = winLabel,
+                            timestamps = timestamps,
+                            windowStartMs = windowStartMs,
+                            windowMs = windowMs,
                             color = CyanAccent
                         )
                     }
@@ -316,6 +347,9 @@ fun SystemMonitorTab(state: DeviceDashboardState) {
                             maxVal = (samples.maxOfOrNull { it.batteryPowerW } ?: 10f).coerceAtLeast(10f),
                             unit = " W",
                             winLabel = winLabel,
+                            timestamps = timestamps,
+                            windowStartMs = windowStartMs,
+                            windowMs = windowMs,
                             color = EmeraldAccent
                         )
                     }
@@ -328,6 +362,9 @@ fun SystemMonitorTab(state: DeviceDashboardState) {
                             maxVal = 6000f,
                             unit = " mA",
                             winLabel = winLabel,
+                            timestamps = timestamps,
+                            windowStartMs = windowStartMs,
+                            windowMs = windowMs,
                             color = CyanAccent
                         )
                     }
@@ -340,6 +377,9 @@ fun SystemMonitorTab(state: DeviceDashboardState) {
                             maxVal = 4.6f,
                             unit = " V",
                             winLabel = winLabel,
+                            timestamps = timestamps,
+                            windowStartMs = windowStartMs,
+                            windowMs = windowMs,
                             color = EmeraldAccent
                         )
                     }
@@ -352,6 +392,9 @@ fun SystemMonitorTab(state: DeviceDashboardState) {
                             maxVal = 50f,
                             unit = "°C",
                             winLabel = winLabel,
+                            timestamps = timestamps,
+                            windowStartMs = windowStartMs,
+                            windowMs = windowMs,
                             color = AmberAccent,
                             warningThreshold = 42f
                         )
@@ -379,6 +422,9 @@ fun SystemMonitorTab(state: DeviceDashboardState) {
                             maxVal = (samples.maxOfOrNull { it.netRxKbps } ?: 100f).coerceAtLeast(100f),
                             unit = " KB/s",
                             winLabel = winLabel,
+                            timestamps = timestamps,
+                            windowStartMs = windowStartMs,
+                            windowMs = windowMs,
                             color = EmeraldAccent
                         )
                     }
@@ -433,6 +479,9 @@ fun SystemMonitorTab(state: DeviceDashboardState) {
                             maxVal = 90f,
                             unit = "°C",
                             winLabel = winLabel,
+                            timestamps = timestamps,
+                            windowStartMs = windowStartMs,
+                            windowMs = windowMs,
                             color = CyanAccent,
                             warningThreshold = 80f
                         )
@@ -446,6 +495,9 @@ fun SystemMonitorTab(state: DeviceDashboardState) {
                             maxVal = 90f,
                             unit = "°C",
                             winLabel = winLabel,
+                            timestamps = timestamps,
+                            windowStartMs = windowStartMs,
+                            windowMs = windowMs,
                             color = VioletAccent,
                             warningThreshold = 80f
                         )
@@ -459,6 +511,9 @@ fun SystemMonitorTab(state: DeviceDashboardState) {
                             maxVal = 90f,
                             unit = "°C",
                             winLabel = winLabel,
+                            timestamps = timestamps,
+                            windowStartMs = windowStartMs,
+                            windowMs = windowMs,
                             color = EmeraldAccent,
                             warningThreshold = 80f
                         )
@@ -472,6 +527,9 @@ fun SystemMonitorTab(state: DeviceDashboardState) {
                             maxVal = 50f,
                             unit = "°C",
                             winLabel = winLabel,
+                            timestamps = timestamps,
+                            windowStartMs = windowStartMs,
+                            windowMs = windowMs,
                             color = AmberAccent,
                             warningThreshold = 42f
                         )
@@ -491,6 +549,9 @@ private fun MonitorChartCard(
     maxVal: Float,
     unit: String,
     winLabel: String,
+    timestamps: List<Long> = emptyList(),
+    windowStartMs: Long = 0L,
+    windowMs: Long = 120_000L,
     color: Color,
     warningThreshold: Float? = null
 ) {
@@ -555,15 +616,17 @@ private fun MonitorChartCard(
                             )
                         }
 
-                        if (values.size >= 2) {
-                            val stepX = w / (values.size - 1).coerceAtLeast(1)
+                        if (values.size >= 2 && timestamps.size == values.size && windowMs > 0L) {
                             val linePath = Path()
                             val fillPath = Path()
+                            var firstX = 0f
+                            var lastX = w
                             values.forEachIndexed { idx, v ->
-                                val x = idx * stepX
+                                val x = (((timestamps[idx] - windowStartMs).toFloat() / windowMs.toFloat()).coerceIn(0f, 1f)) * w
                                 val norm = ((v - minVal) / range).coerceIn(0f, 1f)
                                 val y = h - norm * h
                                 if (idx == 0) {
+                                    firstX = x
                                     linePath.moveTo(x, y)
                                     fillPath.moveTo(x, h)
                                     fillPath.lineTo(x, y)
@@ -572,7 +635,9 @@ private fun MonitorChartCard(
                                     fillPath.lineTo(x, y)
                                 }
                                 if (idx == values.lastIndex) {
-                                    fillPath.lineTo(x, h)
+                                    lastX = x
+                                    fillPath.lineTo(lastX, h)
+                                    fillPath.lineTo(firstX, h)
                                     fillPath.close()
                                 }
                             }

@@ -106,6 +106,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
                 }
 
                 val sample = MonitorSample(
+                    timestampMs = nowMs,
                     cpuLoad = hardware.cpuLoadPercent,
                     cpuTempC = cpuTemp,
                     gpuTempC = gpuTemp,

@@ -55,24 +55,24 @@ jobs:
       - name: Build Signed Release APK
         run: |
           gradle assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.2.6.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.2.6.1.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v0.2.6-apk
-          path: InfoDev-v0.2.6.apk
+          name: InfoDev-v0.2.6.1-apk
+          path: InfoDev-v0.2.6.1.apk
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v0.2.6"
+          name: "InfoDev v0.2.6.1"
           body: |
-            ### InfoDev v0.2.6
-            - **Thêm Tab Giám sát hệ thống (System Monitor)** với bộ chọn khung thời gian **`1m, 2m, 5m, 10m, 15m, 30m`**
-            - **6 mục biểu đồ thời gian thực**: `CPU` (Theo cụm / Theo lõi), `GPU` (Nhiệt độ & FPS), `Bộ nhớ` (RAM khả dụng / đã dùng / ZRAM), `Pin` (W, mA, V, °C), `Mạng` (Tải xuống/lên KB/s, Wi-Fi dBm & Mbps) và `Nhiệt độ` (CPU, GPU, SoC, Pin với đường ngưỡng cảnh báo)
-          files: InfoDev-v0.2.6.apk
+            ### InfoDev v0.2.6.1
+            - **Sửa biểu đồ Giám sát hệ thống theo nhật ký thời gian thực**: Các mốc `1m, 2m, 5m, 10m, 15m, 30m` căn trục X theo đúng thời gian thực (`timestampMs`), hiển thị chính xác phần dữ liệu đã ghi so với toàn khung thời gian
+            - **Bỏ badge `LIVE`** trên thanh tiêu đề để giao diện gọn gàng, không bị xuống dòng
+          files: InfoDev-v0.2.6.1.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

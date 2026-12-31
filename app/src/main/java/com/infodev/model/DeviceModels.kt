@@ -234,6 +234,7 @@ data class InstalledAppInfo(
 )
 
 data class MonitorSample(
+    val timestampMs: Long = System.currentTimeMillis(),
     val cpuLoad: Int = 0,
     val cpuTempC: Float = 0f,
     val gpuTempC: Float = 0f,
