@@ -61,7 +61,8 @@ fun CameraTab(cameras: List<CameraDetail>) {
                     ChipTag("Max ${cam.maxFps} fps", CyanAccent)
                 }
                 Spacer(modifier = Modifier.height(10.dp))
-                TelemetryRow("Độ phân giải", cam.resolution)
+                TelemetryRow("Cảm biến gốc (Max Res)", "${cam.megapixels} (${cam.maxResolution})")
+                TelemetryRow("Megapixel hiệu dụng", "${cam.effectiveMegapixels} (${cam.resolution})")
                 TelemetryRow("Kích cỡ cảm biến", cam.sensorSize)
                 TelemetryRow("Kích cỡ pixel", cam.pixelSize)
                 TelemetryRow("Tốc độ màn trập", cam.shutterSpeedRange)

@@ -1,6 +1,7 @@
 package com.infodev.data
 
 import android.content.Context
+import android.graphics.ImageFormat
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.hardware.camera2.CameraCharacteristics
@@ -31,11 +32,40 @@ object CameraSensorCollector {
                 }
 
                 val pixelArray = chars.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
-                val mpValue = if (pixelArray != null) {
+                val effectiveMpValue = if (pixelArray != null) {
                     (pixelArray.width.toLong() * pixelArray.height.toLong()) / 1_000_000.0
                 } else 0.0
-                val mpStr = if (mpValue >= 1.0) "${mpValue.roundToInt()} MP" else String.format("%.1f MP", mpValue)
+                val effectiveMpStr = if (effectiveMpValue >= 1.0) {
+                    String.format("%.1f MP", effectiveMpValue).replace(".0 MP", " MP")
+                } else {
+                    String.format("%.1f MP", effectiveMpValue)
+                }
                 val resStr = if (pixelArray != null) "${pixelArray.width}x${pixelArray.height}" else "Không xác định"
+
+                // Check Android 12+ (API 31+) Ultra High Resolution / Maximum Resolution (Quad-Bayer 50MP / 20MP / 108MP / 200MP)
+                var maxArray = if (Build.VERSION.SDK_INT >= 31) {
+                    chars.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE_MAXIMUM_RESOLUTION)
+                } else null
+
+                if (Build.VERSION.SDK_INT >= 31) {
+                    val maxStreamMap = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION)
+                    val maxJpeg = maxStreamMap?.getOutputSizes(ImageFormat.JPEG)?.maxByOrNull { it.width.toLong() * it.height.toLong() }
+                    if (maxJpeg != null && (maxArray == null || maxJpeg.width.toLong() * maxJpeg.height > maxArray.width.toLong() * maxArray.height)) {
+                        maxArray = maxJpeg
+                    }
+                }
+
+                val fullSize = maxArray ?: pixelArray
+                val fullMpValue = if (fullSize != null) {
+                    (fullSize.width.toLong() * fullSize.height.toLong()) / 1_000_000.0
+                } else effectiveMpValue
+                val mpStr = when {
+                    fullMpValue >= 48.0 && fullMpValue <= 52.0 -> "50 MP"
+                    fullMpValue >= 19.0 && fullMpValue <= 21.5 -> "20 MP"
+                    fullMpValue >= 1.0 -> "${fullMpValue.roundToInt()} MP"
+                    else -> String.format("%.1f MP", fullMpValue)
+                }
+                val maxResStr = if (fullSize != null) "${fullSize.width}x${fullSize.height}" else resStr
 
                 val apertures = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)
                 val apertureStr = apertures?.firstOrNull()?.let { "f/$it" } ?: "f/--"
@@ -49,8 +79,8 @@ object CameraSensorCollector {
                     "${(focalLengths[0] * cropFactor).roundToInt()} mm"
                 } else "26 mm"
 
-                val pixelSizeStr = if (physicalSize != null && pixelArray != null && pixelArray.width > 0) {
-                    val um = (physicalSize.width * 1000.0) / pixelArray.width
+                val pixelSizeStr = if (physicalSize != null && fullSize != null && fullSize.width > 0) {
+                    val um = (physicalSize.width * 1000.0) / fullSize.width
                     String.format("%.2f µm", um)
                 } else "0.8 µm"
 
@@ -105,11 +135,13 @@ object CameraSensorCollector {
                         title = facing,
                         facing = facing,
                         megapixels = mpStr,
+                        effectiveMegapixels = effectiveMpStr,
                         aperture = apertureStr,
                         focalLength35mm = focal35,
                         hasOis = hasOis,
                         hasFlash = hasFlash,
                         resolution = resStr,
+                        maxResolution = maxResStr,
                         sensorSize = if (physicalSize != null) String.format("%.2f x %.2f mm", physicalSize.width, physicalSize.height) else "--",
                         pixelSize = pixelSizeStr,
                         shutterSpeedRange = shutterStr,
