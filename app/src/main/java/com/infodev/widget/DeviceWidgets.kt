@@ -29,16 +29,17 @@ class DeviceInfoWidget : GlanceAppWidget() {
                 )
                 Spacer(modifier = GlanceModifier.height(6.dp))
                 WidgetModuleRow(
-                    leftLabel = "Chip xử lý",
+                    leftLabel = "Tên CPU",
                     leftValue = hw.socName,
-                    rightLabel = "Hệ điều hành",
-                    rightValue = sys.androidVersion
+                    rightLabel = "Mã CPU",
+                    rightValue = hw.socCode.ifEmpty { hw.hardware }
                 )
                 Spacer(modifier = GlanceModifier.height(6.dp))
-                WidgetModuleTile(
-                    label = "Thời gian chạy",
-                    value = sys.uptimeFormatted,
-                    modifier = GlanceModifier.fillMaxWidth()
+                WidgetModuleRow(
+                    leftLabel = "GPU",
+                    leftValue = hw.gpuName,
+                    rightLabel = "Thời gian chạy",
+                    rightValue = sys.uptimeFormatted
                 )
             }
         }
@@ -96,8 +97,15 @@ class CpuWidget : GlanceAppWidget() {
                 )
                 Spacer(modifier = GlanceModifier.height(6.dp))
                 WidgetModuleRow(
-                    leftLabel = "Vi xử lý",
+                    leftLabel = "Tên CPU",
                     leftValue = hw.socName,
+                    rightLabel = "Mã CPU",
+                    rightValue = hw.socCode.ifEmpty { hw.hardware }
+                )
+                Spacer(modifier = GlanceModifier.height(6.dp))
+                WidgetModuleRow(
+                    leftLabel = "GPU",
+                    leftValue = hw.gpuName,
                     rightLabel = "Governor",
                     rightValue = hw.governor
                 )

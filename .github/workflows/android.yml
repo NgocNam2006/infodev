@@ -55,24 +55,25 @@ jobs:
       - name: Build Signed Release APK
         run: |
           gradle assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.2.2.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.2.3.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v0.2.2-apk
-          path: InfoDev-v0.2.2.apk
+          name: InfoDev-v0.2.3-apk
+          path: InfoDev-v0.2.3.apk
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v0.2.2"
+          name: "InfoDev v0.2.3"
           body: |
-            ### InfoDev v0.2.2
-            - **Nhận diện chính xác cảm biến Quad-Bayer 4-in-1 (50 MP / 20 MP / 48 MP / 64 MP / 108 MP / 200 MP)** ngay cả khi OEM HAL ẩn kích thước gốc khỏi ứng dụng bên thứ 3 (`3rdhighResolutionBlob = false`)
-            - Tính lại kích cỡ pixel vật lý chính xác (`0.80 µm` / `0.70 µm`) và tách rõ **Cảm biến gốc (Max Res)** với **Megapixel hiệu dụng**
-          files: InfoDev-v0.2.2.apk
+            ### InfoDev v0.2.3
+            - **Hiển thị rõ Tên CPU & Mã CPU ở ô riêng** (ví dụ `Qualcomm Snapdragon 8s Gen 4` / `SM8735`, `Snapdragon 8 Elite`, `Dimensity 9500`...)
+            - **Hiển thị chính xác tên GPU qua OpenGL ES `GL_RENDERER`** (ví dụ `Adreno 825`, `Adreno 830`, `Mali-G925 Immortalis MP12`)
+            - Đồng bộ ô **Tên CPU**, **Mã CPU** và **GPU** trên các Widget màn hình chính
+          files: InfoDev-v0.2.3.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.media.MediaCodecList
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.GLES20
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
@@ -32,11 +35,22 @@ object HardwareCollector {
         val cpuLoad = readCpuLoadPercent()
         val governor = readFirstLine("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor") ?: "schedutil"
 
-        val socName = if (Build.VERSION.SDK_INT >= 31 && Build.SOC_MODEL != Build.UNKNOWN) {
-            "${Build.SOC_MANUFACTURER} ${Build.SOC_MODEL}".trim()
+        val rawSocCode = if (Build.VERSION.SDK_INT >= 31 && Build.SOC_MODEL != Build.UNKNOWN) {
+            Build.SOC_MODEL.trim()
         } else {
             SystemCollector.getSystemProperty("ro.board.platform").ifEmpty { Build.HARDWARE }
         }
+        val rawSocVendor = if (Build.VERSION.SDK_INT >= 31 && Build.SOC_MANUFACTURER != Build.UNKNOWN) {
+            Build.SOC_MANUFACTURER.trim()
+        } else {
+            Build.MANUFACTURER
+        }
+        val (socMarketingName, fallbackGpu) = mapSocMarketingName(rawSocCode, rawSocVendor)
+        val (eglRenderer, eglVendor) = queryGpuRenderer()
+        val finalGpuName = eglRenderer.ifEmpty { fallbackGpu }.ifEmpty {
+            SystemCollector.getSystemProperty("ro.hardware.egl").ifEmpty { "Adreno / Mali GPU" }
+        }
+        val finalGpuVendor = eglVendor.ifEmpty { rawSocVendor }
 
         // Screen info
         val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -124,8 +138,9 @@ object HardwareCollector {
         } else ""
 
         return HardwareInfo(
-            socName = socName,
-            socVendor = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MANUFACTURER else Build.MANUFACTURER,
+            socName = socMarketingName,
+            socCode = rawSocCode,
+            socVendor = rawSocVendor,
             hardware = Build.HARDWARE,
             coreCount = coreCount,
             is64Bit = Build.SUPPORTED_64_BIT_ABIS.isNotEmpty(),
@@ -136,8 +151,8 @@ object HardwareCollector {
             clusters = clusters,
             coreFreqs = coreFreqs,
             cpuLoadPercent = cpuLoad,
-            gpuName = SystemCollector.getSystemProperty("ro.hardware.egl").ifEmpty { "Adreno / Mali GPU" },
-            gpuVendor = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MANUFACTURER else Build.MANUFACTURER,
+            gpuName = finalGpuName,
+            gpuVendor = finalGpuVendor,
             openGlVersion = readOpenGlProperty(context),
             vulkanSupported = pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL),
             screenWidth = width,
@@ -311,6 +326,77 @@ object HardwareCollector {
             File(path).bufferedReader().use { it.readLine()?.trim() }
         } catch (_: Exception) {
             null
+        }
+    }
+
+    private fun mapSocMarketingName(code: String, vendor: String): Pair<String, String> {
+        val c = code.uppercase()
+        return when {
+            c.contains("SM8750") -> "Qualcomm Snapdragon 8 Elite" to "Adreno 830"
+            c.contains("SM8735") -> "Qualcomm Snapdragon 8s Gen 4" to "Adreno 825"
+            c.contains("SM8650") -> "Qualcomm Snapdragon 8 Gen 3" to "Adreno 750"
+            c.contains("SM8635") -> "Qualcomm Snapdragon 8s Gen 3" to "Adreno 735"
+            c.contains("SM8550") -> "Qualcomm Snapdragon 8 Gen 2" to "Adreno 740"
+            c.contains("SM8475") -> "Qualcomm Snapdragon 8+ Gen 1" to "Adreno 730"
+            c.contains("SM8450") -> "Qualcomm Snapdragon 8 Gen 1" to "Adreno 730"
+            c.contains("SM8350") -> "Qualcomm Snapdragon 888" to "Adreno 660"
+            c.contains("SM8250") -> "Qualcomm Snapdragon 865 / 870" to "Adreno 650"
+            c.contains("SM7675") -> "Qualcomm Snapdragon 7+ Gen 3" to "Adreno 732"
+            c.contains("SM7550") -> "Qualcomm Snapdragon 7 Gen 3" to "Adreno 720"
+            c.contains("SM7475") -> "Qualcomm Snapdragon 7+ Gen 2" to "Adreno 725"
+            c.contains("SM7450") -> "Qualcomm Snapdragon 7 Gen 1" to "Adreno 644"
+            c.contains("SM6450") -> "Qualcomm Snapdragon 6 Gen 1" to "Adreno 710"
+            c.contains("MT6993") -> "MediaTek Dimensity 9500 / 9500s" to "Mali-G925 Immortalis MP12"
+            c.contains("MT6991") -> "MediaTek Dimensity 9400 / 9400+" to "Mali-G925 Immortalis MC12"
+            c.contains("MT6989") -> "MediaTek Dimensity 9300 / 9300+" to "Mali-G720 Immortalis MC12"
+            c.contains("MT6985") -> "MediaTek Dimensity 9200 / 9200+" to "Mali-G715 Immortalis MC11"
+            c.contains("MT6983") -> "MediaTek Dimensity 9000 / 9000+" to "Mali-G710 MC10"
+            c.contains("MT6899") -> "MediaTek Dimensity 8400" to "Mali-G720 MC7"
+            c.contains("MT6897") -> "MediaTek Dimensity 8300" to "Mali-G615 MC6"
+            c.contains("MT6895") -> "MediaTek Dimensity 8100 / 8200" to "Mali-G610 MC6"
+            c.contains("S5E9955") -> "Samsung Exynos 2500" to "Xclipse 950"
+            c.contains("S5E9945") -> "Samsung Exynos 2400" to "Xclipse 940"
+            c.contains("S5E9935") -> "Samsung Exynos 2300" to "Xclipse"
+            c.contains("TENSOR G4") || c.contains("ZUMA PRO") -> "Google Tensor G4" to "Mali-G715 MC7"
+            c.contains("TENSOR G3") || c.contains("ZUMA") -> "Google Tensor G3" to "Mali-G715 MC7"
+            else -> {
+                val cleanVendor = if (vendor.equals("QTI", true)) "Qualcomm" else vendor
+                "$cleanVendor $code".trim() to ""
+            }
+        }
+    }
+
+    private fun queryGpuRenderer(): Pair<String, String> {
+        return try {
+            val dpy = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+            if (dpy == EGL14.EGL_NO_DISPLAY) return "" to ""
+            val vers = IntArray(2)
+            if (!EGL14.eglInitialize(dpy, vers, 0, vers, 1)) return "" to ""
+            val configAttr = intArrayOf(
+                EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+                EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
+                EGL14.EGL_NONE
+            )
+            val configs = arrayOfNulls<EGLConfig>(1)
+            val numConfig = IntArray(1)
+            EGL14.eglChooseConfig(dpy, configAttr, 0, configs, 0, 1, numConfig, 0)
+            val cfg = configs[0] ?: return "" to ""
+            val surfAttr = intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE)
+            val surf = EGL14.eglCreatePbufferSurface(dpy, cfg, surfAttr, 0)
+            val ctxAttr = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE)
+            val ctx = EGL14.eglCreateContext(dpy, cfg, EGL14.EGL_NO_CONTEXT, ctxAttr, 0)
+            EGL14.eglMakeCurrent(dpy, surf, surf, ctx)
+
+            val rawRenderer = GLES20.glGetString(GLES20.GL_RENDERER)?.replace("(TM)", "")?.replace(Regex("\\s+"), " ")?.trim() ?: ""
+            val rawVendor = GLES20.glGetString(GLES20.GL_VENDOR)?.trim() ?: ""
+
+            EGL14.eglMakeCurrent(dpy, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+            EGL14.eglDestroySurface(dpy, surf)
+            EGL14.eglDestroyContext(dpy, ctx)
+            EGL14.eglTerminate(dpy)
+            rawRenderer to rawVendor
+        } catch (_: Exception) {
+            "" to ""
         }
     }
 }

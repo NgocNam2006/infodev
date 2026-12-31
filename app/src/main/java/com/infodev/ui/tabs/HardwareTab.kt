@@ -55,6 +55,34 @@ fun HardwareTab(hw: HardwareInfo) {
             BentoCard(title = "Vi xử lý (SoC)", accent = CyanAccent, badge = "${hw.coreCount} NHÂN") {
                 Text(hw.socName, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(BentoCardAlt)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text("TÊN CPU", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(hw.socName, color = CyanAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(0.75f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(BentoCardAlt)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text("MÃ CPU", color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(hw.socCode.ifEmpty { hw.hardware }, color = EmeraldAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ChipTag("${hw.coreCount} nhân", CyanAccent)
                     ChipTag(if (hw.is64Bit) "64-bit" else "32-bit", EmeraldAccent)
@@ -103,9 +131,10 @@ fun HardwareTab(hw: HardwareInfo) {
         }
 
         item {
-            BentoCard(title = "Đồ họa (GPU)", accent = VioletAccent) {
-                Text(hw.gpuName, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            BentoCard(title = "Đồ họa (GPU)", accent = VioletAccent, badge = hw.gpuVendor) {
+                Text(hw.gpuName, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
+                TelemetryRow("Tên GPU", hw.gpuName, VioletAccent)
                 TelemetryRow("Nhà cung cấp", hw.gpuVendor)
                 TelemetryRow("OpenGL", hw.openGlVersion)
                 TelemetryRow("Vulkan API", if (hw.vulkanSupported) "Hỗ trợ" else "Không")

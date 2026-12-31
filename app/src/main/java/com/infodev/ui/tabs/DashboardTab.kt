@@ -96,7 +96,7 @@ fun DashboardTab(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = hw.socName,
+                            text = "${hw.socName} (${hw.socCode})",
                             color = CyanAccent,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold

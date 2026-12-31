@@ -15,6 +15,7 @@ data class CpuCoreFreq(
 
 data class HardwareInfo(
     val socName: String = "Không xác định",
+    val socCode: String = "",
     val socVendor: String = "Không xác định",
     val hardware: String = "",
     val coreCount: Int = 8,
