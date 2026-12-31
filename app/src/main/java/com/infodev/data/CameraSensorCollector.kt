@@ -55,18 +55,6 @@ object CameraSensorCollector {
                     }
                 }
 
-                val fullSize = maxArray ?: pixelArray
-                val fullMpValue = if (fullSize != null) {
-                    (fullSize.width.toLong() * fullSize.height.toLong()) / 1_000_000.0
-                } else effectiveMpValue
-                val mpStr = when {
-                    fullMpValue >= 48.0 && fullMpValue <= 52.0 -> "50 MP"
-                    fullMpValue >= 19.0 && fullMpValue <= 21.5 -> "20 MP"
-                    fullMpValue >= 1.0 -> "${fullMpValue.roundToInt()} MP"
-                    else -> String.format("%.1f MP", fullMpValue)
-                }
-                val maxResStr = if (fullSize != null) "${fullSize.width}x${fullSize.height}" else resStr
-
                 val apertures = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)
                 val apertureStr = apertures?.firstOrNull()?.let { "f/$it" } ?: "f/--"
 
@@ -79,8 +67,38 @@ object CameraSensorCollector {
                     "${(focalLengths[0] * cropFactor).roundToInt()} mm"
                 } else "26 mm"
 
-                val pixelSizeStr = if (physicalSize != null && fullSize != null && fullSize.width > 0) {
-                    val um = (physicalSize.width * 1000.0) / fullSize.width
+                val fullSize = maxArray ?: pixelArray
+                val binnedPixelUm = if (physicalSize != null && pixelArray != null && pixelArray.width > 0) {
+                    (physicalSize.width * 1000.0) / pixelArray.width
+                } else 0.0
+
+                // On Xiaomi / OEM HALs where 3rdhighResolutionBlob is disabled, Camera2 only exposes 4-in-1 binned size
+                // (e.g. 4096x3072 @ 1.60um for 50MP 0.80um, or 2592x1944 @ 1.40um for 20MP 0.70um)
+                val isQuadBayerBinned = (maxArray == null || (pixelArray != null && maxArray.width <= pixelArray.width)) &&
+                    Build.VERSION.SDK_INT >= 30 &&
+                    binnedPixelUm >= 1.30 &&
+                    effectiveMpValue in 4.8..16.5
+
+                val fullWidth = if (isQuadBayerBinned && fullSize != null) fullSize.width * 2 else fullSize?.width ?: 0
+                val fullHeight = if (isQuadBayerBinned && fullSize != null) fullSize.height * 2 else fullSize?.height ?: 0
+                val fullMpValue = if (fullWidth > 0 && fullHeight > 0) {
+                    (fullWidth.toLong() * fullHeight.toLong()) / 1_000_000.0
+                } else effectiveMpValue
+
+                val mpStr = when {
+                    fullMpValue >= 198.0 && fullMpValue <= 205.0 -> "200 MP"
+                    fullMpValue >= 105.0 && fullMpValue <= 112.0 -> "108 MP"
+                    fullMpValue >= 62.0 && fullMpValue <= 66.0 -> "64 MP"
+                    fullMpValue >= 48.0 && fullMpValue <= 52.0 -> "50 MP"
+                    fullMpValue >= 46.5 && fullMpValue < 48.0 -> "48 MP"
+                    fullMpValue >= 19.0 && fullMpValue <= 21.5 -> "20 MP"
+                    fullMpValue >= 1.0 -> "${fullMpValue.roundToInt()} MP"
+                    else -> String.format("%.1f MP", fullMpValue)
+                }
+                val maxResStr = if (fullWidth > 0 && fullHeight > 0) "${fullWidth}x${fullHeight}" else resStr
+
+                val pixelSizeStr = if (physicalSize != null && fullWidth > 0) {
+                    val um = (physicalSize.width * 1000.0) / fullWidth
                     String.format("%.2f µm", um)
                 } else "0.8 µm"
 
