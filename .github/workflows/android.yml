@@ -49,27 +49,25 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'infodev2026' }}
         run: |
           gradle assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.1.0-beta.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.1.1-beta.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v0.1.0-beta-apk
-          path: InfoDev-v0.1.0-beta.apk
+          name: InfoDev-v0.1.1-beta-apk
+          path: InfoDev-v0.1.1-beta.apk
 
       - name: Create GitHub Beta Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: true
-          name: "InfoDev v0.1.0-beta"
+          name: "InfoDev v0.1.1-beta"
           body: |
-            ### InfoDev v0.1.0-beta
-            - Giao diện Dark Telemetry Bento hoàn toàn mới (Bottom Navigation + Segmented Pills)
-            - Package ID: `com.infodev`
-            - Đầy đủ cảm biến phần cứng, **Thermal Zones (nhiệt độ CPU/GPU/Pin/Vỏ máy)** và dữ liệu cảm biến trực tiếp
-            - 6 Widget màn hình chính (Jetpack Glance) đồng bộ giao diện tối
-            - APK đã được ký keystore release
-          files: InfoDev-v0.1.0-beta.apk
+            ### InfoDev v0.1.1-beta
+            - Bổ sung tab **Copyright & Donate** (tác giả Hồ Ngọc Nam, mã nguồn GitHub)
+            - Tích hợp **QR Donate MoMo (VietQR / Napas 247)** + nút lưu ảnh QR vào thư viện máy
+            - Giao diện Dark Telemetry Bento (`com.infodev`) + 6 Widget màn hình chính + Cảm biến & Thermal Zones
+          files: InfoDev-v0.1.1-beta.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

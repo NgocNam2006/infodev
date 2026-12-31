@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.SettingsSuggest
@@ -54,6 +56,7 @@ import com.infodev.ui.DeviceViewModel
 import com.infodev.ui.components.SegmentedPillBar
 import com.infodev.ui.tabs.BatteryTab
 import com.infodev.ui.tabs.CameraTab
+import com.infodev.ui.tabs.CopyrightDonateTab
 import com.infodev.ui.tabs.DashboardTab
 import com.infodev.ui.tabs.HardwareTab
 import com.infodev.ui.tabs.NetworkTab
@@ -64,6 +67,7 @@ import com.infodev.ui.theme.BentoCardBg
 import com.infodev.ui.theme.CyanAccent
 import com.infodev.ui.theme.EmeraldAccent
 import com.infodev.ui.theme.ObsidianBg
+import com.infodev.ui.theme.RoseAccent
 import com.infodev.ui.theme.TextPrimary
 import com.infodev.ui.theme.TextSecondary
 import com.infodev.ui.theme.ThongTinThietBiTheme
@@ -87,6 +91,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
     var selectedNav by remember { mutableIntStateOf(0) }
     var connSubTab by remember { mutableIntStateOf(0) }
     var sensorSubTab by remember { mutableIntStateOf(0) }
+    var sysSubTab by remember { mutableIntStateOf(0) }
 
     val navItems = listOf(
         NavItem("Tổng quan", Icons.Outlined.Dashboard),
@@ -141,7 +146,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 border = BorderStroke(1.dp, CyanAccent.copy(alpha = 0.4f))
                             ) {
                                 Text(
-                                    text = "v0.1.0-beta",
+                                    text = "v0.1.1-beta",
                                     color = CyanAccent,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
@@ -156,29 +161,62 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                             fontSize = 12.sp
                         )
                     }
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = BentoCardBg,
-                        border = BorderStroke(1.dp, BentoBorder)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = RoseAccent.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, RoseAccent.copy(alpha = 0.4f)),
+                            modifier = Modifier.clickable {
+                                selectedNav = 4
+                                sysSubTab = 1
+                            }
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(EmeraldAccent)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "LIVE",
-                                color = EmeraldAccent,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.FavoriteBorder,
+                                    contentDescription = "Donate",
+                                    tint = RoseAccent,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Donate",
+                                    color = RoseAccent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = BentoCardBg,
+                            border = BorderStroke(1.dp, BentoBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(EmeraldAccent)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "LIVE",
+                                    color = EmeraldAccent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
                         }
                     }
                 }
@@ -253,7 +291,16 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                     if (sensorSubTab == 0) SensorsTab(state.sensors, state.thermalZones, state.sensorLiveValues)
                     else CameraTab(state.cameras)
                 }
-                4 -> SystemTab(state.system)
+                4 -> Column(modifier = Modifier.fillMaxSize()) {
+                    SegmentedPillBar(
+                        options = listOf("Hệ thống", "Copyright & Donate"),
+                        selectedIndex = sysSubTab,
+                        onSelect = { sysSubTab = it },
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
+                    if (sysSubTab == 0) SystemTab(state.system)
+                    else CopyrightDonateTab()
+                }
             }
         }
     }
