@@ -157,7 +157,7 @@ fun UsedPhoneInspectorDialog(
             InspectorManualStepRow(
                 stepNum = "1",
                 title = AppPrefs.tr("Màn hình & Điểm chết", "Display & Dead Pixels"),
-                subtitle = "${state.hardware.resolution} • ${state.hardware.screenRefreshRateHz}Hz",
+                subtitle = "${state.hardware.screenWidth}x${state.hardware.screenHeight} • ${state.hardware.screenRefreshRateHz}Hz",
                 passed = screenPassed,
                 actionLabel = AppPrefs.tr("Test màu", "Test Colors"),
                 onAction = {

@@ -156,8 +156,14 @@ fun HardwareTestTab(currentBatPercent: Int = 0, state: DeviceDashboardState? = n
                     val bat = BatteryNetworkCollector.collectBattery(context)
                     val zones = CameraSensorCollector.collectThermalZones(bat.temperatureC)
                     val cTemp = zones.firstOrNull { it.type.contains("CPU", true) }?.tempC ?: bat.temperatureC
-                    val avgMax = hw.coreFreqs.filter { it.maxMhz > 0 }.map { it.maxMhz }.average().takeIf { !it.isNaN() && it > 0 } ?: 1.0
-                    val avgCur = hw.coreFreqs.filter { it.maxMhz > 0 }.map { it.currentMhz }.average().takeIf { !it.isNaN() } ?: 0.0
+                    val totalWeightedMax = hw.clusters.sumOf { it.coreCount * it.maxMhz }
+                    val totalClusterCores = hw.clusters.sumOf { it.coreCount }
+                    val avgMax = if (totalClusterCores > 0 && totalWeightedMax > 0) {
+                        totalWeightedMax.toDouble() / totalClusterCores.toDouble()
+                    } else {
+                        (hw.coreFreqs.maxOfOrNull { it.currentMhz } ?: 2000).toDouble().coerceAtLeast(1.0)
+                    }
+                    val avgCur = if (hw.coreFreqs.isNotEmpty()) hw.coreFreqs.map { it.currentMhz }.average() else 0.0
                     val pct = ((avgCur / avgMax) * 100.0).toInt().coerceIn(5, 100)
                     pct to cTemp
                 }
