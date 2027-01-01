@@ -295,16 +295,28 @@ object HardwareCollector {
         }
     }
 
+    private val coreMinMaxCache = mutableMapOf<Int, Pair<Int, Int>>()
+
+    private fun getCoreMinMaxMhz(coreIndex: Int): Pair<Int, Int> {
+        coreMinMaxCache[coreIndex]?.let { return it }
+        val minMhz = (readFirstLine("/sys/devices/system/cpu/cpu$coreIndex/cpufreq/cpuinfo_min_freq")?.toIntOrNull() ?: 0) / 1000
+        val maxMhz = (readFirstLine("/sys/devices/system/cpu/cpu$coreIndex/cpufreq/cpuinfo_max_freq")?.toIntOrNull() ?: 0) / 1000
+        val pair = minMhz to maxMhz
+        if (maxMhz > 0) coreMinMaxCache[coreIndex] = pair
+        return pair
+    }
+
     private fun estimateCpuLoadFromFreqs(coreFreqs: List<CpuCoreFreq>): Int {
         if (coreFreqs.isEmpty()) return 0
         var sumPct = 0.0
         var validCores = 0
         for (core in coreFreqs) {
-            if (core.maxMhz > 0 && core.currentMhz > 0) {
-                val pct = if (core.maxMhz > core.minMhz && core.currentMhz >= core.minMhz) {
-                    ((core.currentMhz - core.minMhz).toDouble() / (core.maxMhz - core.minMhz).toDouble()) * 100.0
+            val (minMhz, maxMhz) = getCoreMinMaxMhz(core.coreIndex)
+            if (maxMhz > 0 && core.currentMhz > 0) {
+                val pct = if (maxMhz > minMhz && core.currentMhz >= minMhz) {
+                    ((core.currentMhz - minMhz).toDouble() / (maxMhz - minMhz).toDouble()) * 100.0
                 } else {
-                    (core.currentMhz.toDouble() / core.maxMhz.toDouble()) * 100.0
+                    (core.currentMhz.toDouble() / maxMhz.toDouble()) * 100.0
                 }
                 sumPct += pct.coerceIn(0.0, 100.0)
                 validCores++
