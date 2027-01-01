@@ -170,4 +170,55 @@ object ShizukuHelper {
         val digits = sb.toString()
         return if (digits.length >= 14) digits else null
     }
+
+    private const val GPU_LOAD_SCRIPT =
+        "for p in /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage /sys/class/misc/mali0/device/utilization /sys/module/ged/parameters/gpu_loading /sys/kernel/gpu/gpu_busy; do " +
+        "if [ -r \"\$p\" ]; then cat \"\$p\"; exit 0; fi; done; " +
+        "if [ -r /sys/class/kgsl/kgsl-3d0/gpubusy ]; then awk '{if(\$2>0) printf \"%d\", (\$1*100)/\$2}' /sys/class/kgsl/kgsl-3d0/gpubusy; fi"
+
+    fun readGpuLoadPercent(): Int? {
+        // 1. Direct sysfs read first (works without Shizuku/Root on devices with readable sysfs)
+        val directPaths = listOf(
+            "/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage",
+            "/sys/class/misc/mali0/device/utilization",
+            "/sys/module/ged/parameters/gpu_loading",
+            "/sys/kernel/gpu/gpu_busy"
+        )
+        for (path in directPaths) {
+            val raw = runCatching { File(path).readText().trim() }.getOrNull()
+            val parsed = raw?.let { Regex("\\d+").find(it)?.value?.toIntOrNull() }
+            if (parsed != null) return parsed.coerceIn(0, 100)
+        }
+        runCatching {
+            val parts = File("/sys/class/kgsl/kgsl-3d0/gpubusy").readText().trim().split(Regex("\\s+"))
+            if (parts.size >= 2) {
+                val busy = parts[0].toLongOrNull() ?: 0L
+                val total = parts[1].toLongOrNull() ?: 0L
+                if (total > 0L) return ((busy * 100L) / total).toInt().coerceIn(0, 100)
+            }
+        }
+        // 2. Elevated read via Shizuku or Root if available
+        val out = when {
+            hasPermission() -> runCatching {
+                val method = Shizuku::class.java.getDeclaredMethod(
+                    "newProcess",
+                    Array<String>::class.java,
+                    Array<String>::class.java,
+                    String::class.java
+                ).apply { isAccessible = true }
+                val proc = method.invoke(null, arrayOf("sh", "-c", GPU_LOAD_SCRIPT), null, null) as Process
+                val txt = proc.inputStream.bufferedReader().use { it.readText().trim() }
+                proc.waitFor()
+                txt
+            }.getOrNull()
+            hasRootBinary() -> runCatching {
+                val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", GPU_LOAD_SCRIPT))
+                val txt = proc.inputStream.bufferedReader().use { it.readText().trim() }
+                proc.waitFor()
+                txt
+            }.getOrNull()
+            else -> null
+        }
+        return out?.let { Regex("\\d+").find(it)?.value?.toIntOrNull()?.coerceIn(0, 100) }
+    }
 }

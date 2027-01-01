@@ -73,7 +73,7 @@ jobs:
             ### InfoDev v0.3.3.3
             - **Sửa lỗi nhận diện ROM Stock bị báo nhầm ROM Mod**: sửa regex mã phiên bản HyperOS/MIUI chuẩn (7 ký tự gồm 3 ký tự đầu + 2 ký tự vùng + 2 ký tự nhà mạng) và tinh chỉnh bộ từ khóa kiểm tra ROM Mod.
             - **Sửa lỗi kiểm tra Bootloader báo nhầm đã mở khóa**: phân tích chính xác thẻ ASN.1 `[704]` (`RootOfTrust`) trong Hardware Key Attestation thay vì quét byte toàn bộ chứng chỉ, đồng thời khắc phục lỗi báo nhầm Keybox Spoof trên ROM Stock.
-            - **Thêm hiển thị FPS thời gian thực** lên cửa sổ nổi (Floating HUD) bằng `Choreographer`.
+            - **Nâng cấp cửa sổ nổi (Floating HUD)**: thêm hiển thị **FPS thời gian thực**, **% GPU**, và tách riêng **nhiệt độ CPU** và **nhiệt độ Pin**.
           files: InfoDev-v0.3.3.3.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

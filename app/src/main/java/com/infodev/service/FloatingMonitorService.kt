@@ -20,6 +20,8 @@ import android.widget.TextView
 import com.infodev.data.BatteryNetworkCollector
 import com.infodev.data.CameraSensorCollector
 import com.infodev.data.HardwareCollector
+import com.infodev.data.ShizukuHelper
+import java.util.concurrent.Executors
 
 class FloatingMonitorService : Service() {
 
@@ -32,6 +34,7 @@ class FloatingMonitorService : Service() {
     private var rootView: LinearLayout? = null
     private var infoText: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
+    private val bgExecutor = Executors.newSingleThreadExecutor()
     private var frameCount = 0
     private var lastFpsTimeNs = 0L
     @Volatile
@@ -57,13 +60,25 @@ class FloatingMonitorService : Service() {
 
     private val updater = object : Runnable {
         override fun run() {
-            val hw = HardwareCollector.collect(this@FloatingMonitorService)
-            val bat = BatteryNetworkCollector.collectBattery(this@FloatingMonitorService)
-            val zones = CameraSensorCollector.collectThermalZones(bat.temperatureC)
-            val cpuTemp = zones.firstOrNull { it.type.contains("CPU", true) }?.tempC ?: bat.temperatureC
-            val fpsDisplay = if (currentFps > 0) currentFps else hw.screenRefreshRateHz.toInt()
-            infoText?.text = "FPS $fpsDisplay • CPU ${hw.cpuLoadPercent}% • ${String.format("%.0f°C", cpuTemp)} • RAM ${hw.ramPercent}% • ${bat.currentMa}mA"
-            handler.postDelayed(this, 750L)
+            if (!isRunning) return
+            bgExecutor.execute {
+                val hw = HardwareCollector.collect(this@FloatingMonitorService)
+                val bat = BatteryNetworkCollector.collectBattery(this@FloatingMonitorService)
+                val zones = CameraSensorCollector.collectThermalZones(bat.temperatureC)
+                val cpuTemp = zones.firstOrNull { it.type.contains("CPU", true) }?.tempC ?: bat.temperatureC
+                val batTemp = bat.temperatureC
+                val gpuLoad = ShizukuHelper.readGpuLoadPercent()
+                val gpuText = if (gpuLoad != null) "${gpuLoad}%" else "N/A"
+                val fpsDisplay = if (currentFps > 0) currentFps else hw.screenRefreshRateHz.toInt()
+                val hud = "FPS $fpsDisplay • CPU ${hw.cpuLoadPercent}% (${String.format("%.0f°C", cpuTemp)}) • GPU $gpuText\n" +
+                    "RAM ${hw.ramPercent}% • PIN ${String.format("%.1f°C", batTemp)} • ${bat.currentMa}mA"
+                handler.post {
+                    if (isRunning) {
+                        infoText?.text = hud
+                        handler.postDelayed(this, 750L)
+                    }
+                }
+            }
         }
     }
 
@@ -163,6 +178,7 @@ class FloatingMonitorService : Service() {
         isRunning = false
         Choreographer.getInstance().removeFrameCallback(frameCallback)
         handler.removeCallbacks(updater)
+        bgExecutor.shutdownNow()
         rootView?.let { windowManager?.removeView(it) }
     }
 }
