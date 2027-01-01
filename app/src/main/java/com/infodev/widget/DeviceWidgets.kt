@@ -44,6 +44,7 @@ import com.infodev.data.HardwareCollector
 import com.infodev.data.ShizukuHelper
 import com.infodev.data.SystemCollector
 import com.infodev.service.FloatingMonitorService
+import com.infodev.service.GameSpaceOverlayService
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -474,6 +475,9 @@ class LaunchGameWidgetAction : ActionCallback {
         GameProfileManager.applyProfile(context, profile)
 
         val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
+        if (canOverlay && !GameSpaceOverlayService.isRunning) {
+            context.startService(Intent(context, GameSpaceOverlayService::class.java))
+        }
         if (profile.autoHud && canOverlay && !FloatingMonitorService.isRunning) {
             context.startService(Intent(context, FloatingMonitorService::class.java))
         }

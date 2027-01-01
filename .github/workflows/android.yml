@@ -55,26 +55,28 @@ jobs:
       - name: Build Signed Release APK
         run: |
           gradle assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.4.2.1.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.4.3.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v0.4.2.1-apk
-          path: InfoDev-v0.4.2.1.apk
+          name: InfoDev-v0.4.3-apk
+          path: InfoDev-v0.4.3.apk
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v0.4.2.1"
+          name: "InfoDev v0.4.3"
           body: |
-            ### InfoDev v0.4.2.1
-            - **Căn chỉnh lại toàn bộ giao diện (UI Alignment Fix)**:
-              - Sửa `BentoCard` ép `Modifier.weight(1f)` cho tiêu đề và `maxLines = 1, softWrap = false` cho mọi badge (chấm dứt tình trạng badge `SHIZUKU SẴN SÀNG`, `ĐÃ KHÓA 🔒` bị ép xuống dòng dọc).
-              - Rút gọn tiêu đề TopBar (`Game Hub`, `Kiểm tra & HUD`, `Hệ thống`, `Bản quyền`) để không bị cắt `...`.
-              - Căn lại hàng `Private DNS`, các nút phân chia 3-4 cột và bổ sung `AGENTS.md` quy chuẩn căn chỉnh UI cho mọi bản cập nhật sau.
-          files: InfoDev-v0.4.2.1.apk
+            ### InfoDev v0.4.3 (In-Game Space Overlay)
+            - **Thêm Không gian trò chơi (Game Space Edge Panel)** khi vào game:
+              - **Gạch nhỏ cố định bên mép trái màn hình**: không thể kéo; chạm để mở bảng **Không gian trò chơi** cố định, chạm ra ngoài vùng bảng để đóng lại.
+              - **Dock ứng dụng nhanh bên trái** + Bảng chính chia **3 tab rõ ràng** (`Công cụ` | `Tối ưu` | `Trò chơi`), tương thích tốt cả màn hình ngang và dọc:
+                1. **Tab Công cụ**: đồng hồ/pin, vòng tròn **FPS** trực tiếp, thanh **CPU% / RAM%**, chuyển nhanh `Cân bằng / Boost ⚡ [Shizuku]`, 4 ô công cụ (`Cửa sổ nổi HUD`, `Tâm ngắm ảo`, `Ghi log FPS`, `Chống làm phiền [Shizuku]`) và thanh 4 nút nhanh (`Khóa sáng [Shizuku]`, `Chụp MH [Shizuku]`, `Hiệu ứng 0x [Shizuku]`, `Khóa HUD`).
+                2. **Tab Tối ưu**: ghi chú rõ quyền `[Shizuku]` (`Dọn RAM & Cache`, `DNS 1.1.1.1`, `Downscale 100%/85%/70%`, `60/90/120Hz`) và khu vực **`[Root 🔒]`** (`CPU Governor`, `Trần xung 85%`, `Sạc nhánh Bypass Charging`) **tạm khóa hoàn toàn** đến khi xác thực có quyền Root (`su`).
+                3. **Tab Trò chơi**: chuyển nhanh sang các game đã chọn kèm hồ sơ cấu hình riêng.
+          files: InfoDev-v0.4.3.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

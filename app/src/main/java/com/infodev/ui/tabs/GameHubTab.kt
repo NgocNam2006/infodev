@@ -77,6 +77,7 @@ import com.infodev.data.ShizukuHelper
 import com.infodev.model.DeviceDashboardState
 import com.infodev.service.AutoGameWatcherService
 import com.infodev.service.FloatingMonitorService
+import com.infodev.service.GameSpaceOverlayService
 import com.infodev.ui.components.BentoCard
 import com.infodev.ui.components.NeonWaveformChart
 import com.infodev.ui.components.TelemetryRow
@@ -116,6 +117,7 @@ fun GameHubTab(state: DeviceDashboardState) {
     var pingResults by remember { mutableStateOf<List<ShizukuHelper.PingResult>>(emptyList()) }
     var pingRunning by remember { mutableStateOf(false) }
     var rootState by remember { mutableStateOf(ShizukuHelper.RootControlState(hasRoot = false)) }
+    var gameSpaceRunning by remember { mutableStateOf(GameSpaceOverlayService.isRunning) }
 
     fun refreshElevatedInfo() {
         Thread {
@@ -399,20 +401,55 @@ fun GameHubTab(state: DeviceDashboardState) {
                     GameChip("Tự ghi log", suiteCfg.autoRecordSession) {
                         updateSuite(suiteCfg.copy(autoRecordSession = !suiteCfg.autoRecordSession))
                     }
+                    GameChip("Tự bật Không gian game", suiteCfg.autoGameSpace) {
+                        updateSuite(suiteCfg.copy(autoGameSpace = !suiteCfg.autoGameSpace))
+                    }
                     GameChip("Hoàn tác khi thoát", suiteCfg.autoStopOnExit) {
                         updateSuite(suiteCfg.copy(autoStopOnExit = !suiteCfg.autoStopOnExit))
                     }
                 }
                 Spacer(modifier = Modifier.height(10.dp))
-                Button(
-                    onClick = { showAppPicker = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = BentoCardAlt, contentColor = CyanAccent),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Outlined.SportsEsports, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Chọn Game từ danh sách ứng dụng", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
+                                context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+                            } else {
+                                if (gameSpaceRunning) {
+                                    context.stopService(Intent(context, GameSpaceOverlayService::class.java))
+                                    gameSpaceRunning = false
+                                } else {
+                                    context.startService(Intent(context, GameSpaceOverlayService::class.java))
+                                    gameSpaceRunning = true
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (gameSpaceRunning) RoseAccent else CyanAccent,
+                            contentColor = ObsidianBg
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = if (gameSpaceRunning) "Tắt Không gian Game" else "Bật Không gian Game",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            maxLines = 1
+                        )
+                    }
+                    Button(
+                        onClick = { showAppPicker = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = BentoCardAlt, contentColor = CyanAccent),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Outlined.SportsEsports, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Chọn Game", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1)
+                    }
                 }
 
                 if (selectedGames.isNotEmpty()) {
@@ -469,6 +506,10 @@ fun GameHubTab(state: DeviceDashboardState) {
                                                     context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
                                                 } else {
                                                     Thread { GameProfileManager.applyProfile(context, prof) }.start()
+                                                    if (!GameSpaceOverlayService.isRunning) {
+                                                        context.startService(Intent(context, GameSpaceOverlayService::class.java))
+                                                        gameSpaceRunning = true
+                                                    }
                                                     if (!FloatingMonitorService.isRunning) {
                                                         context.startService(Intent(context, FloatingMonitorService::class.java))
                                                     }

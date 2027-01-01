@@ -59,6 +59,9 @@ class AutoGameWatcherService : Service() {
                                 val profile = GameProfileManager.getProfile(this@AutoGameWatcherService, fgPkg)
                                 GameProfileManager.applyProfile(this@AutoGameWatcherService, profile)
                                 val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this@AutoGameWatcherService)
+                                if (cfg.autoGameSpace && canOverlay && !GameSpaceOverlayService.isRunning) {
+                                    startService(Intent(this@AutoGameWatcherService, GameSpaceOverlayService::class.java))
+                                }
                                 if (profile.autoHud && canOverlay && !FloatingMonitorService.isRunning) {
                                     startService(Intent(this@AutoGameWatcherService, FloatingMonitorService::class.java))
                                 }
@@ -78,6 +81,9 @@ class AutoGameWatcherService : Service() {
                             }
                             if (FloatingMonitorService.isRunning) {
                                 stopService(Intent(this@AutoGameWatcherService, FloatingMonitorService::class.java))
+                            }
+                            if (GameSpaceOverlayService.isRunning) {
+                                stopService(Intent(this@AutoGameWatcherService, GameSpaceOverlayService::class.java))
                             }
                         }
                     }

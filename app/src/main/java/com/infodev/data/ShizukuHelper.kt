@@ -281,6 +281,14 @@ object ShizukuHelper {
         return true
     }
 
+    fun takeScreenshot(): String? {
+        if (!hasPermission() && !hasVerifiedRootAccess()) return null
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+        val path = "/sdcard/Pictures/InfoDev_$stamp.png"
+        val out = runElevatedCommand("mkdir -p /sdcard/Pictures && screencap -p '$path' && echo OK")
+        return if (out?.contains("OK") == true) path else null
+    }
+
     fun setDndEnabled(enabled: Boolean): Boolean {
         if (!hasPermission() && !hasRootBinary()) return false
         val mode = if (enabled) "priority" else "off"
