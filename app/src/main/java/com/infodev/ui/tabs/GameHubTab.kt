@@ -116,7 +116,7 @@ fun GameHubTab(state: DeviceDashboardState) {
     }
 
     val userApps = remember(state.installedApps) {
-        state.installedApps.filter { !it.isSystem }.sortedBy { it.appName.lowercase() }
+        state.installedApps.filter { !it.isSystemApp }.sortedBy { it.name.lowercase() }
     }
     val selectedGames = remember(userApps, suiteCfg.gamePackages) {
         userApps.filter { suiteCfg.gamePackages.contains(it.packageName) }
@@ -157,7 +157,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(app.appName, color = TextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(app.name, color = TextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(app.packageName, color = TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -238,7 +238,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(game.appName, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(game.name, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(game.packageName, color = TextSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Button(
@@ -250,7 +250,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                             context.startService(Intent(context, FloatingMonitorService::class.java))
                                         }
                                         if (!GameSessionManager.isRecording) {
-                                            GameSessionManager.startRecording(state.battery.percent, game.packageName, game.appName)
+                                            GameSessionManager.startRecording(state.battery.percent, game.packageName, game.name)
                                         }
                                         val launch = context.packageManager.getLaunchIntentForPackage(game.packageName)
                                         if (launch != null) context.startActivity(launch)
