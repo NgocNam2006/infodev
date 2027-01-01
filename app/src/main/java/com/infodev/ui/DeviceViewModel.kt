@@ -101,12 +101,16 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
                 val ids = cachedIds
                 val serialReady = !ids?.fastbootSerial.isNullOrBlank()
                 val rawSystem = SystemCollector.collect(ctx)
+                val resolvedActivation = SystemCollector.formatActivationDate(ids?.activationDate)
+                    ?: rawSystem.activationDate.takeIf { it.isNotBlank() }
+                    ?: if (shizukuGranted || serialReady) "Không có trong hệ thống" else "N/A (Bấm cấp Shizuku / Root)"
                 val system = rawSystem.copy(
                     shizukuGranted = shizukuGranted || serialReady,
                     fastbootSerial = ids?.fastbootSerial ?: "N/A",
                     imei1 = ids?.imei1 ?: "N/A",
                     imei2 = ids?.imei2 ?: "N/A",
-                    deviceSn = ids?.serialNumber ?: "N/A"
+                    deviceSn = ids?.serialNumber ?: "N/A",
+                    activationDate = resolvedActivation
                 )
                 val battery = BatteryNetworkCollector.collectBattery(ctx)
                 val network = BatteryNetworkCollector.collectNetwork(ctx)

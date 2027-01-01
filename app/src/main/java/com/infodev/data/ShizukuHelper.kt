@@ -10,7 +10,8 @@ data class ElevatedDeviceIds(
     val fastbootSerial: String? = null,
     val imei1: String? = null,
     val imei2: String? = null,
-    val serialNumber: String? = null
+    val serialNumber: String? = null,
+    val activationDate: String? = null
 )
 
 object ShizukuHelper {
@@ -75,8 +76,34 @@ object ShizukuHelper {
     }
 
     private const val SHELL_SCRIPT =
-        "echo FB=\$(getprop ro.boot.serialno); " +
-        "echo SN=\$(getprop ro.serialno); " +
+        "FB=\$(getprop ro.boot.serialno); " +
+        "SN=\$(getprop ro.serialno); " +
+        "PSN=\$(getprop ro.ril.oem.psn); " +
+        "[ -z \"\$PSN\" ] && PSN=\$(getprop ro.ril.oem.sno); " +
+        "[ -z \"\$PSN\" ] && PSN=\$(getprop ro.ril.oem.sn); " +
+        "[ -z \"\$PSN\" ] && PSN=\$(getprop ro.vendor.oem.psn); " +
+        "[ -z \"\$PSN\" ] && PSN=\$(getprop ro.boot.psn); " +
+        "[ -z \"\$PSN\" ] && PSN=\$(getprop persist.radio.psn); " +
+        "[ -z \"\$PSN\" ] && PSN=\$(getprop persist.radio.sno); " +
+        "[ -z \"\$PSN\" ] && PSN=\$(getprop ro.ril.factory_sn); " +
+        "[ -z \"\$PSN\" ] && PSN=\$(getprop gsm.serial); " +
+        "[ -z \"\$PSN\" ] && PSN=\$(getprop | grep -iE 'oem\\.psn|ril\\.oem\\.sn|\\.psn\\]' | head -n1 | sed -n 's/.*: \\[\\(.*\\)\\]/\\1/p'); " +
+        "ACT=\$(getprop persist.sys.activate_date); " +
+        "[ -z \"\$ACT\" ] && ACT=\$(getprop persist.sys.miui.activate_date); " +
+        "[ -z \"\$ACT\" ] && ACT=\$(getprop persist.sys.miui_activate_time); " +
+        "[ -z \"\$ACT\" ] && ACT=\$(getprop ro.ril.oem.activate_date); " +
+        "[ -z \"\$ACT\" ] && ACT=\$(getprop ro.ril.miui.activate_date); " +
+        "[ -z \"\$ACT\" ] && ACT=\$(getprop ro.boot.activate_date); " +
+        "[ -z \"\$ACT\" ] && ACT=\$(getprop ro.vendor.mi.activate_date); " +
+        "[ -z \"\$ACT\" ] && ACT=\$(getprop persist.radio.activate_date); " +
+        "[ -z \"\$ACT\" ] && ACT=\$(getprop | grep -iE 'activate_date|activate_time|first_activate|warranty_date' | head -n1 | sed -n 's/.*: \\[\\(.*\\)\\]/\\1/p'); " +
+        "[ -z \"\$ACT\" ] && ACT=\$(settings list global 2>/dev/null | grep -iE 'activate_date|activate_time|miui_activate' | head -n1 | cut -d= -f2-); " +
+        "[ -z \"\$ACT\" ] && ACT=\$(settings list system 2>/dev/null | grep -iE 'activate_date|activate_time|miui_activate' | head -n1 | cut -d= -f2-); " +
+        "[ -z \"\$ACT\" ] && ACT=\$(settings list secure 2>/dev/null | grep -iE 'activate_date|activate_time|miui_activate' | head -n1 | cut -d= -f2-); " +
+        "echo FB=\$FB; " +
+        "echo SN=\$SN; " +
+        "echo PSN=\$PSN; " +
+        "echo ACT=\$ACT; " +
         "echo P1=\$(getprop ro.ril.miui.imei0); " +
         "echo P2=\$(getprop ro.ril.miui.imei1); " +
         "echo S1=\$(service call iphonesubinfo 3 i32 0 2>/dev/null | tr '\\n' ' '); " +
@@ -121,7 +148,9 @@ object ShizukuHelper {
             }
         }
         val fb = map["FB"]?.takeIf { it.isNotEmpty() && !it.equals("unknown", true) }
-        val sn = map["SN"]?.takeIf { it.isNotEmpty() && !it.equals("unknown", true) } ?: fb
+        val sn = map["SN"]?.takeIf { it.isNotEmpty() && !it.equals("unknown", true) }
+        val psn = map["PSN"]?.takeIf { it.isNotEmpty() && !it.equals("unknown", true) && !it.endsWith("==") }
+        val act = map["ACT"]?.takeIf { it.isNotEmpty() && !it.equals("null", true) && !it.equals("unknown", true) }
 
         val p1 = map["P1"]?.takeIf { it.length >= 14 }
         val p2 = map["P2"]?.takeIf { it.length >= 14 }
@@ -132,7 +161,8 @@ object ShizukuHelper {
             fastbootSerial = fb ?: sn,
             imei1 = imei1,
             imei2 = imei2,
-            serialNumber = sn ?: fb
+            serialNumber = psn ?: sn ?: fb,
+            activationDate = act
         )
     }
 

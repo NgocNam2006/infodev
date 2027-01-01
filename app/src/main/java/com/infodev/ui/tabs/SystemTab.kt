@@ -150,7 +150,23 @@ fun SystemTab(sys: SystemInfo) {
                 InfoPairRow("Nhà sản xuất", sys.manufacturer, "Thương hiệu", sys.brand)
                 Spacer(modifier = Modifier.height(6.dp))
                 TelemetryRow("Phiên bản phần cứng", sys.hardwareVersion, CyanAccent)
-                TelemetryRow("Ngày kích hoạt thiết bị", sys.activationDate, EmeraldAccent)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (sys.activationDate.startsWith("N/A")) {
+                                Modifier.clickable { ShizukuHelper.requestPermission(context) }
+                            } else {
+                                Modifier
+                            }
+                        )
+                ) {
+                    TelemetryRow(
+                        label = "Ngày kích hoạt",
+                        value = sys.activationDate,
+                        valueColor = if (sys.activationDate.startsWith("N/A")) AmberAccent else EmeraldAccent
+                    )
+                }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text("Phiên bản dải tần cơ sở (Baseband)", color = TextSecondary, fontSize = 12.sp)
                 Spacer(modifier = Modifier.height(4.dp))

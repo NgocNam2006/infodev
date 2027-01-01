@@ -147,22 +147,47 @@ object SystemCollector {
     }
 
     private fun readActivationDate(context: Context): String {
-        val propDate = listOf(
+        val raw = listOf(
             getSystemProperty("persist.sys.activate_date"),
+            getSystemProperty("persist.sys.miui.activate_date"),
+            getSystemProperty("persist.sys.miui_activate_time"),
+            getSystemProperty("ro.ril.oem.activate_date"),
+            getSystemProperty("ro.ril.miui.activate_date"),
             getSystemProperty("ro.boot.activate_date"),
             getSystemProperty("ro.vendor.mi.activate_date"),
-            getSystemProperty("persist.radio.activate_date")
-        ).firstOrNull { it.isNotBlank() }
-        if (!propDate.isNullOrBlank()) return propDate
+            getSystemProperty("persist.radio.activate_date"),
+            getSystemProperty("ro.oem.activate_date"),
+            runCatching { Settings.Global.getString(context.contentResolver, "activate_date") }.getOrNull().orEmpty(),
+            runCatching { Settings.Global.getString(context.contentResolver, "miui_activate_time") }.getOrNull().orEmpty(),
+            runCatching { Settings.System.getString(context.contentResolver, "miui_activate_time") }.getOrNull().orEmpty(),
+            runCatching { Settings.Secure.getString(context.contentResolver, "miui_activate_time") }.getOrNull().orEmpty()
+        ).firstOrNull { it.isNotBlank() && !it.equals("null", true) }
+        return formatActivationDate(raw) ?: ""
+    }
 
-        return try {
-            val sdf = SimpleDateFormat("dd/MM/yyyy", Locale("vi", "VN"))
-            val pkgTime = context.packageManager.getPackageInfo("android", 0).firstInstallTime
-            val validTime = if (pkgTime > 1_000_000_000_000L) pkgTime else Build.TIME
-            sdf.format(Date(validTime))
-        } catch (_: Exception) {
-            "Không xác định"
+    fun formatActivationDate(raw: String?): String? {
+        val v = raw?.trim()?.takeIf { it.isNotEmpty() && !it.equals("null", true) } ?: return null
+        val sdf = SimpleDateFormat("dd/MM/yyyy", Locale("vi", "VN"))
+        // Epoch seconds (10 digits) or millis (13 digits)
+        v.toLongOrNull()?.let { num ->
+            val ms = when {
+                num in 1_000_000_000L..9_999_999_999L -> num * 1000L
+                num >= 1_000_000_000_000L -> num
+                else -> 0L
+            }
+            if (ms > 0L) return runCatching { sdf.format(Date(ms)) }.getOrNull()
         }
+        // yyyy/MM/dd or yyyy-MM-dd
+        Regex("""^(\d{4})[-/](\d{1,2})[-/](\d{1,2})""").find(v)?.let { m ->
+            val (y, mo, d) = m.destructured
+            return "${d.padStart(2, '0')}/${mo.padStart(2, '0')}/$y"
+        }
+        // yyyyMMdd
+        Regex("""^(\d{4})(\d{2})(\d{2})$""").find(v)?.let { m ->
+            val (y, mo, d) = m.destructured
+            return "$d/$mo/$y"
+        }
+        return v
     }
 
     private data class BootloaderCheck(val status: String, val verifiedState: String, val details: String)
