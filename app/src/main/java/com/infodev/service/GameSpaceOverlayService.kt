@@ -356,11 +356,11 @@ class GameSpaceOverlayService : Service() {
     private fun showLeftEdgeHandle() {
         if (handleView != null) return
         val wrapper = FrameLayout(this).apply {
-            setPadding(0, dp(12), dp(16), dp(12))
+            setPadding(dp(2), dp(6), dp(8), dp(6))
         }
         val pill = View(this)
         handlePillRef = pill
-        wrapper.addView(pill, FrameLayout.LayoutParams(dp(5), dp(58), Gravity.START or Gravity.CENTER_VERTICAL))
+        wrapper.addView(pill, FrameLayout.LayoutParams(dp(5), dp(54), Gravity.START or Gravity.CENTER_VERTICAL))
         wrapper.setOnClickListener {
             triggerHaptic(0)
             openPanel()
@@ -422,26 +422,36 @@ class GameSpaceOverlayService : Service() {
         handlePulseAnimator = null
         handleView?.visibility = View.GONE
 
-        val backdrop = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#7A030712"))
+        val panelRoot = FrameLayout(this).apply {
             alpha = 0f
-            setOnClickListener { closePanel(restoreHandle = true) }
+            setOnTouchListener { _, event ->
+                if (event.action == MotionEvent.ACTION_OUTSIDE) {
+                    closePanel(restoreHandle = true)
+                    true
+                } else {
+                    false
+                }
+            }
         }
 
         val dm = resources.displayMetrics
         val isLandscape = dm.widthPixels > dm.heightPixels
         val panelWidth = if (isLandscape) {
-            minOf(dp(376), (dm.widthPixels * 0.50f).toInt())
+            minOf(dp(348), (dm.widthPixels * 0.45f).toInt())
         } else {
-            minOf(dp(336), (dm.widthPixels * 0.85f).toInt())
+            minOf(dp(296), (dm.widthPixels * 0.72f).toInt())
         }
-        val panelMaxHeight = minOf(dp(560), (dm.heightPixels * 0.90f).toInt())
+        val panelMaxHeight = if (isLandscape) {
+            minOf(dp(440), (dm.heightPixels * 0.84f).toInt())
+        } else {
+            minOf(dp(540), (dm.heightPixels * 0.78f).toInt())
+        }
 
         val outerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             isClickable = true
-            translationX = -dpf(42f)
+            translationX = -dpf(18f)
             scaleX = 0.94f
             scaleY = 0.94f
             alpha = 0f
@@ -524,10 +534,13 @@ class GameSpaceOverlayService : Service() {
         }
         tabContentContainer = contentCol
         scroll.addView(contentCol)
-        card.addView(scroll, LinearLayout.LayoutParams(panelWidth, panelMaxHeight - dp(62)))
+        card.addView(scroll, LinearLayout.LayoutParams(panelWidth, (panelMaxHeight - dp(72)).coerceAtLeast(dp(180))))
 
         cardStack.addView(card, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT))
-        val borderSweep = BorderSweepFxView(this)
+        val borderSweep = BorderSweepFxView(this).apply {
+            isClickable = false
+            isFocusable = false
+        }
         cardBorderFxView = borderSweep
         cardStack.addView(borderSweep, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
@@ -537,22 +550,31 @@ class GameSpaceOverlayService : Service() {
             FrameLayout.LayoutParams.WRAP_CONTENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.START or Gravity.CENTER_VERTICAL
-        ).apply { marginStart = dp(10) }
-        backdrop.addView(outerRow, rowParams)
+        )
+        panelRoot.addView(outerRow, rowParams)
 
-        val flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+        val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_DIM_BEHIND or
             (if (keepScreenOn) WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON else 0)
-        val bgParams = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
+        val panelParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
             overlayType(),
             flags,
             PixelFormat.TRANSLUCENT
-        )
-        backdropView = backdrop
-        runCatching { windowManager?.addView(backdrop, bgParams) }
+        ).apply {
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            x = dp(10)
+            y = 0
+            dimAmount = 0.42f
+        }
+        backdropView = panelRoot
+        runCatching { windowManager?.addView(panelRoot, panelParams) }
 
-        backdrop.animate().alpha(1f).setDuration(200L).start()
+        panelRoot.animate().alpha(1f).setDuration(180L).start()
         outerRow.animate()
             .translationX(0f)
             .scaleX(1f)
@@ -641,13 +663,13 @@ class GameSpaceOverlayService : Service() {
             cleanupViews()
             return
         }
-        bd.animate().alpha(0f).setDuration(150L).start()
+        bd.animate().alpha(0f).setDuration(140L).start()
         row.animate()
-            .translationX(-dpf(38f))
+            .translationX(-dpf(18f))
             .scaleX(0.95f)
             .scaleY(0.95f)
             .alpha(0f)
-            .setDuration(150L)
+            .setDuration(140L)
             .withEndAction { cleanupViews() }
             .start()
     }
@@ -933,7 +955,10 @@ class GameSpaceOverlayService : Service() {
         }
         heroBoxRef = heroFrame
 
-        val fxView = HeroFxCanvasView(this)
+        val fxView = HeroFxCanvasView(this).apply {
+            isClickable = false
+            isFocusable = false
+        }
         heroFxView = fxView
         heroFrame.addView(fxView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 

@@ -90,7 +90,7 @@ fun CopyrightDonateTab() {
     ) {
         // 1. Copyright & Author Card
         item {
-            BentoCard(title = "Bản quyền & Tác giả", accent = CyanAccent, badge = "v0.4.4.5") {
+            BentoCard(title = "Bản quyền & Tác giả", accent = CyanAccent, badge = "v0.4.4.6") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
@@ -110,7 +110,7 @@ fun CopyrightDonateTab() {
                 Spacer(modifier = Modifier.height(12.dp))
                 TelemetryRow("Tác giả", "Hồ Ngọc Nam")
                 TelemetryRow("Package ID", "com.infodev")
-                TelemetryRow("Phiên bản", "0.4.4.5 (Official)")
+                TelemetryRow("Phiên bản", "0.4.4.6 (Official)")
                 TelemetryRow("Nền tảng", "Kotlin • Jetpack Compose • Glance")
                 Spacer(modifier = Modifier.height(10.dp))
                 Button(

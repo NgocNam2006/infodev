@@ -55,35 +55,25 @@ jobs:
       - name: Build Signed Release APK
         run: |
           gradle assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.4.4.5.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.4.4.6.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v0.4.4.5-apk
-          path: InfoDev-v0.4.4.5.apk
+          name: InfoDev-v0.4.4.6-apk
+          path: InfoDev-v0.4.4.6.apk
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v0.4.4.5"
+          name: "InfoDev v0.4.4.6"
           body: |
-            ### InfoDev v0.4.4.5
-            Trọn bộ **12 hiệu ứng hình ảnh, chuyển động & phản hồi xúc giác** cho **Không gian trò chơi (`GameSpaceOverlayService`)**:
-            1. **Thanh mép trái phát sáng & tự mờ**: Đổi màu theo chế độ (Cyan / Đỏ Boost / Tím Ultra), thở nhẹ khi kích hoạt và tự hạ mờ sau 3 giây.
-            2. **Mở/Đóng kiểu Kính trượt**: Trượt từ mép trái kèm hiệu ứng lò xo (`OvershootInterpolator`) & làm mờ nền.
-            3. **Chuyển Tab trượt mượt**: Nội dung và dải gạch chân tab trượt ngang & crossfade mượt mà.
-            4. **Sóng ánh sáng chạy viền**: Viền thẻ phát sáng xoay vòng (`SweepGradient`) khi bật **Boost ⚡** hoặc **Ultra 🔥**.
-            5. **Khởi động chế độ 0.5s**: Kéo CPU/RAM/FPS về `0` rồi tăng mượt lên số đo thực, kèm **tia quét ngang Scanline**, **sóng Radar trên đồng hồ FPS** và banner thông báo trạng thái.
-            6. **Hạt năng lượng bay (`Micro Embers`)**: Tia lửa đỏ (Boost) / hạt plasma tím (Ultra) bay nhẹ trong khung Hero (chỉ chạy khi mở bảng).
-            7. **Vạch chia 30/60/90/120 FPS & Nội suy kim mượt**: Vạch chia phát sáng theo ngưỡng FPS + kim/thanh CPU/RAM chuyển mượt giữa các nhịp đo `0.5s`.
-            8. **Cảnh báo Nhiệt / Tụt FPS**: Tự động hiện cảnh báo khi quá nhiệt (`>= 43°C` / CPU `>= 80°C`) hoặc FPS thấp (`< 30`).
-            9. **Đồ thị Mini FPS Sparkline**: Đường sóng lịch sử FPS 18 giây gần nhất vẽ chìm trong Hero Card.
-            10. **Rung Xúc giác & Rung lắc nút Khóa**: Haptic riêng cho Cân bằng / Boost (2 nhịp) / Ultra (3 nhịp) + lắc ngang nút `Ultra 🔒` khi chưa Root.
-            11. **Nhún nút & Sóng chạm (`Ripple`)**: Hiệu ứng nhún co giãn & Ripple trên mọi ô tính năng và nút tác vụ nhanh.
-            12. **Flash & Badge Chụp màn hình**: Chớp sáng camera & thẻ thông báo nổi trên cùng sau khi chụp ảnh màn hình qua Shizuku.
-          files: InfoDev-v0.4.4.5.apk
+            ### InfoDev v0.4.4.6
+            - **Sửa lỗi vùng chạm (Hitbox) của Không gian trò chơi (`GameSpaceOverlayService`)**:
+              - Đổi cửa sổ bảng điều khiển từ `MATCH_PARENT x MATCH_PARENT` (tràn toàn màn hình) sang **`WRAP_CONTENT x WRAP_CONTENT`** ôm sát đúng vùng Dock + Bảng chính, dùng **`FLAG_WATCH_OUTSIDE_TOUCH | FLAG_NOT_TOUCH_MODAL | FLAG_NOT_FOCUSABLE`** kết hợp `FLAG_DIM_BEHIND` để chạm ngoài vùng bảng vẫn đóng tab ngay mà không chiếm hitbox toàn màn hình hay cướp focus của game.
+              - Thu gọn vùng chạm thanh gạch mép trái (`15dp x 66dp`) và căn lại chiều cao bảng (`84%` chiều cao màn hình ngang) để viền trên/dưới hiển thị trọn vẹn không bị cắt mép màn hình.
+          files: InfoDev-v0.4.4.6.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
