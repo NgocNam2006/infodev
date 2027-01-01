@@ -55,27 +55,25 @@ jobs:
       - name: Build Signed Release APK
         run: |
           gradle assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.3.3.5.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.3.3.6.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v0.3.3.5-apk
-          path: InfoDev-v0.3.3.5.apk
+          name: InfoDev-v0.3.3.6-apk
+          path: InfoDev-v0.3.3.6.apk
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v0.3.3.5"
+          name: "InfoDev v0.3.3.6"
           body: |
-            ### InfoDev v0.3.3.5
-            - **Chuẩn hóa đo FPS thực tế của game trên cửa sổ nổi (4 tầng qua Shizuku/Root)**:
-              1. Ưu tiên lọc đúng layer `SurfaceView` / `BLAST` của game đang chạy và đo bằng `dumpsys SurfaceFlinger --latency "<layer>"` (đếm `actualPresentTime` trong cửa sổ 1 giây gần nhất, không bị nhiễu bởi màn 120Hz hay cửa sổ nổi).
-              2. Fallback sang `dumpsys SurfaceFlinger --timestats` (`averageFPS`) cho Android 11–17 `BLASTBufferQueue`.
-              3. Fallback sang `service call SurfaceFlinger 1013` (page-flip) và node kernel `measured_fps`.
-              4. Loại bỏ hoàn toàn đo giả bằng `Choreographer`; khi chưa có Shizuku/Root sẽ hiển thị tần số quét màn hình (`Hz`).
-          files: InfoDev-v0.3.3.5.apk
+            ### InfoDev v0.3.3.6
+            - **Sửa lỗi `% GPU` hiện `N/A` trên máy chỉ có Shizuku (chưa Root)**:
+              1. Giữ nguyên ưu tiên 1 đọc node sysfs phần cứng (`kgsl-3d0`, `mali`, `ged`, `devfreq`) khi máy có Root hoặc ROM cho phép.
+              2. Bổ sung ưu tiên 2 tính `% GPU` ước lượng từ thời gian dựng frame GPU qua Shizuku: đọc histogram `gpuToCpu` / `presentToPresent` từ `dumpsys SurfaceFlinger --timestats -dump` và fallback sang `dumpsys gfxinfo <package> framestats` (`GpuCompleted - IssueDrawCommandsStart`).
+          files: InfoDev-v0.3.3.6.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

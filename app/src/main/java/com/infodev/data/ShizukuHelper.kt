@@ -205,18 +205,13 @@ object ShizukuHelper {
         "  printf '%s\\n' \"\$LAT_OUT\"; " +
         "  echo '---LATENCY_END---'; " +
         "fi; " +
-        "if [ \"\$LAT_LINES\" -lt 3 ] 2>/dev/null; then " +
-        "  TS=\$(dumpsys SurfaceFlinger --timestats -dump 2>/dev/null | grep -m1 'averageFPS' | tr -d ' '); " +
-        "  dumpsys SurfaceFlinger --timestats -clear >/dev/null 2>&1; " +
-        "  echo TSFPS=\$TS; " +
-        "fi; " +
         "echo FLIP=\$(service call SurfaceFlinger 1013 2>/dev/null | tr '\\n' ' '); " +
         "KFPS=''; " +
         "for f in /sys/class/drm/sde-crtc-0/measured_fps /sys/devices/virtual/graphics/fb0/measured_fps; do " +
         "  if [ -r \"\$f\" ]; then KFPS=\$(cat \"\$f\" 2>/dev/null); [ -n \"\$KFPS\" ] && break; fi; done; " +
         "echo KFPS=\$KFPS; " +
         "G=''; " +
-        "for p in /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage /sys/class/kgsl/kgsl-3d0/devfreq/gpu_load /sys/class/misc/mali0/device/utilization /sys/module/ged/parameters/gpu_loading /sys/kernel/gpu/gpu_busy /sys/devices/platform/soc/*.qcom,kgsl-3d0/kgsl/kgsl-3d0/gpu_busy_percentage; do " +
+        "for p in /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage /sys/class/kgsl/kgsl-3d0/devfreq/gpu_load /sys/class/misc/mali0/device/utilization /sys/module/ged/parameters/gpu_loading /proc/mali/utilization /sys/kernel/gpu/gpu_busy /sys/devices/platform/soc/*.qcom,kgsl-3d0/kgsl/kgsl-3d0/gpu_busy_percentage; do " +
         "if [ -r \"\$p\" ]; then G=\$(cat \"\$p\" 2>/dev/null); [ -n \"\$G\" ] && break; fi; done; " +
         "if [ -z \"\$G\" ] && [ -r /sys/class/kgsl/kgsl-3d0/gpubusy ]; then " +
         "read B T < /sys/class/kgsl/kgsl-3d0/gpubusy 2>/dev/null; " +
@@ -231,7 +226,22 @@ object ShizukuHelper {
         "if [ -r \"\$d/cur_freq\" ] && [ -r \"\$d/max_freq\" ]; then " +
         "C=\$(cat \"\$d/cur_freq\" 2>/dev/null); M=\$(cat \"\$d/max_freq\" 2>/dev/null); " +
         "if [ -n \"\$M\" ] && [ \"\$M\" -gt 0 ] 2>/dev/null; then G=\$((C * 100 / M)); break; fi; fi; done; fi; " +
-        "echo GPU=\$G"
+        "echo GPU=\$G; " +
+        "if [ \"\$LAT_LINES\" -lt 3 ] 2>/dev/null || [ -z \"\$G\" ]; then " +
+        "  TS_DUMP=\$(dumpsys SurfaceFlinger --timestats -dump 2>/dev/null); " +
+        "  dumpsys SurfaceFlinger --timestats -clear >/dev/null 2>&1; " +
+        "  TS_FPS=\$(printf '%s\\n' \"\$TS_DUMP\" | grep -m1 'averageFPS' | tr -d ' '); " +
+        "  TS_GPU=\$(printf '%s\\n' \"\$TS_DUMP\" | grep -A 2 -m1 'gpuToCpu histogram' | tail -n 2 | tr '\\n' ' '); " +
+        "  TS_PTP=\$(printf '%s\\n' \"\$TS_DUMP\" | grep -A 2 -m1 'presentToPresent histogram' | tail -n 2 | tr '\\n' ' '); " +
+        "  echo TSFPS=\$TS_FPS; " +
+        "  echo TSGPU=\$TS_GPU; " +
+        "  echo TSPTP=\$TS_PTP; " +
+        "  if [ -z \"\$G\" ] && [ -z \"\$TS_GPU\" ] && [ -n \"\$PKG\" ]; then " +
+        "    echo '---GFX_START---'; " +
+        "    dumpsys gfxinfo \"\$PKG\" framestats 2>/dev/null | grep -A 15 -- '---PROFILEDATA---'; " +
+        "    echo '---GFX_END---'; " +
+        "  fi; " +
+        "fi"
 
     private fun runElevatedCommand(cmd: String): String? {
         return when {
@@ -266,9 +276,13 @@ object ShizukuHelper {
         }
 
         val latencyLines = mutableListOf<String>()
+        val gfxLines = mutableListOf<String>()
         var inLatency = false
+        var inGfx = false
         var flipRaw = ""
         var tsRaw = ""
+        var tsGpuRaw = ""
+        var tsPtpRaw = ""
         var kfpsRaw = ""
         var gpuRaw = ""
 
@@ -276,9 +290,14 @@ object ShizukuHelper {
             when {
                 line == "---LATENCY_START---" -> inLatency = true
                 line == "---LATENCY_END---" -> inLatency = false
+                line == "---GFX_START---" -> inGfx = true
+                line == "---GFX_END---" -> inGfx = false
                 inLatency -> latencyLines.add(line)
+                inGfx -> gfxLines.add(line)
                 line.startsWith("FLIP=") -> flipRaw = line.substringAfter("FLIP=").trim()
                 line.startsWith("TSFPS=") -> tsRaw = line.substringAfter("TSFPS=").trim()
+                line.startsWith("TSGPU=") -> tsGpuRaw = line.substringAfter("TSGPU=").trim()
+                line.startsWith("TSPTP=") -> tsPtpRaw = line.substringAfter("TSPTP=").trim()
                 line.startsWith("KFPS=") -> kfpsRaw = line.substringAfter("KFPS=").trim()
                 line.startsWith("GPU=") -> gpuRaw = line.substringAfter("GPU=").trim()
             }
@@ -292,16 +311,70 @@ object ShizukuHelper {
         val kernelFps = Regex("([0-9]+(?:\\.[0-9]+)?)").find(kfpsRaw)?.groupValues?.get(1)?.toDoubleOrNull()?.let {
             kotlin.math.round(it).toInt().coerceIn(0, 240)
         }
-        val gpuPct = directGpu ?: Regex("\\d+").find(gpuRaw)?.value?.toIntOrNull()?.coerceIn(0, 100)
+
+        val effectiveFps = latencyFps ?: timestatsFps ?: kernelFps
+        val hardwareGpuPct = directGpu ?: Regex("\\d+").find(gpuRaw)?.value?.toIntOrNull()?.coerceIn(0, 100)
+        val estimatedGpuPct = hardwareGpuPct
+            ?: estimateGpuPercentFromTimestats(tsGpuRaw, tsPtpRaw, effectiveFps)
+            ?: estimateGpuPercentFromGfxInfo(gfxLines, effectiveFps)
 
         return OverlayMetrics(
             latencyFps = latencyFps,
             timestatsFps = timestatsFps,
             pageFlipCount = flipCount,
             kernelFps = kernelFps,
-            gpuLoadPercent = gpuPct,
+            gpuLoadPercent = estimatedGpuPct,
             hasElevatedAccess = true
         )
+    }
+
+    private fun parseHistogramAvgMs(raw: String): Double? {
+        if (raw.isBlank()) return null
+        var weightedSum = 0.0
+        var totalCount = 0L
+        Regex("(\\d+)ms=(\\d+)").findAll(raw).forEach { m ->
+            val ms = m.groupValues[1].toDoubleOrNull() ?: return@forEach
+            val cnt = m.groupValues[2].toLongOrNull() ?: return@forEach
+            if (cnt > 0L) {
+                weightedSum += ms * cnt
+                totalCount += cnt
+            }
+        }
+        return if (totalCount > 0L) weightedSum / totalCount else null
+    }
+
+    private fun estimateGpuPercentFromTimestats(tsGpuRaw: String, tsPtpRaw: String, fps: Int?): Int? {
+        val avgGpuMs = parseHistogramAvgMs(tsGpuRaw) ?: return null
+        val frameIntervalMs = parseHistogramAvgMs(tsPtpRaw)?.takeIf { it >= 4.0 }
+            ?: fps?.takeIf { it > 0 }?.let { 1000.0 / it }
+            ?: 16.67
+        return kotlin.math.round((avgGpuMs / frameIntervalMs) * 100.0).toInt().coerceIn(0, 100)
+    }
+
+    private fun estimateGpuPercentFromGfxInfo(lines: List<String>, fps: Int?): Int? {
+        val headerIdx = lines.indexOfFirst { it.contains("GpuCompleted") && it.contains("IssueDrawCommandsStart") }
+        if (headerIdx < 0) return null
+        val headers = lines[headerIdx].split(",").map { it.trim() }
+        val flagsIdx = headers.indexOf("Flags")
+        val issueIdx = headers.indexOf("IssueDrawCommandsStart")
+        val gpuDoneIdx = headers.indexOf("GpuCompleted")
+        if (issueIdx < 0 || gpuDoneIdx < 0) return null
+
+        val gpuDurationsMs = mutableListOf<Double>()
+        for (i in (headerIdx + 1) until lines.size) {
+            val cols = lines[i].split(",").map { it.trim() }
+            if (cols.size <= maxOf(issueIdx, gpuDoneIdx)) continue
+            if (flagsIdx >= 0 && (cols[flagsIdx].toLongOrNull() ?: 1L) != 0L) continue
+            val startNs = cols[issueIdx].toLongOrNull() ?: continue
+            val endNs = cols[gpuDoneIdx].toLongOrNull() ?: continue
+            if (endNs > startNs && (endNs - startNs) < 500_000_000L) {
+                gpuDurationsMs.add((endNs - startNs) / 1_000_000.0)
+            }
+        }
+        if (gpuDurationsMs.isEmpty()) return null
+        val avgGpuMs = gpuDurationsMs.average()
+        val frameIntervalMs = fps?.takeIf { it > 0 }?.let { 1000.0 / it } ?: 16.67
+        return kotlin.math.round((avgGpuMs / frameIntervalMs) * 100.0).toInt().coerceIn(0, 100)
     }
 
     private fun parseLatencyFps(lines: List<String>): Int? {
