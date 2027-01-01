@@ -23,7 +23,17 @@ import kotlin.math.abs
 
 object BatteryNetworkCollector {
 
-    fun collectBattery(context: Context): BatteryInfo {
+    @Volatile
+    private var peakChargePowerW: Double = 0.0
+    @Volatile
+    private var peakChargeCurrentMa: Int = 0
+
+    fun collectBattery(
+        context: Context,
+        elevatedChargeFullMah: Int? = null,
+        elevatedDesignMah: Int? = null,
+        elevatedCycleCount: Int? = null
+    ): BatteryInfo {
         val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
 
@@ -65,11 +75,58 @@ object BatteryNetworkCollector {
 
         val chargeCounterUah = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
         val chargeCounterMah = if (chargeCounterUah > 0) chargeCounterUah / 1000 else 0
-        val designCapacityMah = readDesignCapacityMah(context)
 
-        val cycleCount = if (Build.VERSION.SDK_INT >= 34) {
+        val sysfsFull = readSysfsMah("/sys/class/power_supply/battery/charge_full")
+        val sysfsDesign = readSysfsMah("/sys/class/power_supply/battery/charge_full_design")
+        val sysfsCycle = runCatching {
+            java.io.File("/sys/class/power_supply/battery/cycle_count").readText().trim().toIntOrNull()
+        }.getOrNull()
+
+        val designCapacityMah = elevatedDesignMah ?: sysfsDesign ?: readDesignCapacityMah(context)
+        val chargeFullMah = elevatedChargeFullMah ?: sysfsFull ?: 0
+
+        val healthPercent = if (chargeFullMah > 500 && designCapacityMah > 500) {
+            ((chargeFullMah * 100.0) / designCapacityMah).toInt().coerceIn(1, 100)
+        } else {
+            -1
+        }
+
+        val intentCycle = if (Build.VERSION.SDK_INT >= 34) {
             intent?.getIntExtra("android.os.extra.CYCLE_COUNT", -1) ?: -1
         } else -1
+        val cycleCount = when {
+            intentCycle >= 0 -> intentCycle
+            elevatedCycleCount != null && elevatedCycleCount >= 0 -> elevatedCycleCount
+            sysfsCycle != null && sysfsCycle >= 0 -> sysfsCycle
+            else -> -1
+        }
+
+        val absW = abs(powerW)
+        val absMa = abs(currentMa)
+        if (isCharging) {
+            if (absW > peakChargePowerW) peakChargePowerW = absW
+            if (absMa > peakChargeCurrentMa) peakChargeCurrentMa = absMa
+        } else {
+            peakChargePowerW = 0.0
+            peakChargeCurrentMa = 0
+        }
+
+        val chargingProtocol = if (isCharging) {
+            when {
+                absW >= 45.0 -> "Siêu sạc nhanh (HyperCharge / Turbo)"
+                absW >= 25.0 -> "Sạc nhanh công suất cao (PD / QC)"
+                absW >= 14.0 -> "Sạc nhanh (Fast Charge)"
+                absW >= 7.5 -> "Sạc tiêu chuẩn"
+                absW > 0.5 -> "Sạc chậm (Kiểm tra cáp / củ sạc)"
+                else -> "Đang ổn định dòng"
+            }
+        } else ""
+
+        val thermalWarning = when {
+            tempC >= 45.0 -> "Cảnh báo quá nhiệt nghiêm trọng (${String.format("%.1f", tempC)}°C)"
+            tempC >= 42.0 -> "Cảnh báo pin nóng (${String.format("%.1f", tempC)}°C)"
+            else -> ""
+        }
 
         return BatteryInfo(
             percent = percent,
@@ -83,8 +140,20 @@ object BatteryNetworkCollector {
             healthText = healthText,
             designCapacityMah = designCapacityMah,
             chargeCounterMah = chargeCounterMah,
-            cycleCount = cycleCount
+            cycleCount = cycleCount,
+            chargeFullMah = chargeFullMah,
+            healthPercent = healthPercent,
+            chargingProtocol = chargingProtocol,
+            peakChargePowerW = peakChargePowerW,
+            peakChargeCurrentMa = peakChargeCurrentMa,
+            thermalWarning = thermalWarning
         )
+    }
+
+    private fun readSysfsMah(path: String): Int? {
+        val raw = runCatching { java.io.File(path).readText().trim().toLongOrNull() }.getOrNull() ?: return null
+        val mah = if (raw > 100_000L) (raw / 1000L).toInt() else raw.toInt()
+        return mah.takeIf { it > 500 }
     }
 
     private fun readDesignCapacityMah(context: Context): Int {

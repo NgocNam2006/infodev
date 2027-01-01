@@ -96,6 +96,19 @@ object SystemCollector {
         ).filter { it.isNotBlank() }.distinct().joinToString(" • ").ifEmpty { Build.HARDWARE }
 
         val activationDate = readActivationDate(context)
+        val selinuxStatus = when (runCatching { File("/sys/fs/selinux/enforce").readText().trim() }.getOrNull()) {
+            "1" -> "Enforcing"
+            "0" -> "Permissive"
+            else -> "Enforcing (Mặc định)"
+        }
+        val verityMode = getSystemProperty("ro.boot.veritymode").ifEmpty { "enforcing" }
+        val avbVer = getSystemProperty("ro.boot.vbmeta.avb_version")
+        val avbState = getSystemProperty("ro.boot.vbmeta.device_state")
+        val avbStatus = buildString {
+            append("DM-Verity: $verityMode")
+            if (avbVer.isNotEmpty()) append(" • AVB $avbVer")
+            if (avbState.isNotEmpty()) append(" ($avbState)")
+        }
 
         return SystemInfo(
             deviceDisplayName = fullDisplayName,
@@ -142,7 +155,9 @@ object SystemCollector {
             bootloaderDetails = deepBootloader.details,
             verifiedBootState = deepBootloader.verifiedState,
             hardwareVersion = hwVer,
-            activationDate = activationDate
+            activationDate = activationDate,
+            selinuxStatus = selinuxStatus,
+            avbStatus = avbStatus
         )
     }
 

@@ -18,12 +18,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,13 +55,14 @@ import com.infodev.ui.theme.AmberAccent
 import com.infodev.ui.theme.BentoCardAlt
 import com.infodev.ui.theme.CyanAccent
 import com.infodev.ui.theme.EmeraldAccent
+import com.infodev.ui.theme.ObsidianBg
 import com.infodev.ui.theme.TextPrimary
 import com.infodev.ui.theme.TextSecondary
 import com.infodev.ui.theme.VioletAccent
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SystemTab(sys: SystemInfo) {
+fun SystemTab(sys: SystemInfo, onExportSpecCard: (() -> Unit)? = null) {
     val context = LocalContext.current
     var showSensitiveIds by remember { mutableStateOf(false) }
     LazyColumn(
@@ -274,7 +279,32 @@ fun SystemTab(sys: SystemInfo) {
                 if (sys.bootloaderDetails.isNotEmpty()) {
                     MonospaceBox(sys.bootloaderDetails)
                 }
+                TelemetryRow(
+                    "SELinux",
+                    sys.selinuxStatus,
+                    if (sys.selinuxStatus.contains("Permissive", true)) AmberAccent else EmeraldAccent
+                )
+                TelemetryRow("AVB / DM-Verity", sys.avbStatus)
                 TelemetryRow("Quyền Root", sys.rootAccess)
+                if (sys.rootModules.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("Module Magisk / KernelSU (${sys.rootModules.size})", color = TextSecondary, fontSize = 12.sp)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    MonospaceBox(sys.rootModules.joinToString(", "))
+                }
+                if (onExportSpecCard != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Button(
+                        onClick = onExportSpecCard,
+                        colors = ButtonDefaults.buttonColors(containerColor = CyanAccent, contentColor = ObsidianBg),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Outlined.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Xuất ảnh cấu hình máy (Spec Card PNG)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                }
             }
         }
 

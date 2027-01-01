@@ -11,7 +11,12 @@ data class ElevatedDeviceIds(
     val imei1: String? = null,
     val imei2: String? = null,
     val serialNumber: String? = null,
-    val activationDate: String? = null
+    val activationDate: String? = null,
+    val batteryChargeFullMah: Int? = null,
+    val batteryDesignMah: Int? = null,
+    val batteryCycleCount: Int? = null,
+    val selinuxMode: String? = null,
+    val rootModules: List<String> = emptyList()
 )
 
 object ShizukuHelper {
@@ -100,7 +105,12 @@ object ShizukuHelper {
         "echo P1=\$(getprop ro.ril.miui.imei0); " +
         "echo P2=\$(getprop ro.ril.miui.imei1); " +
         "echo S1=\$(service call iphonesubinfo 3 i32 0 2>/dev/null | tr '\\n' ' '); " +
-        "echo S2=\$(service call iphonesubinfo 3 i32 1 2>/dev/null | tr '\\n' ' ')"
+        "echo S2=\$(service call iphonesubinfo 3 i32 1 2>/dev/null | tr '\\n' ' '); " +
+        "echo BFULL=\$(cat /sys/class/power_supply/battery/charge_full 2>/dev/null); " +
+        "echo BDES=\$(cat /sys/class/power_supply/battery/charge_full_design 2>/dev/null); " +
+        "echo BCYC=\$(cat /sys/class/power_supply/battery/cycle_count 2>/dev/null); " +
+        "echo SELINUX=\$(getenforce 2>/dev/null); " +
+        "echo MODS=\$(ls -1 /data/adb/modules 2>/dev/null | tr '\\n' ',')"
 
     private fun readElevatedIdsViaShizuku(): ElevatedDeviceIds? {
         return try {
@@ -150,12 +160,25 @@ object ShizukuHelper {
         val imei1 = p1 ?: parseServiceCallImei(map["S1"].orEmpty())
         val imei2 = p2 ?: parseServiceCallImei(map["S2"].orEmpty())
 
+        val bFullRaw = map["BFULL"]?.toLongOrNull()
+        val bFullMah = bFullRaw?.let { if (it > 100_000L) (it / 1000L).toInt() else it.toInt() }?.takeIf { it > 500 }
+        val bDesRaw = map["BDES"]?.toLongOrNull()
+        val bDesMah = bDesRaw?.let { if (it > 100_000L) (it / 1000L).toInt() else it.toInt() }?.takeIf { it > 500 }
+        val bCyc = map["BCYC"]?.toIntOrNull()?.takeIf { it >= 0 }
+        val selinux = map["SELINUX"]?.takeIf { it.isNotBlank() }
+        val mods = map["MODS"]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
+
         return ElevatedDeviceIds(
             fastbootSerial = fb ?: sn,
             imei1 = imei1,
             imei2 = imei2,
             serialNumber = psn,
-            activationDate = act
+            activationDate = act,
+            batteryChargeFullMah = bFullMah,
+            batteryDesignMah = bDesMah,
+            batteryCycleCount = bCyc,
+            selinuxMode = selinux,
+            rootModules = mods
         )
     }
 

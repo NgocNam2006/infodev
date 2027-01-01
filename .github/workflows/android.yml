@@ -55,25 +55,33 @@ jobs:
       - name: Build Signed Release APK
         run: |
           gradle assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.3.3.8.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.4.0.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v0.3.3.8-apk
-          path: InfoDev-v0.3.3.8.apk
+          name: InfoDev-v0.4.0-apk
+          path: InfoDev-v0.4.0.apk
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v0.3.3.8"
+          name: "InfoDev v0.4.0"
           body: |
-            ### InfoDev v0.3.3.8
-            - **Sửa lỗi `% CPU` luôn bị cố định ở 15%** trên Android 8–17 (do SELinux chặn app thường đọc `/proc/stat`):
-              1. Ưu tiên đọc dòng đầu `/proc/stat` qua Shizuku/Root để tính `% CPU` thực tế theo chênh lệch `total` và `idle` (dùng chung cho cả ứng dụng chính, biểu đồ giám sát và cửa sổ nổi).
-              2. Fallback ước lượng `% CPU` động theo xung nhịp thực tế của từng nhân (`scaling_cur_freq` so với `min`/`max`) khi thiết bị chưa cấp Shizuku/Root, bỏ hoàn toàn giá trị cứng `15`.
-          files: InfoDev-v0.3.3.8.apk
+            ### InfoDev v0.4.0 (Major Update)
+            1. **Cửa sổ nổi Pro (Floating HUD)**:
+               - Tùy chọn bật/tắt từng chỉ số (`FPS`, `Sparkline FPS`, `CPU %`, `Nhiệt CPU`, `GPU %`, `RAM %`, `Nhiệt Pin`, `Dòng mA`, `Công suất W`, `Tốc độ mạng KB/s`).
+               - Hỗ trợ 3 bố cục (`1 dòng`, `2 dòng`, `Dọc`), thanh trượt chỉnh cỡ chữ & độ đậm nền, **Khóa vị trí** chống bấm nhầm khi chơi game, **biểu đồ FPS mini** và cảnh báo màu khi nóng pin / tụt FPS.
+            2. **Ghi log phiên chơi game (Game Session Profiler)**:
+               - Bắt đầu / Dừng ghi log trực tiếp từ nút `●` / `■` trên cửa sổ nổi hoặc trong app.
+               - Tự động tính **Avg FPS**, **1% Low FPS**, **Nhiệt độ CPU/Pin đỉnh**, **Công suất W TB/Đỉnh**, **Độ sụt pin %**, vẽ biểu đồ lịch sử FPS và hỗ trợ **Xuất file JSON**.
+            3. **Pin & Sạc chuyên sâu**:
+               - Ước tính **độ chai pin (%)** từ `charge_full / charge_full_design`, đọc **chu kỳ sạc (Cycle Count)**, nhận diện **chuẩn sạc (Siêu nhanh / Nhanh / Chậm)**, theo dõi **công suất sạc đỉnh (W / mA)** và **cảnh báo quá nhiệt (>= 42°C)**.
+            4. **Bảo mật & Xuất ảnh cấu hình (Spec Card PNG)**:
+               - Kiểm tra sâu **SELinux (`Enforcing`/`Permissive`)**, **AVB / DM-Verity**, và danh sách **Module Magisk / KernelSU** (nếu có Root).
+               - Thêm tính năng **Xuất ảnh cấu hình máy (Spec Card PNG 1080×1380)** có watermark InfoDev để chia sẻ nhanh.
+          files: InfoDev-v0.4.0.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

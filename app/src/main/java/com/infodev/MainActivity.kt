@@ -81,6 +81,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.infodev.data.OtaReleaseInfo
 import com.infodev.data.OtaUpdater
 import com.infodev.data.ReportExporter
+import com.infodev.data.SpecCardExporter
 import com.infodev.ui.DeviceViewModel
 import com.infodev.ui.components.OtaUpdateDialog
 import com.infodev.ui.tabs.AppsTab
@@ -204,7 +205,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                             ) {
                                 Text(
-                                    text = "v0.3.3.8",
+                                    text = "v0.4.0",
                                     color = EmeraldAccent,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
@@ -312,7 +313,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                         border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                                     ) {
                                         Text(
-                                            text = "v0.3.3.8",
+                                            text = "v0.4.0",
                                             color = EmeraldAccent,
                                             fontSize = 10.sp,
                                             fontFamily = FontFamily.Monospace,
@@ -419,8 +420,8 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                     5 -> SensorsTab(state.sensors, state.thermalZones, state.sensorLiveValues)
                     6 -> CameraTab(state.cameras)
                     7 -> AppsTab(state.installedApps, state.appCounts)
-                    8 -> HardwareTestTab()
-                    9 -> SystemTab(state.system)
+                    8 -> HardwareTestTab(currentBatPercent = state.battery.percent)
+                    9 -> SystemTab(state.system, onExportSpecCard = { SpecCardExporter.exportAndShare(context, state) })
                     10 -> CopyrightDonateTab()
                 }
             }

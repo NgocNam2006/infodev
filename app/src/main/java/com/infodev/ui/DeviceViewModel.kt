@@ -110,9 +110,16 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
                     imei1 = ids?.imei1 ?: "N/A",
                     imei2 = ids?.imei2 ?: "N/A",
                     deviceSn = ids?.serialNumber ?: if (shizukuGranted || serialReady) "Không thể lấy được thông tin" else "N/A",
-                    activationDate = resolvedActivation
+                    activationDate = resolvedActivation,
+                    selinuxStatus = ids?.selinuxMode ?: rawSystem.selinuxStatus,
+                    rootModules = ids?.rootModules ?: emptyList()
                 )
-                val battery = BatteryNetworkCollector.collectBattery(ctx)
+                val battery = BatteryNetworkCollector.collectBattery(
+                    context = ctx,
+                    elevatedChargeFullMah = ids?.batteryChargeFullMah,
+                    elevatedDesignMah = ids?.batteryDesignMah,
+                    elevatedCycleCount = ids?.batteryCycleCount
+                )
                 val network = BatteryNetworkCollector.collectNetwork(ctx)
                 val thermalZones = CameraSensorCollector.collectThermalZones(battery.temperatureC)
 

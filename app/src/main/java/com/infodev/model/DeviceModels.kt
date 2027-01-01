@@ -130,7 +130,10 @@ data class SystemInfo(
     val activationDate: String = "",
     val imei1: String = "N/A",
     val imei2: String = "N/A",
-    val deviceSn: String = "N/A"
+    val deviceSn: String = "N/A",
+    val selinuxStatus: String = "Không xác định",
+    val avbStatus: String = "Không xác định",
+    val rootModules: List<String> = emptyList()
 )
 
 data class BatteryInfo(
@@ -145,7 +148,13 @@ data class BatteryInfo(
     val healthText: String = "Tốt",
     val designCapacityMah: Int = 0,
     val chargeCounterMah: Int = 0,
-    val cycleCount: Int = -1
+    val cycleCount: Int = -1,
+    val chargeFullMah: Int = 0,
+    val healthPercent: Int = -1,
+    val chargingProtocol: String = "",
+    val peakChargePowerW: Double = 0.0,
+    val peakChargeCurrentMa: Int = 0,
+    val thermalWarning: String = ""
 )
 
 data class SimInfo(
