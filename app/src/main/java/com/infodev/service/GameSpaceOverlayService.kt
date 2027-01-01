@@ -12,10 +12,12 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.provider.Settings
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -67,7 +69,7 @@ class GameSpaceOverlayService : Service() {
     private var currentCpuTemp = 0.0
     private var currentPkg = ""
     private var currentGameTitle = "Không gian trò chơi"
-    private var boostModeActive = false
+    private var perfModeLevel = 0 // 0: Cân bằng, 1: Boost [Shizuku], 2: Ultra [Root]
     private var dndActive = false
     private var brightnessLocked = false
     private var animDisabled = false
@@ -95,6 +97,7 @@ class GameSpaceOverlayService : Service() {
     private var pbHeroRam: ProgressBar? = null
     private var btnBalanced: TextView? = null
     private var btnBoost: TextView? = null
+    private var btnUltra: TextView? = null
     private var tabButtons = mutableListOf<TextView>()
     private var tabIndicators = mutableListOf<View>()
     private var tabContentContainer: LinearLayout? = null
@@ -384,6 +387,7 @@ class GameSpaceOverlayService : Service() {
         pbHeroRam = null
         btnBalanced = null
         btnBoost = null
+        btnUltra = null
         tabContentContainer = null
         if (restoreHandle) {
             handleView?.visibility = View.VISIBLE
@@ -566,7 +570,7 @@ class GameSpaceOverlayService : Service() {
             bottomMargin = dp(8)
         })
 
-        // Mode Switch: Cân bằng | Esports Boost [Shizuku]
+        // Mode Switch: Cân bằng | Boost [Shizuku] | Ultra [Root 🔒]
         val modeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             background = GradientDrawable().apply {
@@ -578,23 +582,6 @@ class GameSpaceOverlayService : Service() {
         }
         val bBal = TextView(this).apply {
             text = "Cân bằng"
-            textSize = 12f
-            setTypeface(null, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            maxLines = 1
-            setPadding(0, dp(7), 0, dp(7))
-            setOnClickListener {
-                boostModeActive = false
-                updateModeButtonsUi()
-                runShizukuAction("Chế độ Cân bằng (90Hz/Auto)") {
-                    if (currentPkg.isNotEmpty()) ShizukuHelper.setGameMode(currentPkg, "standard")
-                    ShizukuHelper.setFixedPerformanceMode(false)
-                    ShizukuHelper.setPeakRefreshRate(0)
-                }
-            }
-        }
-        val bBoost = TextView(this).apply {
-            text = "Esports Boost ⚡ [Shizuku]"
             textSize = 11.5f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
@@ -602,9 +589,39 @@ class GameSpaceOverlayService : Service() {
             ellipsize = TextUtils.TruncateAt.END
             setPadding(dp(4), dp(7), dp(4), dp(7))
             setOnClickListener {
-                boostModeActive = true
+                perfModeLevel = 0
                 updateModeButtonsUi()
-                runShizukuAction("Esports Boost: Performance + 120Hz + Wi-Fi LL!") {
+                if (bgExecutor.isShutdown) return@setOnClickListener
+                bgExecutor.execute {
+                    if (shizukuReady) {
+                        if (currentPkg.isNotEmpty()) ShizukuHelper.setGameMode(currentPkg, "standard")
+                        ShizukuHelper.setFixedPerformanceMode(false)
+                        ShizukuHelper.setPeakRefreshRate(0)
+                    }
+                    if (rootVerified) {
+                        ShizukuHelper.setRootCpuGovernor("schedutil")
+                        ShizukuHelper.setRootGpuBoost(false)
+                    }
+                    handler.post { toast("Đã chuyển chế độ Cân bằng") }
+                }
+            }
+        }
+        val bBoost = TextView(this).apply {
+            text = "Boost ⚡"
+            textSize = 11.5f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(4), dp(7), dp(4), dp(7))
+            setOnClickListener {
+                if (!shizukuReady) {
+                    toast("Chế độ Boost cần Shizuku hoặc Root")
+                    return@setOnClickListener
+                }
+                perfModeLevel = 1
+                updateModeButtonsUi()
+                runShizukuAction("Boost [Shizuku]: Performance + 120Hz + Wi-Fi LL!") {
                     if (currentPkg.isNotEmpty()) ShizukuHelper.setGameMode(currentPkg, "performance")
                     ShizukuHelper.setFixedPerformanceMode(true)
                     ShizukuHelper.setWifiLowLatency(true)
@@ -614,12 +631,55 @@ class GameSpaceOverlayService : Service() {
                 }
             }
         }
+        val bUltra = TextView(this).apply {
+            text = if (rootVerified) "Ultra 🔥" else "Ultra 🔒"
+            textSize = 11.5f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(4), dp(7), dp(4), dp(7))
+            setOnClickListener {
+                if (!rootVerified) {
+                    toast("Ultra Boost tạm khóa — Yêu cầu quyền Root (su uid=0)")
+                    return@setOnClickListener
+                }
+                perfModeLevel = 2
+                updateModeButtonsUi()
+                runRootAction {
+                    if (currentPkg.isNotEmpty()) ShizukuHelper.setGameMode(currentPkg, "performance")
+                    ShizukuHelper.setFixedPerformanceMode(true)
+                    ShizukuHelper.setWifiLowLatency(true)
+                    ShizukuHelper.setDisableWindowBlurs(true)
+                    ShizukuHelper.setPeakRefreshRate(120)
+                    ShizukuHelper.trimBackgroundApps()
+                    ShizukuHelper.setRootCpuGovernor("performance")
+                    ShizukuHelper.setRootMaxFreqPercent(100)
+                    ShizukuHelper.setRootGpuBoost(true)
+                    ShizukuHelper.setRootIoScheduler("none")
+                    ShizukuHelper.setRootTcpCongestion("bbr")
+                    ShizukuHelper.setRootDropCaches()
+                    "Ultra Boost [Root]: Max CPU/GPU + BBR + 120Hz!"
+                }
+            }
+        }
         btnBalanced = bBal
         btnBoost = bBoost
+        btnUltra = bUltra
         modeRow.addView(bBal, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        modeRow.addView(bBoost, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.25f))
+        modeRow.addView(bBoost, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        modeRow.addView(bUltra, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(modeRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(8)
+            bottomMargin = dp(3)
+        })
+        root.addView(TextView(this).apply {
+            text = "Cân bằng • Boost [Shizuku] • Ultra [${if (rootVerified) "Root OK" else "Root 🔒"}]"
+            textSize = 9.5f
+            setTextColor(Color.parseColor("#94A3B8"))
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, 0, 0, dp(7))
         })
         updateModeButtonsUi()
 
@@ -661,12 +721,27 @@ class GameSpaceOverlayService : Service() {
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
         )
         row2.addView(
-            makeToolTile("Chống làm phiền", if (dndActive) "Đang chặn DND" else "Tắt thông báo", dndActive, "Shizuku") {
+            makeToolTile("Chống làm phiền", if (dndActive) "Đang chặn DND" else "Tắt thông báo", dndActive, "Chuẩn") {
                 val next = !dndActive
-                runShizukuAction(if (next) "Đã bật DND" else "Đã tắt DND") {
-                    if (ShizukuHelper.setDndEnabled(next)) {
-                        dndActive = next
-                        handler.post { renderActiveTabContent() }
+                if (bgExecutor.isShutdown) return@makeToolTile
+                bgExecutor.execute {
+                    val res = ShizukuHelper.setDndStandardOrElevated(this@GameSpaceOverlayService, next)
+                    handler.post {
+                        when (res) {
+                            1 -> {
+                                dndActive = next
+                                toast(if (next) "Đã bật Chống làm phiền (DND)" else "Đã tắt DND")
+                                renderActiveTabContent()
+                            }
+                            -1 -> {
+                                closePanel(restoreHandle = true)
+                                toast("Vui lòng cấp quyền Không làm phiền cho InfoDev")
+                                runCatching {
+                                    startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                }
+                            }
+                            else -> toast("Thiết bị không hỗ trợ")
+                        }
                     }
                 }
             },
@@ -676,12 +751,29 @@ class GameSpaceOverlayService : Service() {
 
         // Bottom 4-Action Quick Bar
         val bottomRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        bottomRow.addView(makeQuickAction("Khóa sáng\n[Shizuku]", brightnessLocked) {
+        bottomRow.addView(makeQuickAction("Khóa sáng\n[Chuẩn]", brightnessLocked) {
             val next = !brightnessLocked
-            runShizukuAction(if (next) "Đã khóa sáng thủ công" else "Bật sáng tự động") {
-                if (ShizukuHelper.setBrightnessManualMode(next)) {
-                    brightnessLocked = next
-                    handler.post { renderActiveTabContent() }
+            if (bgExecutor.isShutdown) return@makeQuickAction
+            bgExecutor.execute {
+                val res = ShizukuHelper.setBrightnessManualStandardOrElevated(this@GameSpaceOverlayService, next)
+                handler.post {
+                    when (res) {
+                        1 -> {
+                            brightnessLocked = next
+                            toast(if (next) "Đã khóa sáng thủ công" else "Đã bật sáng tự động")
+                            renderActiveTabContent()
+                        }
+                        -1 -> {
+                            closePanel(restoreHandle = true)
+                            toast("Vui lòng bật Sửa đổi cài đặt hệ thống cho InfoDev")
+                            runCatching {
+                                startActivity(
+                                    Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
@@ -820,14 +912,30 @@ class GameSpaceOverlayService : Service() {
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
         )
         rowD.addView(
-            makeToolTile("Khóa xoay & 0x", if (rotationLocked || animDisabled) "Đang khóa" else "Xoay + Hiệu ứng", rotationLocked || animDisabled, "Shizuku") {
-                val next = !(rotationLocked || animDisabled)
-                runShizukuAction(if (next) "Đã khóa xoay & tắt hiệu ứng 0x" else "Đã mở xoay & hiệu ứng 1x") {
-                    ShizukuHelper.setLockRotation(next)
-                    ShizukuHelper.setAnimationScale(if (next) "0" else "1")
-                    rotationLocked = next
-                    animDisabled = next
-                    handler.post { renderActiveTabContent() }
+            makeToolTile("Khóa xoay MH", if (rotationLocked) "Đang khóa xoay" else "Giữ cố định hướng", rotationLocked, "Chuẩn") {
+                val next = !rotationLocked
+                if (bgExecutor.isShutdown) return@makeToolTile
+                bgExecutor.execute {
+                    val res = ShizukuHelper.setLockRotationStandardOrElevated(this@GameSpaceOverlayService, next)
+                    handler.post {
+                        when (res) {
+                            1 -> {
+                                rotationLocked = next
+                                toast(if (next) "Đã khóa xoay màn hình" else "Đã mở tự động xoay")
+                                renderActiveTabContent()
+                            }
+                            -1 -> {
+                                closePanel(restoreHandle = true)
+                                toast("Vui lòng bật Sửa đổi cài đặt hệ thống cho InfoDev")
+                                runCatching {
+                                    startActivity(
+                                        Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -1115,17 +1223,30 @@ class GameSpaceOverlayService : Service() {
 
     private fun updateModeButtonsUi() {
         btnBalanced?.apply {
-            setTextColor(if (!boostModeActive) Color.parseColor("#0B1120") else Color.parseColor("#94A3B8"))
+            val active = perfModeLevel == 0
+            setTextColor(if (active) Color.parseColor("#0B1120") else Color.parseColor("#94A3B8"))
             background = GradientDrawable().apply {
-                setColor(if (!boostModeActive) Color.parseColor("#00E5FF") else Color.TRANSPARENT)
+                setColor(if (active) Color.parseColor("#00E5FF") else Color.TRANSPARENT)
                 cornerRadius = dpf(9f)
             }
         }
         btnBoost?.apply {
-            setTextColor(if (boostModeActive) Color.parseColor("#FFFFFF") else Color.parseColor("#94A3B8"))
+            val active = perfModeLevel == 1
+            setTextColor(if (active) Color.parseColor("#FFFFFF") else Color.parseColor("#94A3B8"))
             background = GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
-                if (boostModeActive) intArrayOf(Color.parseColor("#E11D48"), Color.parseColor("#F97316"))
+                if (active) intArrayOf(Color.parseColor("#F59E0B"), Color.parseColor("#EF4444"))
+                else intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT)
+            ).apply { cornerRadius = dpf(9f) }
+        }
+        btnUltra?.apply {
+            val active = perfModeLevel == 2 && rootVerified
+            text = if (rootVerified) "Ultra 🔥" else "Ultra 🔒"
+            alpha = if (rootVerified) 1f else 0.48f
+            setTextColor(if (active) Color.parseColor("#FFFFFF") else if (rootVerified) Color.parseColor("#FDA4AF") else Color.parseColor("#94A3B8"))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                if (active) intArrayOf(Color.parseColor("#9333EA"), Color.parseColor("#E11D48"))
                 else intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT)
             ).apply { cornerRadius = dpf(9f) }
         }

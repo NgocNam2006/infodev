@@ -246,7 +246,8 @@ data class InstalledAppInfo(
     val packageName: String,
     val versionName: String,
     val isSystemApp: Boolean,
-    val sizeMb: Double
+    val sizeMb: Double,
+    val isGame: Boolean = false
 )
 
 data class MonitorSample(

@@ -1,7 +1,10 @@
 package com.infodev.data
 
+import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
 import rikka.shizuku.Shizuku
 import java.io.File
@@ -296,11 +299,63 @@ object ShizukuHelper {
         return true
     }
 
+    /** Works WITHOUT Shizuku if user grants Notification Policy Access; uses Shizuku if available */
+    fun setDndStandardOrElevated(context: Context, enabled: Boolean): Int {
+        if (hasPermission() || hasVerifiedRootAccess()) {
+            setDndEnabled(enabled)
+            return 1
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            if (nm != null) {
+                if (nm.isNotificationPolicyAccessGranted) {
+                    runCatching {
+                        nm.setInterruptionFilter(
+                            if (enabled) NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                            else NotificationManager.INTERRUPTION_FILTER_ALL
+                        )
+                    }
+                    return 1
+                }
+                return -1
+            }
+        }
+        return 0
+    }
+
     fun setBrightnessManualMode(manual: Boolean): Boolean {
         if (!hasPermission() && !hasRootBinary()) return false
         val mode = if (manual) "0" else "1"
         runElevatedCommand("settings put system screen_brightness_mode $mode")
         return true
+    }
+
+    /** Works WITHOUT Shizuku if WRITE_SETTINGS is granted; uses Shizuku if available */
+    fun setBrightnessManualStandardOrElevated(context: Context, manual: Boolean): Int {
+        if (hasPermission() || hasVerifiedRootAccess()) {
+            setBrightnessManualMode(manual)
+            return 1
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.System.canWrite(context)) {
+            val mode = if (manual) Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL else Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+            runCatching { Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, mode) }
+            return 1
+        }
+        return -1
+    }
+
+    fun setLockRotationStandardOrElevated(context: Context, lockCurrent: Boolean): Int {
+        if (hasPermission() || hasVerifiedRootAccess()) {
+            setLockRotation(lockCurrent)
+            return 1
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.System.canWrite(context)) {
+            runCatching {
+                Settings.System.putInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, if (lockCurrent) 0 else 1)
+            }
+            return 1
+        }
+        return -1
     }
 
     fun setBackgroundRestricted(packages: List<String>, restrict: Boolean): Int {

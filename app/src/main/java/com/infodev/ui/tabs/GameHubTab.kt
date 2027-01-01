@@ -154,7 +154,10 @@ fun GameHubTab(state: DeviceDashboardState) {
     }
 
     val userApps = remember(state.installedApps) {
-        state.installedApps.filter { !it.isSystemApp }.sortedBy { it.name.lowercase() }
+        state.installedApps.filter { !it.isSystemApp }.sortedWith(compareByDescending<com.infodev.model.InstalledAppInfo> { it.isGame }.thenBy { it.name.lowercase() })
+    }
+    val gameOnlyApps = remember(userApps) {
+        userApps.filter { it.isGame }
     }
     val selectedGames = remember(userApps, suiteCfg.gamePackages) {
         userApps.filter { suiteCfg.gamePackages.contains(it.packageName) }
@@ -175,20 +178,47 @@ fun GameHubTab(state: DeviceDashboardState) {
     }
 
     if (showAppPicker) {
+        var filterGameOnly by remember { mutableStateOf(gameOnlyApps.isNotEmpty()) }
+        val displayedApps = if (filterGameOnly && gameOnlyApps.isNotEmpty()) gameOnlyApps else userApps
         Dialog(onDismissRequest = { showAppPicker = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(500.dp)
+                    .height(520.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .background(BentoCardBg)
                     .padding(16.dp)
             ) {
                 Text("Chọn danh sách Game", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("InfoDev sẽ tự áp dụng cấu hình & bật HUD khi mở các game này.", color = TextSecondary, fontSize = 12.sp)
-                Spacer(modifier = Modifier.height(10.dp))
+                Text("Tự nhận diện theo CATEGORY_GAME (${gameOnlyApps.size} game).", color = TextSecondary, fontSize = 12.sp)
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (filterGameOnly) EmeraldAccent.copy(alpha = 0.22f) else BentoCardAlt)
+                            .clickable { filterGameOnly = true }
+                            .padding(vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Game (${gameOnlyApps.size})", color = if (filterGameOnly) EmeraldAccent else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (!filterGameOnly) CyanAccent.copy(alpha = 0.22f) else BentoCardAlt)
+                            .clickable { filterGameOnly = false }
+                            .padding(vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Tất cả (${userApps.size})", color = if (!filterGameOnly) CyanAccent else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
                 LazyColumn(modifier = Modifier.weight(1f)) {
-                    items(userApps, key = { it.packageName }) { app ->
+                    items(displayedApps, key = { it.packageName }) { app ->
                         val checked = suiteCfg.gamePackages.contains(app.packageName)
                         Row(
                             modifier = Modifier
@@ -208,9 +238,19 @@ fun GameHubTab(state: DeviceDashboardState) {
                                 colors = CheckboxDefaults.colors(checkedColor = EmeraldAccent)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
                                 Text(app.name, color = TextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(app.packageName, color = TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (app.isGame) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(EmeraldAccent.copy(alpha = 0.16f))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text("GAME", color = EmeraldAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
                             }
                         }
                     }
@@ -333,7 +373,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
-                Text("Tối ưu Shizuku & Tự động (hoàn tác khi thoát)", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("Tối ưu & Tự động (DND/Sáng/Xoay chạy không cần Shizuku)", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     GameChip("Tắt hiệu ứng 0x", prof.disableAnimations) { prof = prof.copy(disableAnimations = !prof.disableAnimations) }

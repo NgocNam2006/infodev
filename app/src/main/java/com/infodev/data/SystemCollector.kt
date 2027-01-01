@@ -436,12 +436,17 @@ object SystemCollector {
                 val apkSizeMb = runCatching {
                     File(appInfo.sourceDir).length() / (1024.0 * 1024.0)
                 }.getOrDefault(0.0)
+                @Suppress("DEPRECATION")
+                val isGameFlag = (appInfo.flags and ApplicationInfo.FLAG_IS_GAME) != 0
+                val isGameCat = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                    appInfo.category == ApplicationInfo.CATEGORY_GAME
                 InstalledAppInfo(
                     name = label,
                     packageName = pInfo.packageName,
                     versionName = pInfo.versionName ?: "--",
                     isSystemApp = isSys,
-                    sizeMb = apkSizeMb
+                    sizeMb = apkSizeMb,
+                    isGame = isGameCat || isGameFlag
                 )
             }.sortedBy { it.name.lowercase() }
         } catch (_: Exception) {

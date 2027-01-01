@@ -158,6 +158,8 @@ fun HardwareTestTab(currentBatPercent: Int = 0) {
 
     if (showMultiTouch) {
         var touchPoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
+        var touchHz by remember { mutableIntStateOf(0) }
+        var peakTouchHz by remember { mutableIntStateOf(0) }
         Dialog(
             onDismissRequest = { showMultiTouch = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -167,10 +169,32 @@ fun HardwareTestTab(currentBatPercent: Int = 0) {
                     .fillMaxSize()
                     .background(ObsidianBg)
                     .pointerInput(Unit) {
+                        var windowStartNs = 0L
+                        var eventCount = 0
                         awaitPointerEventScope {
                             while (true) {
                                 val ev = awaitPointerEvent()
                                 touchPoints = ev.changes.filter { it.pressed }.map { it.position }
+                                if (touchPoints.isNotEmpty()) {
+                                    val nowNs = System.nanoTime()
+                                    if (windowStartNs == 0L) {
+                                        windowStartNs = nowNs
+                                        eventCount = 1
+                                    } else {
+                                        eventCount++
+                                        val diffNs = nowNs - windowStartNs
+                                        if (diffNs >= 400_000_000L) {
+                                            val hz = ((eventCount * 1_000_000_000L) / diffNs).toInt().coerceIn(0, 1000)
+                                            touchHz = hz
+                                            if (hz > peakTouchHz) peakTouchHz = hz
+                                            windowStartNs = nowNs
+                                            eventCount = 0
+                                        }
+                                    }
+                                } else {
+                                    windowStartNs = 0L
+                                    eventCount = 0
+                                }
                             }
                         }
                     }
@@ -188,13 +212,22 @@ fun HardwareTestTab(currentBatPercent: Int = 0) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Điểm chạm: ${touchPoints.size}",
-                        color = CyanAccent,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Điểm chạm: ${touchPoints.size}",
+                            color = CyanAccent,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Text(
+                            text = "Touch Rate: $touchHz Hz (Đỉnh: $peakTouchHz Hz)",
+                            color = EmeraldAccent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
                     Button(
                         onClick = { showMultiTouch = false },
                         colors = ButtonDefaults.buttonColors(containerColor = RoseAccent)

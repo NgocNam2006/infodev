@@ -126,6 +126,17 @@ object GameProfileManager {
         restoreSp.putBoolean("active", true)
         restoreSp.putString("pkg", profile.packageName)
 
+        // Works even WITHOUT Shizuku if standard permissions (DND / WRITE_SETTINGS) are granted
+        if (profile.enableDnd && ShizukuHelper.setDndStandardOrElevated(context, true) == 1) {
+            restoreSp.putBoolean("changedDnd", true)
+        }
+        if (profile.lockBrightness && ShizukuHelper.setBrightnessManualStandardOrElevated(context, true) == 1) {
+            restoreSp.putBoolean("changedBright", true)
+        }
+        if (profile.lockRotation && ShizukuHelper.setLockRotationStandardOrElevated(context, true) == 1) {
+            restoreSp.putBoolean("changedRot", true)
+        }
+
         if (ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()) {
             ShizukuHelper.setGameMode(profile.packageName, profile.gameMode)
             if (profile.downscaleRatio < 0.99f || profile.refreshRateHz > 0) {
@@ -155,10 +166,6 @@ object GameProfileManager {
                 ShizukuHelper.setAutoSyncEnabled(false)
                 restoreSp.putBoolean("changedSync", true)
             }
-            if (profile.lockRotation) {
-                ShizukuHelper.setLockRotation(true)
-                restoreSp.putBoolean("changedRot", true)
-            }
             if (profile.touchBoost) {
                 ShizukuHelper.setTouchAndEdgeProtection(true)
                 restoreSp.putBoolean("changedTouch", true)
@@ -166,14 +173,6 @@ object GameProfileManager {
             if (profile.driverMode != "default") {
                 ShizukuHelper.setGameDriverMode(profile.packageName, profile.driverMode)
                 restoreSp.putBoolean("changedDriver", true)
-            }
-            if (profile.enableDnd) {
-                ShizukuHelper.setDndEnabled(true)
-                restoreSp.putBoolean("changedDnd", true)
-            }
-            if (profile.lockBrightness) {
-                ShizukuHelper.setBrightnessManualMode(true)
-                restoreSp.putBoolean("changedBright", true)
             }
             if (profile.restrictSocialApps) {
                 ShizukuHelper.setBackgroundRestricted(heavySocialPackages, true)
@@ -195,6 +194,10 @@ object GameProfileManager {
         if (!sp.getBoolean("active", false)) return
         val pkg = sp.getString("pkg", "").orEmpty()
 
+        if (sp.getBoolean("changedDnd", false)) ShizukuHelper.setDndStandardOrElevated(context, false)
+        if (sp.getBoolean("changedBright", false)) ShizukuHelper.setBrightnessManualStandardOrElevated(context, false)
+        if (sp.getBoolean("changedRot", false)) ShizukuHelper.setLockRotationStandardOrElevated(context, false)
+
         if (ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()) {
             if (sp.getBoolean("changedHz", false)) ShizukuHelper.setPeakRefreshRate(0)
             if (sp.getBoolean("changedAnim", false)) ShizukuHelper.setAnimationScale("1")
@@ -202,11 +205,8 @@ object GameProfileManager {
             if (sp.getBoolean("changedFixedPerf", false)) ShizukuHelper.setFixedPerformanceMode(false)
             if (sp.getBoolean("changedWifi", false)) ShizukuHelper.setWifiLowLatency(false)
             if (sp.getBoolean("changedSync", false)) ShizukuHelper.setAutoSyncEnabled(true)
-            if (sp.getBoolean("changedRot", false)) ShizukuHelper.setLockRotation(false)
             if (sp.getBoolean("changedTouch", false)) ShizukuHelper.setTouchAndEdgeProtection(false)
             if (sp.getBoolean("changedDriver", false) && pkg.isNotEmpty()) ShizukuHelper.setGameDriverMode(pkg, "default")
-            if (sp.getBoolean("changedDnd", false)) ShizukuHelper.setDndEnabled(false)
-            if (sp.getBoolean("changedBright", false)) ShizukuHelper.setBrightnessManualMode(false)
             if (sp.getBoolean("changedSocial", false)) ShizukuHelper.setBackgroundRestricted(heavySocialPackages, false)
             if (pkg.isNotEmpty()) ShizukuHelper.resetGameGraphicsConfig(pkg)
         }
