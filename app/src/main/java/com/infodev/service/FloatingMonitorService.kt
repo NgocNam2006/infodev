@@ -61,18 +61,20 @@ class FloatingMonitorService : Service() {
 
     private val updater = object : Runnable {
         override fun run() {
-            if (!isRunning) return
-            bgExecutor.execute {
-                val cfg = FloatingHudPrefs.load(this@FloatingMonitorService)
-                val nowMs = System.currentTimeMillis()
-                val metrics = ShizukuHelper.readOverlayMetrics()
-                val hw = HardwareCollector.collect(this@FloatingMonitorService, metrics.cpuStatLine)
-                val bat = BatteryNetworkCollector.collectBattery(this@FloatingMonitorService)
-                val zones = CameraSensorCollector.collectThermalZones(bat.temperatureC)
-                val cpuTemp = zones.firstOrNull { it.type.contains("CPU", true) }?.tempC ?: bat.temperatureC
-                val batTemp = bat.temperatureC
-                lastBatPercent = bat.percent
-                val throttling = HardwareCollector.isThermalThrottling(hw.coreFreqs, cpuTemp)
+            if (!isRunning || bgExecutor.isShutdown) return
+            runCatching {
+                bgExecutor.execute {
+                    if (!isRunning) return@execute
+                    val cfg = FloatingHudPrefs.load(this@FloatingMonitorService)
+                    val nowMs = System.currentTimeMillis()
+                    val metrics = ShizukuHelper.readOverlayMetrics()
+                    val hw = HardwareCollector.collect(this@FloatingMonitorService, metrics.cpuStatLine)
+                    val bat = BatteryNetworkCollector.collectBattery(this@FloatingMonitorService)
+                    val zones = CameraSensorCollector.collectThermalZones(bat.temperatureC)
+                    val cpuTemp = zones.firstOrNull { it.type.contains("CPU", true) }?.tempC ?: bat.temperatureC
+                    val batTemp = bat.temperatureC
+                    lastBatPercent = bat.percent
+                    val throttling = HardwareCollector.isThermalThrottling(hw.coreFreqs, cpuTemp)
 
                 // Network speed KB/s
                 val curRx = TrafficStats.getTotalRxBytes().coerceAtLeast(0L)
@@ -237,6 +239,7 @@ class FloatingMonitorService : Service() {
                         sparklineView?.updateValues(sparkSnapshot)
                         handler.postDelayed(this, 750L)
                     }
+                }
                 }
             }
         }

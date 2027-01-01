@@ -43,6 +43,7 @@ import com.infodev.data.GameSuitePrefs
 import com.infodev.data.HardwareCollector
 import com.infodev.data.ShizukuHelper
 import com.infodev.data.SystemCollector
+import com.infodev.service.AutoGameWatcherService
 import com.infodev.service.FloatingMonitorService
 import com.infodev.service.GameSpaceOverlayService
 import java.text.SimpleDateFormat
@@ -488,6 +489,7 @@ class LaunchGameWidgetAction : ActionCallback {
             }.getOrDefault(pkg)
             GameSessionManager.startRecording(bat.percent, pkg, label)
         }
+        AutoGameWatcherService.markLaunchedGame(context, pkg)
         val launch = context.packageManager.getLaunchIntentForPackage(pkg)
         if (launch != null) {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

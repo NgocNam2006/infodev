@@ -11,14 +11,22 @@ data class PerGameProfile(
     val packageName: String,
     val refreshRateHz: Int = 0, // 0 = auto, 60, 90, 120
     val gameMode: String = "performance", // performance, standard, battery
-    val downscaleRatio: Float = 1.0f, // 1.0, 0.85, 0.70
+    val downscaleRatio: Float = 1.0f, // 1.0, 0.85, 0.70, 0.60
     val disableAnimations: Boolean = true,
+    val disableWindowBlurs: Boolean = false,
+    val fixedPerformanceMode: Boolean = false,
+    val wifiLowLatency: Boolean = false,
+    val pauseAutoSync: Boolean = false,
+    val lockRotation: Boolean = false,
+    val touchBoost: Boolean = false,
+    val driverMode: String = "default", // default, prerelease, angle
     val enableDnd: Boolean = false,
     val lockBrightness: Boolean = false,
     val enableCrosshair: Boolean = false,
     val restrictSocialApps: Boolean = false,
+    val keepScreenOn: Boolean = false,
     val autoHud: Boolean = true,
-    val autoRecord: Boolean = true
+    val autoRecord: Boolean = false
 )
 
 data class AppStorageBreakdown(
@@ -48,12 +56,20 @@ object GameProfileManager {
                     gameMode = o.optString("gameMode", "performance"),
                     downscaleRatio = o.optDouble("downscaleRatio", 1.0).toFloat(),
                     disableAnimations = o.optBoolean("disableAnimations", true),
+                    disableWindowBlurs = o.optBoolean("disableWindowBlurs", false),
+                    fixedPerformanceMode = o.optBoolean("fixedPerformanceMode", false),
+                    wifiLowLatency = o.optBoolean("wifiLowLatency", false),
+                    pauseAutoSync = o.optBoolean("pauseAutoSync", false),
+                    lockRotation = o.optBoolean("lockRotation", false),
+                    touchBoost = o.optBoolean("touchBoost", false),
+                    driverMode = o.optString("driverMode", "default"),
                     enableDnd = o.optBoolean("enableDnd", false),
                     lockBrightness = o.optBoolean("lockBrightness", false),
                     enableCrosshair = o.optBoolean("enableCrosshair", false),
                     restrictSocialApps = o.optBoolean("restrictSocialApps", false),
+                    keepScreenOn = o.optBoolean("keepScreenOn", false),
                     autoHud = o.optBoolean("autoHud", true),
-                    autoRecord = o.optBoolean("autoRecord", true)
+                    autoRecord = o.optBoolean("autoRecord", false)
                 )
             }
         }
@@ -74,10 +90,18 @@ object GameProfileManager {
                 put("gameMode", p.gameMode)
                 put("downscaleRatio", p.downscaleRatio.toDouble())
                 put("disableAnimations", p.disableAnimations)
+                put("disableWindowBlurs", p.disableWindowBlurs)
+                put("fixedPerformanceMode", p.fixedPerformanceMode)
+                put("wifiLowLatency", p.wifiLowLatency)
+                put("pauseAutoSync", p.pauseAutoSync)
+                put("lockRotation", p.lockRotation)
+                put("touchBoost", p.touchBoost)
+                put("driverMode", p.driverMode)
                 put("enableDnd", p.enableDnd)
                 put("lockBrightness", p.lockBrightness)
                 put("enableCrosshair", p.enableCrosshair)
                 put("restrictSocialApps", p.restrictSocialApps)
+                put("keepScreenOn", p.keepScreenOn)
                 put("autoHud", p.autoHud)
                 put("autoRecord", p.autoRecord)
             })
@@ -115,6 +139,34 @@ object GameProfileManager {
                 ShizukuHelper.setAnimationScale("0")
                 restoreSp.putBoolean("changedAnim", true)
             }
+            if (profile.disableWindowBlurs) {
+                ShizukuHelper.setDisableWindowBlurs(true)
+                restoreSp.putBoolean("changedBlurs", true)
+            }
+            if (profile.fixedPerformanceMode) {
+                ShizukuHelper.setFixedPerformanceMode(true)
+                restoreSp.putBoolean("changedFixedPerf", true)
+            }
+            if (profile.wifiLowLatency) {
+                ShizukuHelper.setWifiLowLatency(true)
+                restoreSp.putBoolean("changedWifi", true)
+            }
+            if (profile.pauseAutoSync) {
+                ShizukuHelper.setAutoSyncEnabled(false)
+                restoreSp.putBoolean("changedSync", true)
+            }
+            if (profile.lockRotation) {
+                ShizukuHelper.setLockRotation(true)
+                restoreSp.putBoolean("changedRot", true)
+            }
+            if (profile.touchBoost) {
+                ShizukuHelper.setTouchAndEdgeProtection(true)
+                restoreSp.putBoolean("changedTouch", true)
+            }
+            if (profile.driverMode != "default") {
+                ShizukuHelper.setGameDriverMode(profile.packageName, profile.driverMode)
+                restoreSp.putBoolean("changedDriver", true)
+            }
             if (profile.enableDnd) {
                 ShizukuHelper.setDndEnabled(true)
                 restoreSp.putBoolean("changedDnd", true)
@@ -146,6 +198,13 @@ object GameProfileManager {
         if (ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()) {
             if (sp.getBoolean("changedHz", false)) ShizukuHelper.setPeakRefreshRate(0)
             if (sp.getBoolean("changedAnim", false)) ShizukuHelper.setAnimationScale("1")
+            if (sp.getBoolean("changedBlurs", false)) ShizukuHelper.setDisableWindowBlurs(false)
+            if (sp.getBoolean("changedFixedPerf", false)) ShizukuHelper.setFixedPerformanceMode(false)
+            if (sp.getBoolean("changedWifi", false)) ShizukuHelper.setWifiLowLatency(false)
+            if (sp.getBoolean("changedSync", false)) ShizukuHelper.setAutoSyncEnabled(true)
+            if (sp.getBoolean("changedRot", false)) ShizukuHelper.setLockRotation(false)
+            if (sp.getBoolean("changedTouch", false)) ShizukuHelper.setTouchAndEdgeProtection(false)
+            if (sp.getBoolean("changedDriver", false) && pkg.isNotEmpty()) ShizukuHelper.setGameDriverMode(pkg, "default")
             if (sp.getBoolean("changedDnd", false)) ShizukuHelper.setDndEnabled(false)
             if (sp.getBoolean("changedBright", false)) ShizukuHelper.setBrightnessManualMode(false)
             if (sp.getBoolean("changedSocial", false)) ShizukuHelper.setBackgroundRestricted(heavySocialPackages, false)

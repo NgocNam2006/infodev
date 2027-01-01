@@ -25,6 +25,22 @@ class AutoGameWatcherService : Service() {
         @Volatile
         var isRunning = false
 
+        @Volatile
+        private var pendingLaunchedPkg: String? = null
+        @Volatile
+        private var pendingLaunchedAtMs: Long = 0L
+        @Volatile
+        private var oneShotWatchOnly: Boolean = false
+
+        fun markLaunchedGame(context: Context, pkg: String) {
+            pendingLaunchedPkg = pkg
+            pendingLaunchedAtMs = System.currentTimeMillis()
+            oneShotWatchOnly = !GameSuitePrefs.load(context).autoLaunchHud
+            if (!isRunning) {
+                context.startService(Intent(context, AutoGameWatcherService::class.java))
+            }
+        }
+
         fun hasUsageAccess(context: Context): Boolean {
             return try {
                 val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
@@ -44,20 +60,36 @@ class AutoGameWatcherService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val bgExecutor = Executors.newSingleThreadExecutor()
     private var autoActivatedGame: String? = null
+    private var nonGameMissCount = 0
 
     private val pollTask = object : Runnable {
         override fun run() {
-            if (!isRunning) return
-            bgExecutor.execute {
-                val cfg = GameSuitePrefs.load(this@AutoGameWatcherService)
-                if (cfg.autoLaunchHud && cfg.gamePackages.isNotEmpty()) {
+            if (!isRunning || bgExecutor.isShutdown) return
+            runCatching {
+                bgExecutor.execute {
+                    if (!isRunning) return@execute
+                    val cfg = GameSuitePrefs.load(this@AutoGameWatcherService)
+                    val pendingPkg = pendingLaunchedPkg
+                    if (pendingPkg != null && autoActivatedGame != pendingPkg) {
+                        autoActivatedGame = pendingPkg
+                        nonGameMissCount = 0
+                    }
+
+                    val inGrace = (System.currentTimeMillis() - pendingLaunchedAtMs) < 4500L
                     val fgPkg = detectForegroundPackage()
-                    if (!fgPkg.isNullOrEmpty() && fgPkg != packageName && fgPkg != "com.android.systemui") {
-                        if (cfg.gamePackages.contains(fgPkg)) {
+
+                    val shouldWatch = cfg.autoLaunchHud || cfg.autoGameSpace || autoActivatedGame != null
+                    if (shouldWatch && !fgPkg.isNullOrEmpty() && !isIgnoredSystemWindow(fgPkg)) {
+                        val isTargetGame = cfg.gamePackages.contains(fgPkg) || (autoActivatedGame != null && fgPkg == autoActivatedGame)
+
+                        if (isTargetGame) {
+                            nonGameMissCount = 0
                             if (autoActivatedGame != fgPkg) {
                                 autoActivatedGame = fgPkg
+                                pendingLaunchedPkg = null
                                 val profile = GameProfileManager.getProfile(this@AutoGameWatcherService, fgPkg)
                                 GameProfileManager.applyProfile(this@AutoGameWatcherService, profile)
+
                                 val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this@AutoGameWatcherService)
                                 if (cfg.autoGameSpace && canOverlay && !GameSpaceOverlayService.isRunning) {
                                     startService(Intent(this@AutoGameWatcherService, GameSpaceOverlayService::class.java))
@@ -65,7 +97,8 @@ class AutoGameWatcherService : Service() {
                                 if (profile.autoHud && canOverlay && !FloatingMonitorService.isRunning) {
                                     startService(Intent(this@AutoGameWatcherService, FloatingMonitorService::class.java))
                                 }
-                                if ((cfg.autoRecordSession || profile.autoRecord) && !GameSessionManager.isRecording) {
+                                // Only auto-start logging if explicitly enabled in this game's PerGameProfile
+                                if (profile.autoRecord && !GameSessionManager.isRecording) {
                                     val bat = BatteryNetworkCollector.collectBattery(this@AutoGameWatcherService)
                                     val label = runCatching {
                                         packageManager.getApplicationLabel(packageManager.getApplicationInfo(fgPkg, 0)).toString()
@@ -73,26 +106,45 @@ class AutoGameWatcherService : Service() {
                                     GameSessionManager.startRecording(bat.percent, fgPkg, label)
                                 }
                             }
-                        } else if (autoActivatedGame != null && cfg.autoStopOnExit) {
-                            autoActivatedGame = null
-                            GameProfileManager.restoreAfterGame(this@AutoGameWatcherService)
-                            if (GameSessionManager.isRecording) {
-                                GameSessionManager.stopAndSave(this@AutoGameWatcherService)
-                            }
-                            if (FloatingMonitorService.isRunning) {
-                                stopService(Intent(this@AutoGameWatcherService, FloatingMonitorService::class.java))
-                            }
-                            if (GameSpaceOverlayService.isRunning) {
-                                stopService(Intent(this@AutoGameWatcherService, GameSpaceOverlayService::class.java))
+                        } else if (autoActivatedGame != null && !inGrace && (cfg.autoStopOnExit || oneShotWatchOnly)) {
+                            nonGameMissCount++
+                            // Require 2 consecutive non-game samples (or immediate if Launcher) to close cleanly
+                            val isLauncher = fgPkg.contains("launcher", true) || fgPkg.contains("home", true)
+                            if (isLauncher || nonGameMissCount >= 2) {
+                                autoActivatedGame = null
+                                pendingLaunchedPkg = null
+                                nonGameMissCount = 0
+                                GameProfileManager.restoreAfterGame(this@AutoGameWatcherService)
+                                if (GameSessionManager.isRecording) {
+                                    GameSessionManager.stopAndSave(this@AutoGameWatcherService)
+                                }
+                                if (FloatingMonitorService.isRunning) {
+                                    stopService(Intent(this@AutoGameWatcherService, FloatingMonitorService::class.java))
+                                }
+                                if (GameSpaceOverlayService.isRunning) {
+                                    stopService(Intent(this@AutoGameWatcherService, GameSpaceOverlayService::class.java))
+                                }
+                                if (oneShotWatchOnly && !cfg.autoLaunchHud) {
+                                    oneShotWatchOnly = false
+                                    handler.post { stopSelf() }
+                                    return@execute
+                                }
                             }
                         }
                     }
-                }
-                handler.post {
-                    if (isRunning) handler.postDelayed(this, 2000L)
+
+                    handler.post {
+                        if (isRunning) handler.postDelayed(this, 1500L)
+                    }
                 }
             }
         }
+    }
+
+    private fun isIgnoredSystemWindow(pkg: String): Boolean {
+        return pkg == "com.android.systemui" ||
+            pkg.contains("permissioncontroller", ignoreCase = true) ||
+            pkg == "android"
     }
 
     private fun detectForegroundPackage(): String? {
@@ -114,7 +166,7 @@ class AutoGameWatcherService : Service() {
                 if (!lastPkg.isNullOrEmpty()) return lastPkg
             }
         }
-        if (ShizukuHelper.hasPermission() || ShizukuHelper.hasRootBinary()) {
+        if (ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()) {
             return ShizukuHelper.readForegroundPackage()
         }
         return null

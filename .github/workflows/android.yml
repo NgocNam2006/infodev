@@ -55,28 +55,32 @@ jobs:
       - name: Build Signed Release APK
         run: |
           gradle assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.4.3.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.4.4.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v0.4.3-apk
-          path: InfoDev-v0.4.3.apk
+          name: InfoDev-v0.4.4-apk
+          path: InfoDev-v0.4.4.apk
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v0.4.3"
+          name: "InfoDev v0.4.4"
           body: |
-            ### InfoDev v0.4.3 (In-Game Space Overlay)
-            - **Thêm Không gian trò chơi (Game Space Edge Panel)** khi vào game:
-              - **Gạch nhỏ cố định bên mép trái màn hình**: không thể kéo; chạm để mở bảng **Không gian trò chơi** cố định, chạm ra ngoài vùng bảng để đóng lại.
-              - **Dock ứng dụng nhanh bên trái** + Bảng chính chia **3 tab rõ ràng** (`Công cụ` | `Tối ưu` | `Trò chơi`), tương thích tốt cả màn hình ngang và dọc:
-                1. **Tab Công cụ**: đồng hồ/pin, vòng tròn **FPS** trực tiếp, thanh **CPU% / RAM%**, chuyển nhanh `Cân bằng / Boost ⚡ [Shizuku]`, 4 ô công cụ (`Cửa sổ nổi HUD`, `Tâm ngắm ảo`, `Ghi log FPS`, `Chống làm phiền [Shizuku]`) và thanh 4 nút nhanh (`Khóa sáng [Shizuku]`, `Chụp MH [Shizuku]`, `Hiệu ứng 0x [Shizuku]`, `Khóa HUD`).
-                2. **Tab Tối ưu**: ghi chú rõ quyền `[Shizuku]` (`Dọn RAM & Cache`, `DNS 1.1.1.1`, `Downscale 100%/85%/70%`, `60/90/120Hz`) và khu vực **`[Root 🔒]`** (`CPU Governor`, `Trần xung 85%`, `Sạc nhánh Bypass Charging`) **tạm khóa hoàn toàn** đến khi xác thực có quyền Root (`su`).
-                3. **Tab Trò chơi**: chuyển nhanh sang các game đã chọn kèm hồ sơ cấu hình riêng.
-          files: InfoDev-v0.4.3.apk
+            ### InfoDev v0.4.4 (Pro Game Space UI + Full Optimizer Suite)
+            1. **Thiết kế lại UI/UX Không gian trò chơi (Game Space)**:
+               - Giao diện Dark Glass Gradient sang trọng hơn với đồng hồ vòng cung **FPS Gauge Canvas 270°** hiển thị trực tiếp cả FPS và Frame Time (`ms`).
+               - Sắp xếp gọn 3 tab (`Công cụ` | `Tối ưu` | `Trò chơi`), thanh nút Esports Boost Gradient và Dock game bo tròn tinh tế.
+            2. **Sửa lỗi tự động ghi log & Tự đóng Không gian Game**:
+               - **Không còn tự động ghi log FPS** khi mở game (mặc định tắt; chỉ ghi tự động khi bạn bật `Tự ghi log FPS` trong **Hồ sơ riêng** của game đó).
+               - **Tự động nhận diện khi thoát game**: đóng ngay Không gian trò chơi, HUD, dừng/lưu log (nếu đang ghi) và hoàn tác toàn bộ cài đặt hệ thống về ban đầu.
+            3. **Bổ sung loạt tính năng tối ưu hóa Game chuyên sâu**:
+               - **Shizuku (`[Shizuku]`)**: Fixed Performance Mode, Wi-Fi Low-Latency, Tắt làm mờ nền UI (`disable_window_blurs`), Tạm dừng đồng bộ nền (Auto-Sync), Khóa xoay màn hình, Touch & Chống vuốt cạnh, Chọn Driver (`Mặc định / Prerelease / ANGLE`), Render Downscale (`100% / 85% / 70% / 60%`), Biên dịch AOT (`speed-profile` / `everything`) và 3 Kịch bản 1 chạm (`Mát máy / Cân bằng / Leo Rank ⚡`).
+               - **Mạng & Bộ nhớ**: Đo Ping 10 gói kèm tỷ lệ rớt gói (**Packet Loss %**) & min/max + đo tốc độ đọc **I/O (MB/s)**.
+               - **Root (`[Root 🔒]` — Tạm khóa đến khi có `su uid=0`)**: CPU Governor, Trần xung `85%`, **GPU Max Boost (`kgsl` / `devfreq`)**, **Xóa Kernel PageCache (`drop_caches`)**, **I/O Scheduler (`none / kyber / mq-deadline`)**, **TCP Congestion (`BBR / Cubic`)**, ZRAM Swappiness và Sạc nhánh (**Bypass Charging**).
+          files: InfoDev-v0.4.4.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

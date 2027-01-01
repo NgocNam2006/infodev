@@ -3,8 +3,13 @@ package com.infodev.service
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -52,7 +57,9 @@ class GameSpaceOverlayService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val bgExecutor = Executors.newSingleThreadExecutor()
 
+    private var currentFpsNum = 60
     private var currentFpsText = "--"
+    private var currentFrameMs = "--"
     private var currentCpuLoad = 0
     private var currentRamPercent = 0
     private var currentBatPercent = 0
@@ -64,6 +71,13 @@ class GameSpaceOverlayService : Service() {
     private var dndActive = false
     private var brightnessLocked = false
     private var animDisabled = false
+    private var blurDisabled = false
+    private var fixedPerfActive = false
+    private var wifiLowLatActive = false
+    private var syncPaused = false
+    private var rotationLocked = false
+    private var touchBoostActive = false
+    private var keepScreenOn = false
     private var shizukuReady = false
     private var rootVerified = false
     private var rootState = ShizukuHelper.RootControlState()
@@ -72,10 +86,9 @@ class GameSpaceOverlayService : Service() {
     private var lastFlipTimeMs = 0L
     private var lastSfFlipFps: Int? = null
 
-    // Live UI references inside open panel
     private var tvHeaderTime: TextView? = null
     private var tvHeaderBat: TextView? = null
-    private var tvHeroFps: TextView? = null
+    private var fpsGaugeView: FpsGaugeView? = null
     private var tvHeroCpu: TextView? = null
     private var pbHeroCpu: ProgressBar? = null
     private var tvHeroRam: TextView? = null
@@ -83,66 +96,74 @@ class GameSpaceOverlayService : Service() {
     private var btnBalanced: TextView? = null
     private var btnBoost: TextView? = null
     private var tabButtons = mutableListOf<TextView>()
+    private var tabIndicators = mutableListOf<View>()
     private var tabContentContainer: LinearLayout? = null
 
     private val poller = object : Runnable {
         override fun run() {
-            if (!isRunning) return
-            bgExecutor.execute {
-                val nowMs = System.currentTimeMillis()
-                val metrics = ShizukuHelper.readOverlayMetrics()
-                val hw = HardwareCollector.collect(this@GameSpaceOverlayService, metrics.cpuStatLine)
-                val bat = BatteryNetworkCollector.collectBattery(this@GameSpaceOverlayService)
-                val zones = CameraSensorCollector.collectThermalZones(bat.temperatureC)
-                val cpuT = zones.firstOrNull { it.type.contains("CPU", true) }?.tempC ?: bat.temperatureC
+            if (!isRunning || bgExecutor.isShutdown) return
+            runCatching {
+                bgExecutor.execute {
+                    if (!isRunning) return@execute
+                    val nowMs = System.currentTimeMillis()
+                    val metrics = ShizukuHelper.readOverlayMetrics()
+                    val hw = HardwareCollector.collect(this@GameSpaceOverlayService, metrics.cpuStatLine)
+                    val bat = BatteryNetworkCollector.collectBattery(this@GameSpaceOverlayService)
+                    val zones = CameraSensorCollector.collectThermalZones(bat.temperatureC)
+                    val cpuT = zones.firstOrNull { it.type.contains("CPU", true) }?.tempC ?: bat.temperatureC
 
-                val flip = metrics.pageFlipCount
-                if (flip != null) {
-                    val prev = lastFlipCount
-                    val dt = nowMs - lastFlipTimeMs
-                    if (prev != null && dt in 200L..5000L) {
-                        val delta = if (flip >= prev) flip - prev else (0x1_0000_0000L - prev) + flip
-                        lastSfFlipFps = ((delta * 1000.0) / dt).toInt().coerceIn(0, 240)
+                    val flip = metrics.pageFlipCount
+                    if (flip != null) {
+                        val prev = lastFlipCount
+                        val dt = nowMs - lastFlipTimeMs
+                        if (prev != null && dt in 200L..5000L) {
+                            val delta = if (flip >= prev) flip - prev else (0x1_0000_0000L - prev) + flip
+                            lastSfFlipFps = ((delta * 1000.0) / dt).toInt().coerceIn(0, 240)
+                        }
+                        lastFlipCount = flip
+                        lastFlipTimeMs = nowMs
                     }
-                    lastFlipCount = flip
-                    lastFlipTimeMs = nowMs
-                }
 
-                val realFps = metrics.latencyFps ?: metrics.timestatsFps ?: lastSfFlipFps ?: metrics.kernelFps
-                currentFpsText = when {
-                    realFps != null -> "$realFps"
-                    metrics.hasElevatedAccess -> "..."
-                    else -> "${hw.screenRefreshRateHz}"
-                }
-                currentCpuLoad = hw.cpuLoadPercent
-                currentRamPercent = hw.ramPercent
-                currentBatPercent = bat.percent
-                currentBatTemp = bat.temperatureC
-                currentCpuTemp = cpuT
-
-                val pkg = metrics.foregroundPackage
-                if (!pkg.isNullOrEmpty() && pkg != packageName) {
-                    currentPkg = pkg
-                    currentGameTitle = runCatching {
-                        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
-                    }.getOrDefault(pkg)
-                }
-
-                shizukuReady = ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()
-                rootVerified = ShizukuHelper.hasVerifiedRootAccess()
-                if (isPanelOpen && rootVerified) {
-                    rootState = ShizukuHelper.readRootControlState()
-                }
-                if (isPanelOpen && shizukuReady) {
-                    lastDns = ShizukuHelper.readPrivateDns()
-                }
-
-                handler.post {
-                    if (isRunning && isPanelOpen) {
-                        updateLiveStatsUi()
+                    val realFps = metrics.latencyFps ?: metrics.timestatsFps ?: lastSfFlipFps ?: metrics.kernelFps
+                    currentFpsNum = realFps ?: hw.screenRefreshRateHz
+                    currentFpsText = when {
+                        realFps != null -> "$realFps"
+                        metrics.hasElevatedAccess -> "..."
+                        else -> "${hw.screenRefreshRateHz}"
                     }
-                    if (isRunning) {
-                        handler.postDelayed(this, if (isPanelOpen) 1000L else 2500L)
+                    currentFrameMs = metrics.frameTimeMs?.let { String.format("%.1f ms", it) }
+                        ?: if (realFps != null && realFps > 0) String.format("%.1f ms", 1000.0 / realFps) else "${hw.screenRefreshRateHz} Hz"
+
+                    currentCpuLoad = hw.cpuLoadPercent
+                    currentRamPercent = hw.ramPercent
+                    currentBatPercent = bat.percent
+                    currentBatTemp = bat.temperatureC
+                    currentCpuTemp = cpuT
+
+                    val pkg = metrics.foregroundPackage
+                    if (!pkg.isNullOrEmpty() && pkg != packageName) {
+                        currentPkg = pkg
+                        currentGameTitle = runCatching {
+                            packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+                        }.getOrDefault(pkg)
+                    }
+
+                    shizukuReady = ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()
+                    rootVerified = ShizukuHelper.hasVerifiedRootAccess()
+                    if (isPanelOpen && rootVerified) {
+                        rootState = ShizukuHelper.readRootControlState()
+                    }
+                    if (isPanelOpen && shizukuReady) {
+                        lastDns = ShizukuHelper.readPrivateDns()
+                    }
+
+                    handler.post {
+                        if (isRunning && isPanelOpen) {
+                            updateLiveStatsUi()
+                        }
+                        if (isRunning) {
+                            handler.postDelayed(this, if (isPanelOpen) 1000L else 2200L)
+                        }
                     }
                 }
             }
@@ -156,7 +177,9 @@ class GameSpaceOverlayService : Service() {
         isRunning = true
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         showLeftEdgeHandle()
-        bgExecutor.execute { ShizukuHelper.enableTimestats() }
+        if (!bgExecutor.isShutdown) {
+            runCatching { bgExecutor.execute { ShizukuHelper.enableTimestats() } }
+        }
         handler.post(poller)
     }
 
@@ -165,12 +188,13 @@ class GameSpaceOverlayService : Service() {
         isRunning = false
         handler.removeCallbacks(poller)
         bgExecutor.shutdownNow()
-        closePanel()
+        closePanel(restoreHandle = false)
         handleView?.let { runCatching { windowManager?.removeView(it) } }
         handleView = null
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+    private fun dpf(v: Float): Float = v * resources.displayMetrics.density
 
     private fun overlayType(): Int {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -181,20 +205,21 @@ class GameSpaceOverlayService : Service() {
         }
     }
 
-    /** Fixed non-draggable sleek bar on the left edge of the screen */
     private fun showLeftEdgeHandle() {
         if (handleView != null) return
         val wrapper = FrameLayout(this).apply {
-            setPadding(0, dp(10), dp(14), dp(10))
+            setPadding(0, dp(12), dp(16), dp(12))
         }
         val pill = View(this).apply {
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#E600E5FF"))
-                cornerRadii = floatArrayOf(0f, 0f, dp(6).toFloat(), dp(6).toFloat(), dp(6).toFloat(), dp(6).toFloat(), 0f, 0f)
-                setStroke(1, Color.parseColor("#80FFFFFF"))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#00E5FF"), Color.parseColor("#3B82F6"), Color.parseColor("#F43F5E"))
+            ).apply {
+                cornerRadii = floatArrayOf(0f, 0f, dpf(6f), dpf(6f), dpf(6f), dpf(6f), 0f, 0f)
+                alpha = 230
             }
         }
-        wrapper.addView(pill, FrameLayout.LayoutParams(dp(5), dp(54), Gravity.START or Gravity.CENTER_VERTICAL))
+        wrapper.addView(pill, FrameLayout.LayoutParams(dp(5), dp(58), Gravity.START or Gravity.CENTER_VERTICAL))
         wrapper.setOnClickListener { openPanel() }
 
         val params = WindowManager.LayoutParams(
@@ -213,88 +238,98 @@ class GameSpaceOverlayService : Service() {
     }
 
     private fun openPanel() {
-        if (isPanelOpen) return
+        if (isPanelOpen || !isRunning) return
         isPanelOpen = true
         handleView?.visibility = View.GONE
 
-        // Fullscreen dim backdrop: tapping outside panel closes it immediately
         val backdrop = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#66000000"))
-            setOnClickListener { closePanel() }
+            setBackgroundColor(Color.parseColor("#7A030712"))
+            setOnClickListener { closePanel(restoreHandle = true) }
         }
 
         val dm = resources.displayMetrics
         val isLandscape = dm.widthPixels > dm.heightPixels
         val panelWidth = if (isLandscape) {
-            minOf(dp(360), (dm.widthPixels * 0.52f).toInt())
+            minOf(dp(376), (dm.widthPixels * 0.50f).toInt())
         } else {
-            minOf(dp(336), (dm.widthPixels * 0.88f).toInt())
+            minOf(dp(336), (dm.widthPixels * 0.85f).toInt())
         }
-        val panelMaxHeight = minOf(dp(540), (dm.heightPixels * 0.90f).toInt())
+        val panelMaxHeight = minOf(dp(560), (dm.heightPixels * 0.90f).toInt())
 
         val outerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            isClickable = true // Prevent clicks inside panel from closing backdrop
-        }
-
-        // Left Quick App Dock (fixed, matching Game Turbo left bar)
-        val dockContainer = buildQuickDock()
-        if (dockContainer != null) {
-            outerRow.addView(dockContainer, LinearLayout.LayoutParams(dp(46), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                marginEnd = dp(8)
-            })
-        }
-
-        // Main Fixed Game Space Card
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F20F172A"))
-                cornerRadius = dp(20).toFloat()
-                setStroke(2, Color.parseColor("#6600E5FF"))
-            }
-            setPadding(dp(12), dp(10), dp(12), dp(10))
             isClickable = true
         }
 
-        // 1. Top 3 Tabs: Công cụ | Tối ưu | Trò chơi
+        // Sleek Translucent Quick Dock on left
+        val dockContainer = buildQuickDock()
+        outerRow.addView(dockContainer, LinearLayout.LayoutParams(dp(48), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            marginEnd = dp(8)
+        })
+
+        // Glassmorphic Gradient Main Card (fixed, non-draggable)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#F50C1220"), Color.parseColor("#F5131B2E"), Color.parseColor("#F50B111E"))
+            ).apply {
+                cornerRadius = dpf(22f)
+                setStroke(dp(1), Color.parseColor("#4D00E5FF"))
+            }
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            isClickable = true
+        }
+
+        // Stylized Tab Bar with active glowing underline indicator
         val tabBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#66090D16"))
+                cornerRadius = dpf(12f)
+                setStroke(1, Color.parseColor("#22FFFFFF"))
+            }
+            setPadding(dp(3), dp(3), dp(3), dp(3))
         }
         tabButtons.clear()
+        tabIndicators.clear()
         val tabTitles = listOf("Công cụ", "Tối ưu", "Trò chơi")
         tabTitles.forEachIndexed { idx, title ->
-            val tv = TextView(this).apply {
-                text = title
-                textSize = 13f
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
+            val tabCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(6), dp(6), dp(6), dp(6))
                 setOnClickListener {
                     activeTab = idx
                     updateTabButtonsUi()
                     renderActiveTabContent()
                 }
             }
+            val tv = TextView(this).apply {
+                text = title
+                textSize = 12.5f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                gravity = Gravity.CENTER
+                setPadding(dp(4), dp(6), dp(4), dp(4))
+            }
+            val bar = View(this)
             tabButtons.add(tv)
-            tabBar.addView(tv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            tabIndicators.add(bar)
+            tabCol.addView(tv)
+            tabCol.addView(bar, LinearLayout.LayoutParams(dp(22), dp(2)).apply { bottomMargin = dp(2) })
+            tabBar.addView(tabCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }
         card.addView(tabBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
-        // Scrollable Body inside fixed card
-        val scroll = ScrollView(this).apply {
-            isVerticalScrollBarEnabled = false
-        }
+        val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false }
         val contentCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(6), 0, dp(2))
+            setPadding(0, dp(8), 0, dp(2))
         }
         tabContentContainer = contentCol
         scroll.addView(contentCol)
-        card.addView(scroll, LinearLayout.LayoutParams(panelWidth, panelMaxHeight - dp(56)))
+        card.addView(scroll, LinearLayout.LayoutParams(panelWidth, panelMaxHeight - dp(62)))
 
         outerRow.addView(card)
 
@@ -302,16 +337,16 @@ class GameSpaceOverlayService : Service() {
             FrameLayout.LayoutParams.WRAP_CONTENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.START or Gravity.CENTER_VERTICAL
-        ).apply {
-            marginStart = dp(10)
-        }
+        ).apply { marginStart = dp(10) }
         backdrop.addView(outerRow, rowParams)
 
+        val flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            (if (keepScreenOn) WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON else 0)
         val bgParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
             overlayType(),
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            flags,
             PixelFormat.TRANSLUCENT
         )
         backdropView = backdrop
@@ -319,25 +354,30 @@ class GameSpaceOverlayService : Service() {
 
         updateTabButtonsUi()
         renderActiveTabContent()
-        bgExecutor.execute {
-            shizukuReady = ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()
-            rootVerified = ShizukuHelper.hasVerifiedRootAccess(forceRecheck = true)
-            if (rootVerified) rootState = ShizukuHelper.readRootControlState()
-            if (shizukuReady) lastDns = ShizukuHelper.readPrivateDns()
-            handler.post {
-                if (isPanelOpen) renderActiveTabContent()
+
+        if (!bgExecutor.isShutdown) {
+            runCatching {
+                bgExecutor.execute {
+                    shizukuReady = ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()
+                    rootVerified = ShizukuHelper.hasVerifiedRootAccess(forceRecheck = true)
+                    if (rootVerified) rootState = ShizukuHelper.readRootControlState()
+                    if (shizukuReady) lastDns = ShizukuHelper.readPrivateDns()
+                    handler.post {
+                        if (isPanelOpen && isRunning) renderActiveTabContent()
+                    }
+                }
             }
         }
     }
 
-    private fun closePanel() {
+    private fun closePanel(restoreHandle: Boolean = true) {
         if (!isPanelOpen) return
         isPanelOpen = false
         backdropView?.let { runCatching { windowManager?.removeView(it) } }
         backdropView = null
         tvHeaderTime = null
         tvHeaderBat = null
-        tvHeroFps = null
+        fpsGaugeView = null
         tvHeroCpu = null
         pbHeroCpu = null
         tvHeroRam = null
@@ -345,10 +385,12 @@ class GameSpaceOverlayService : Service() {
         btnBalanced = null
         btnBoost = null
         tabContentContainer = null
-        handleView?.visibility = View.VISIBLE
+        if (restoreHandle) {
+            handleView?.visibility = View.VISIBLE
+        }
     }
 
-    private fun buildQuickDock(): LinearLayout? {
+    private fun buildQuickDock(): LinearLayout {
         val suite = GameSuitePrefs.load(this)
         val pm = packageManager
         val games = suite.gamePackages.take(4)
@@ -356,47 +398,49 @@ class GameSpaceOverlayService : Service() {
         val dock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#E6131C2E"))
-                cornerRadius = dp(18).toFloat()
-                setStroke(1, Color.parseColor("#33FFFFFF"))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#EB131C2E"), Color.parseColor("#EB0A0F1A"))
+            ).apply {
+                cornerRadius = dpf(20f)
+                setStroke(1, Color.parseColor("#3800E5FF"))
             }
-            setPadding(dp(5), dp(8), dp(5), dp(8))
+            setPadding(dp(6), dp(8), dp(6), dp(8))
         }
 
         games.forEach { pkg ->
             val icon = runCatching { pm.getApplicationIcon(pkg) }.getOrNull()
             if (icon != null) {
-                val iv = ImageView(this).apply {
-                    setImageDrawable(icon)
-                    setOnClickListener {
-                        launchGameWithProfile(pkg)
+                val frame = FrameLayout(this).apply {
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#22FFFFFF"))
+                        cornerRadius = dpf(11f)
                     }
+                    setPadding(dp(3), dp(3), dp(3), dp(3))
+                    setOnClickListener { launchGameWithProfile(pkg) }
                 }
-                dock.addView(iv, LinearLayout.LayoutParams(dp(34), dp(34)).apply {
-                    bottomMargin = dp(8)
-                })
+                val iv = ImageView(this).apply { setImageDrawable(icon) }
+                frame.addView(iv, FrameLayout.LayoutParams(dp(30), dp(30)))
+                dock.addView(frame, LinearLayout.LayoutParams(dp(36), dp(36)).apply { bottomMargin = dp(7) })
             }
         }
 
-        // InfoDev Home button at bottom of dock
         val homeBtn = TextView(this).apply {
-            text = "i"
-            textSize = 15f
-            typeface = Typeface.MONOSPACE
-            setTypeface(typeface, Typeface.BOLD)
+            text = "⌂"
+            textSize = 16f
             setTextColor(Color.parseColor("#00E5FF"))
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#2600E5FF"))
-                cornerRadius = dp(10).toFloat()
+                cornerRadius = dpf(11f)
+                setStroke(1, Color.parseColor("#4D00E5FF"))
             }
             setOnClickListener {
-                closePanel()
+                closePanel(restoreHandle = true)
                 startActivity(Intent(this@GameSpaceOverlayService, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         }
-        dock.addView(homeBtn, LinearLayout.LayoutParams(dp(34), dp(34)))
+        dock.addView(homeBtn, LinearLayout.LayoutParams(dp(36), dp(36)))
         return dock
     }
 
@@ -405,9 +449,14 @@ class GameSpaceOverlayService : Service() {
             val selected = idx == activeTab
             tv.setTextColor(if (selected) Color.parseColor("#00E5FF") else Color.parseColor("#94A3B8"))
             tv.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
-            tv.background = GradientDrawable().apply {
+            val parentCol = tv.parent as? LinearLayout
+            parentCol?.background = GradientDrawable().apply {
                 setColor(if (selected) Color.parseColor("#1E293B") else Color.TRANSPARENT)
-                cornerRadius = dp(10).toFloat()
+                cornerRadius = dpf(9f)
+            }
+            tabIndicators.getOrNull(idx)?.background = GradientDrawable().apply {
+                setColor(if (selected) Color.parseColor("#00E5FF") else Color.TRANSPARENT)
+                cornerRadius = dpf(2f)
             }
         }
     }
@@ -424,11 +473,11 @@ class GameSpaceOverlayService : Service() {
     }
 
     private fun buildToolsTab(root: LinearLayout) {
-        // Status strip: Time & Battery
+        // Top Header Strip
         val topInfo = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), 0, dp(4), dp(4))
+            setPadding(dp(2), 0, dp(2), dp(6))
         }
         val tTime = TextView(this).apply {
             textSize = 11f
@@ -437,13 +486,13 @@ class GameSpaceOverlayService : Service() {
         }
         val tTitle = TextView(this).apply {
             text = currentGameTitle
-            textSize = 11f
-            setTextColor(Color.parseColor("#E2E8F0"))
+            textSize = 12f
             setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#F8FAFC"))
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER
-            setPadding(dp(6), 0, dp(6), 0)
+            setPadding(dp(8), 0, dp(8), 0)
         }
         val tBat = TextView(this).apply {
             textSize = 11f
@@ -457,18 +506,20 @@ class GameSpaceOverlayService : Service() {
         topInfo.addView(tBat)
         root.addView(topInfo)
 
-        // Hero Row: CPU | FPS Circle | RAM
+        // Hero Glass Card: CPU | Canvas FPS Arc Gauge | RAM
         val heroBox = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#161E2E"))
-                cornerRadius = dp(14).toFloat()
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#99161E2E"), Color.parseColor("#CC1E293B"), Color.parseColor("#99161E2E"))
+            ).apply {
+                cornerRadius = dpf(16f)
+                setStroke(1, Color.parseColor("#30FFFFFF"))
             }
-            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
         }
 
-        // Left: CPU
         val cpuCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val tCpu = TextView(this).apply {
             textSize = 12f
@@ -483,35 +534,11 @@ class GameSpaceOverlayService : Service() {
         tvHeroCpu = tCpu
         pbHeroCpu = pCpu
         cpuCol.addView(tCpu)
-        cpuCol.addView(pCpu, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(6)).apply { topMargin = dp(4) })
+        cpuCol.addView(pCpu, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(6)).apply { topMargin = dp(5) })
 
-        // Center: Big FPS Circle
-        val fpsCircle = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#0B1120"))
-                setStroke(dp(3), Color.parseColor("#00E5FF"))
-            }
-        }
-        val tFpsVal = TextView(this).apply {
-            textSize = 20f
-            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
-            setTextColor(Color.parseColor("#00E5FF"))
-            gravity = Gravity.CENTER
-        }
-        val tFpsLbl = TextView(this).apply {
-            text = "FPS"
-            textSize = 9f
-            setTextColor(Color.parseColor("#94A3B8"))
-            gravity = Gravity.CENTER
-        }
-        tvHeroFps = tFpsVal
-        fpsCircle.addView(tFpsVal)
-        fpsCircle.addView(tFpsLbl)
+        val gauge = FpsGaugeView(this)
+        fpsGaugeView = gauge
 
-        // Right: RAM
         val ramCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val tRam = TextView(this).apply {
             textSize = 12f
@@ -527,10 +554,10 @@ class GameSpaceOverlayService : Service() {
         tvHeroRam = tRam
         pbHeroRam = pRam
         ramCol.addView(tRam)
-        ramCol.addView(pRam, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(6)).apply { topMargin = dp(4) })
+        ramCol.addView(pRam, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(6)).apply { topMargin = dp(5) })
 
         heroBox.addView(cpuCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        heroBox.addView(fpsCircle, LinearLayout.LayoutParams(dp(64), dp(64)).apply {
+        heroBox.addView(gauge, LinearLayout.LayoutParams(dp(78), dp(74)).apply {
             marginStart = dp(8)
             marginEnd = dp(8)
         })
@@ -539,12 +566,13 @@ class GameSpaceOverlayService : Service() {
             bottomMargin = dp(8)
         })
 
-        // Mode Switch: Cân bằng | Boost [Shizuku]
+        // Mode Switch: Cân bằng | Esports Boost [Shizuku]
         val modeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#161E2E"))
-                cornerRadius = dp(12).toFloat()
+                setColor(Color.parseColor("#800F172A"))
+                cornerRadius = dpf(12f)
+                setStroke(1, Color.parseColor("#26FFFFFF"))
             }
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
@@ -558,24 +586,29 @@ class GameSpaceOverlayService : Service() {
             setOnClickListener {
                 boostModeActive = false
                 updateModeButtonsUi()
-                runShizukuAction("Chế độ Cân bằng") {
+                runShizukuAction("Chế độ Cân bằng (90Hz/Auto)") {
                     if (currentPkg.isNotEmpty()) ShizukuHelper.setGameMode(currentPkg, "standard")
+                    ShizukuHelper.setFixedPerformanceMode(false)
                     ShizukuHelper.setPeakRefreshRate(0)
                 }
             }
         }
         val bBoost = TextView(this).apply {
-            text = "Boost ⚡ [Shizuku]"
-            textSize = 12f
+            text = "Esports Boost ⚡ [Shizuku]"
+            textSize = 11.5f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
             maxLines = 1
-            setPadding(0, dp(7), 0, dp(7))
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(4), dp(7), dp(4), dp(7))
             setOnClickListener {
                 boostModeActive = true
                 updateModeButtonsUi()
-                runShizukuAction("Đã kích hoạt Boost (Performance + 120Hz)") {
+                runShizukuAction("Esports Boost: Performance + 120Hz + Wi-Fi LL!") {
                     if (currentPkg.isNotEmpty()) ShizukuHelper.setGameMode(currentPkg, "performance")
+                    ShizukuHelper.setFixedPerformanceMode(true)
+                    ShizukuHelper.setWifiLowLatency(true)
+                    ShizukuHelper.setDisableWindowBlurs(true)
                     ShizukuHelper.setPeakRefreshRate(120)
                     ShizukuHelper.trimBackgroundApps()
                 }
@@ -584,63 +617,40 @@ class GameSpaceOverlayService : Service() {
         btnBalanced = bBal
         btnBoost = bBoost
         modeRow.addView(bBal, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        modeRow.addView(bBoost, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        modeRow.addView(bBoost, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.25f))
         root.addView(modeRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(8)
         })
         updateModeButtonsUi()
 
-        // 2x2 Bento Feature Cards
+        // 2x2 Bento Feature Tiles
         val hudCfg = FloatingHudPrefs.load(this)
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row1.addView(
-            makeToolTile(
-                title = "Cửa sổ nổi HUD",
-                sub = if (FloatingMonitorService.isRunning) "Đang bật" else "Đang tắt",
-                active = FloatingMonitorService.isRunning,
-                tag = "Overlay"
-            ) {
-                if (FloatingMonitorService.isRunning) {
-                    stopService(Intent(this, FloatingMonitorService::class.java))
-                } else {
-                    startService(Intent(this, FloatingMonitorService::class.java))
-                }
+            makeToolTile("Cửa sổ nổi HUD", if (FloatingMonitorService.isRunning) "Đang hiển thị" else "Đang tắt", FloatingMonitorService.isRunning, "HUD") {
+                if (FloatingMonitorService.isRunning) stopService(Intent(this, FloatingMonitorService::class.java))
+                else startService(Intent(this, FloatingMonitorService::class.java))
                 handler.postDelayed({ renderActiveTabContent() }, 200L)
             },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
         )
         row1.addView(
-            makeToolTile(
-                title = "Tâm ngắm ảo",
-                sub = if (hudCfg.crosshairEnabled) "Đang bật (${hudCfg.crosshairStyle})" else "Đang tắt",
-                active = hudCfg.crosshairEnabled,
-                tag = "HUD"
-            ) {
+            makeToolTile("Tâm ngắm ảo", if (hudCfg.crosshairEnabled) "Bật (${hudCfg.crosshairStyle})" else "Đang tắt", hudCfg.crosshairEnabled, "HUD") {
                 val cur = FloatingHudPrefs.load(this)
                 FloatingHudPrefs.save(this, cur.copy(crosshairEnabled = !cur.crosshairEnabled))
-                if (!FloatingMonitorService.isRunning) {
-                    startService(Intent(this, FloatingMonitorService::class.java))
-                }
+                if (!FloatingMonitorService.isRunning) startService(Intent(this, FloatingMonitorService::class.java))
                 renderActiveTabContent()
             },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         )
-        root.addView(row1, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(6)
-        })
+        root.addView(row1, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
 
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row2.addView(
-            makeToolTile(
-                title = "Ghi log FPS",
-                sub = if (GameSessionManager.isRecording) "Đang ghi ●" else "Lưu Avg/1% Low",
-                active = GameSessionManager.isRecording,
-                tag = "Profiler"
-            ) {
+            makeToolTile("Ghi log FPS", if (GameSessionManager.isRecording) "Đang ghi ●" else "Thủ công", GameSessionManager.isRecording, "Log") {
                 if (GameSessionManager.isRecording) {
                     val saved = GameSessionManager.stopAndSave(this)
-                    val msg = if (saved != null) "Đã lưu: Avg ${String.format("%.1f", saved.avgFps)} FPS" else "Đã dừng ghi"
-                    toast(msg)
+                    toast(if (saved != null) "Đã lưu: Avg ${String.format("%.1f", saved.avgFps)} FPS" else "Đã dừng ghi")
                 } else {
                     if (!FloatingMonitorService.isRunning) startService(Intent(this, FloatingMonitorService::class.java))
                     GameSessionManager.startRecording(currentBatPercent, currentPkg, currentGameTitle)
@@ -651,12 +661,7 @@ class GameSpaceOverlayService : Service() {
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
         )
         row2.addView(
-            makeToolTile(
-                title = "Chống làm phiền",
-                sub = if (dndActive) "Đang bật DND" else "Chặn thông báo",
-                active = dndActive,
-                tag = "Shizuku"
-            ) {
+            makeToolTile("Chống làm phiền", if (dndActive) "Đang chặn DND" else "Tắt thông báo", dndActive, "Shizuku") {
                 val next = !dndActive
                 runShizukuAction(if (next) "Đã bật DND" else "Đã tắt DND") {
                     if (ShizukuHelper.setDndEnabled(next)) {
@@ -667,15 +672,13 @@ class GameSpaceOverlayService : Service() {
             },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         )
-        root.addView(row2, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(8)
-        })
+        root.addView(row2, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
-        // Bottom Quick Strip (4 buttons)
+        // Bottom 4-Action Quick Bar
         val bottomRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         bottomRow.addView(makeQuickAction("Khóa sáng\n[Shizuku]", brightnessLocked) {
             val next = !brightnessLocked
-            runShizukuAction(if (next) "Đã khóa độ sáng" else "Bật sáng tự động") {
+            runShizukuAction(if (next) "Đã khóa sáng thủ công" else "Bật sáng tự động") {
                 if (ShizukuHelper.setBrightnessManualMode(next)) {
                     brightnessLocked = next
                     handler.post { renderActiveTabContent() }
@@ -684,23 +687,30 @@ class GameSpaceOverlayService : Service() {
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
 
         bottomRow.addView(makeQuickAction("Chụp MH\n[Shizuku]", false) {
-            closePanel()
+            closePanel(restoreHandle = true)
             handler.postDelayed({
-                bgExecutor.execute {
-                    val saved = ShizukuHelper.takeScreenshot()
-                    handler.post { toast(if (saved != null) "Đã lưu ảnh: $saved" else "Cần Shizuku/Root để chụp MH") }
+                if (!bgExecutor.isShutdown) {
+                    bgExecutor.execute {
+                        val saved = ShizukuHelper.takeScreenshot()
+                        handler.post { toast(if (saved != null) "Đã lưu ảnh: $saved" else "Cần Shizuku/Root để chụp MH") }
+                    }
                 }
             }, 250L)
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
 
-        bottomRow.addView(makeQuickAction("Hiệu ứng 0x\n[Shizuku]", animDisabled) {
-            val next = !animDisabled
-            runShizukuAction(if (next) "Đã tắt hiệu ứng 0x" else "Khôi phục hiệu ứng 1x") {
-                if (ShizukuHelper.setAnimationScale(if (next) "0" else "1")) {
-                    animDisabled = next
-                    handler.post { renderActiveTabContent() }
+        bottomRow.addView(makeQuickAction("Giữ sáng\n[Chuẩn]", keepScreenOn) {
+            keepScreenOn = !keepScreenOn
+            backdropView?.let { bd ->
+                val lp = bd.layoutParams as WindowManager.LayoutParams
+                lp.flags = if (keepScreenOn) {
+                    lp.flags or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                } else {
+                    lp.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON.inv()
                 }
+                runCatching { windowManager?.updateViewLayout(bd, lp) }
             }
+            toast(if (keepScreenOn) "Đã bật giữ sáng màn hình" else "Đã tắt giữ sáng màn hình")
+            renderActiveTabContent()
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
 
         bottomRow.addView(makeQuickAction("Khóa HUD\n[HUD]", hudCfg.locked) {
@@ -715,24 +725,24 @@ class GameSpaceOverlayService : Service() {
     }
 
     private fun buildOptimizeTab(root: LinearLayout) {
-        // Section 1: Shizuku Optimizer
-        root.addView(makeSectionHeader("TỐI ƯU QUA SHIZUKU", if (shizukuReady) "Sẵn sàng" else "Cần cấp Shizuku", "#00E5FF"))
+        // Section 1: Shizuku Comprehensive Optimizations
+        root.addView(makeSectionHeader("TỐI ƯU QUA SHIZUKU", if (shizukuReady) "Sẵn sàng ✓" else "Cần Shizuku", "#00E5FF"))
 
-        val actionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actionRow.addView(
-            makeToolTile("Dọn RAM & Cache", "Giải phóng nền", false, "Shizuku") {
-                runShizukuAction("Đã dọn RAM & Cache nền") {
+        val rowA = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        rowA.addView(
+            makeToolTile("Dọn RAM & Cache", "Xóa app ngầm", false, "Shizuku") {
+                runShizukuAction("Đã dọn RAM & Trim Cache") {
                     ShizukuHelper.trimBackgroundApps()
                     ShizukuHelper.trimDeviceCaches()
                 }
             },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
         )
-        actionRow.addView(
+        rowA.addView(
             makeToolTile("DNS 1.1.1.1", "Hiện tại: $lastDns", lastDns.contains("one.one", true), "Shizuku") {
-                val toCloudflare = !lastDns.contains("one.one", true)
-                runShizukuAction(if (toCloudflare) "Đã đặt DNS 1.1.1.1" else "Đã đặt DNS Tự động") {
-                    if (toCloudflare) ShizukuHelper.setPrivateDns("hostname", "one.one.one.one")
+                val toCf = !lastDns.contains("one.one", true)
+                runShizukuAction(if (toCf) "Đã đặt DNS 1.1.1.1" else "Đã đặt DNS Tự động") {
+                    if (toCf) ShizukuHelper.setPrivateDns("hostname", "one.one.one.one")
                     else ShizukuHelper.setPrivateDns("opportunistic")
                     lastDns = ShizukuHelper.readPrivateDns()
                     handler.post { renderActiveTabContent() }
@@ -740,40 +750,132 @@ class GameSpaceOverlayService : Service() {
             },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         )
-        root.addView(actionRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+        root.addView(rowA, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
+
+        val rowB = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        rowB.addView(
+            makeToolTile("Fixed Perf Mode", if (fixedPerfActive) "Đang bật" else "Giữ xung cao", fixedPerfActive, "Shizuku") {
+                val next = !fixedPerfActive
+                runShizukuAction(if (next) "Đã bật Fixed Performance Mode" else "Đã tắt Fixed Perf Mode") {
+                    if (ShizukuHelper.setFixedPerformanceMode(next)) {
+                        fixedPerfActive = next
+                        handler.post { renderActiveTabContent() }
+                    }
+                }
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+        )
+        rowB.addView(
+            makeToolTile("Wi-Fi Low Latency", if (wifiLowLatActive) "Đang bật" else "Giảm jitter ping", wifiLowLatActive, "Shizuku") {
+                val next = !wifiLowLatActive
+                runShizukuAction(if (next) "Đã bật Wi-Fi Low-Latency" else "Đã tắt Wi-Fi Low-Latency") {
+                    if (ShizukuHelper.setWifiLowLatency(next)) {
+                        wifiLowLatActive = next
+                        handler.post { renderActiveTabContent() }
+                    }
+                }
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        root.addView(rowB, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
+
+        val rowC = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        rowC.addView(
+            makeToolTile("Tắt Blur nền UI", if (blurDisabled) "Đang tắt Blur" else "Nhẹ GPU hơn", blurDisabled, "Shizuku") {
+                val next = !blurDisabled
+                runShizukuAction(if (next) "Đã tắt Window Blur" else "Đã bật lại Window Blur") {
+                    if (ShizukuHelper.setDisableWindowBlurs(next)) {
+                        blurDisabled = next
+                        handler.post { renderActiveTabContent() }
+                    }
+                }
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+        )
+        rowC.addView(
+            makeToolTile("Tạm dừng Sync", if (syncPaused) "Đang tạm dừng" else "Chặn đồng bộ", syncPaused, "Shizuku") {
+                val next = !syncPaused
+                runShizukuAction(if (next) "Đã tạm dừng Auto-Sync" else "Đã bật lại Auto-Sync") {
+                    if (ShizukuHelper.setAutoSyncEnabled(!next)) {
+                        syncPaused = next
+                        handler.post { renderActiveTabContent() }
+                    }
+                }
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        root.addView(rowC, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
+
+        val rowD = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        rowD.addView(
+            makeToolTile("Chạm & Chống vuốt", if (touchBoostActive) "Đang bật" else "Giảm vuốt nhầm", touchBoostActive, "Shizuku") {
+                val next = !touchBoostActive
+                runShizukuAction(if (next) "Đã bật Touch Boost & Chống vuốt cạnh" else "Đã khôi phục mặc định") {
+                    if (ShizukuHelper.setTouchAndEdgeProtection(next)) {
+                        touchBoostActive = next
+                        handler.post { renderActiveTabContent() }
+                    }
+                }
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+        )
+        rowD.addView(
+            makeToolTile("Khóa xoay & 0x", if (rotationLocked || animDisabled) "Đang khóa" else "Xoay + Hiệu ứng", rotationLocked || animDisabled, "Shizuku") {
+                val next = !(rotationLocked || animDisabled)
+                runShizukuAction(if (next) "Đã khóa xoay & tắt hiệu ứng 0x" else "Đã mở xoay & hiệu ứng 1x") {
+                    ShizukuHelper.setLockRotation(next)
+                    ShizukuHelper.setAnimationScale(if (next) "0" else "1")
+                    rotationLocked = next
+                    animDisabled = next
+                    handler.post { renderActiveTabContent() }
+                }
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        root.addView(rowD, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
         // Render Downscale [Shizuku]
         root.addView(makeMiniLabel("Độ phân giải Render (Downscale) [Shizuku]"))
         val dsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf(1.0f to "100% Gốc", 0.85f to "85% Mượt", 0.70f to "70% Mát").forEachIndexed { idx, (ratio, lbl) ->
+        listOf(1.0f to "100%", 0.85f to "85%", 0.70f to "70%", 0.60f to "60%").forEachIndexed { idx, (ratio, lbl) ->
             dsRow.addView(makeQuickAction(lbl, false) {
-                if (currentPkg.isEmpty()) {
-                    toast("Chưa xác định được game đang chạy")
-                } else {
-                    runShizukuAction("Render $lbl cho $currentGameTitle") {
-                        ShizukuHelper.applyGameGraphicsConfig(currentPkg, ratio)
-                    }
+                if (currentPkg.isEmpty()) toast("Chưa xác định được game đang chạy")
+                else runShizukuAction("Render $lbl cho $currentGameTitle") {
+                    ShizukuHelper.applyGameGraphicsConfig(currentPkg, ratio)
                 }
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { if (idx < 2) marginEnd = dp(5) })
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { if (idx < 3) marginEnd = dp(4) })
         }
         root.addView(dsRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
         // Refresh Rate [Shizuku]
-        root.addView(makeMiniLabel("Tần số quét màn hình [Shizuku]"))
+        root.addView(makeMiniLabel("Tần số quét & Driver/Shader [Shizuku]"))
         val hzRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(60 to "60Hz", 90 to "90Hz", 120 to "120Hz", 0 to "Auto").forEachIndexed { idx, (hz, lbl) ->
             hzRow.addView(makeQuickAction(lbl, false) {
-                runShizukuAction("Đã đặt tần số quét: $lbl") {
-                    ShizukuHelper.setPeakRefreshRate(hz)
-                }
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { if (idx < 3) marginEnd = dp(5) })
+                runShizukuAction("Tần số quét: $lbl") { ShizukuHelper.setPeakRefreshRate(hz) }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { if (idx < 3) marginEnd = dp(4) })
         }
-        root.addView(hzRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+        root.addView(hzRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
 
-        // Section 2: Root-Only Controls (STRICTLY LOCKED unless rootVerified == true)
+        val drvRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        drvRow.addView(makeQuickAction("Driver ANGLE", false) {
+            if (currentPkg.isEmpty()) toast("Chưa nhận diện game")
+            else runShizukuAction("Đã đặt ANGLE Driver cho $currentGameTitle") { ShizukuHelper.setGameDriverMode(currentPkg, "angle") }
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
+        drvRow.addView(makeQuickAction("Driver Gốc", false) {
+            if (currentPkg.isEmpty()) toast("Chưa nhận diện game")
+            else runShizukuAction("Đã khôi phục Driver mặc định") { ShizukuHelper.setGameDriverMode(currentPkg, "default") }
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
+        drvRow.addView(makeQuickAction("Compile AOT", false) {
+            if (currentPkg.isEmpty()) toast("Chưa nhận diện game")
+            else runShizukuAction("Đã biên dịch AOT Everything!") { ShizukuHelper.compileGameProfile(currentPkg, "everything") }
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        root.addView(drvRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+
+        // Section 2: Root-Only Kernel & Hardware Tuning (STRICTLY LOCKED unless rootVerified)
         root.addView(
             makeSectionHeader(
-                "ĐIỀU KHIỂN KERNEL & SẠC",
+                "KERNEL & PHẦN CỨNG",
                 if (rootVerified) "Root OK ✓" else "Đã khóa 🔒 Cần Root",
                 if (rootVerified) "#10B981" else "#F59E0B"
             )
@@ -781,101 +883,107 @@ class GameSpaceOverlayService : Service() {
 
         val rootBanner = TextView(this).apply {
             text = if (rootVerified) {
-                "Governor: ${rootState.governor} • Trần xung: ${rootState.maxFreqPercent}%"
+                "Gov: ${rootState.governor} • Trần: ${rootState.maxFreqPercent}% • IO: ${rootState.ioScheduler} • TCP: ${rootState.tcpCongestion}"
             } else {
-                "🔒 Tạm khóa: Tính năng CPU Governor, Trần xung & Sạc nhánh (Bypass Charging) chỉ mở khi thiết bị có quyền Root (su)."
+                "🔒 Tạm khóa toàn bộ mục này: yêu cầu quyền Root (su uid=0). Shizuku (ADB) không đủ quyền ghi sysfs kernel."
             }
-            textSize = 10.5f
+            textSize = 10f
             setTextColor(if (rootVerified) Color.parseColor("#10B981") else Color.parseColor("#F59E0B"))
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#1A1F2E"))
-                cornerRadius = dp(10).toFloat()
+                cornerRadius = dpf(10f)
+                setStroke(1, Color.parseColor(if (rootVerified) "#4010B981" else "#40F59E0B"))
             }
             setPadding(dp(8), dp(6), dp(8), dp(6))
         }
         root.addView(rootBanner, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
 
         val rootAlpha = if (rootVerified) 1f else 0.42f
-        val rootRow1 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            alpha = rootAlpha
-        }
+        val rootRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; alpha = rootAlpha }
         rootRow1.addView(
-            makeToolTile(
-                "Governor: Perf",
-                if (rootVerified && rootState.governor.equals("performance", true)) "Đang bật" else "Schedutil/Perf",
-                rootVerified && rootState.governor.equals("performance", true),
-                "Root 🔒"
-            ) {
-                if (!rootVerified) {
-                    toast("Tính năng này tạm khóa — Yêu cầu quyền Root (su)")
-                } else {
+            makeToolTile("CPU Perf Gov", if (rootVerified && rootState.governor.equals("performance", true)) "Performance" else "Schedutil/Perf", rootVerified && rootState.governor.equals("performance", true), "Root 🔒") {
+                runRootAction {
                     val nextGov = if (rootState.governor.equals("performance", true)) "schedutil" else "performance"
-                    bgExecutor.execute {
-                        ShizukuHelper.setRootCpuGovernor(nextGov)
-                        rootState = ShizukuHelper.readRootControlState()
-                        handler.post {
-                            toast("CPU Governor: $nextGov")
-                            renderActiveTabContent()
-                        }
-                    }
+                    ShizukuHelper.setRootCpuGovernor(nextGov)
+                    "CPU Governor: $nextGov"
                 }
             },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
         )
         rootRow1.addView(
-            makeToolTile(
-                "Trần xung 85%",
-                if (rootVerified && rootState.maxFreqPercent <= 88) "Đang giới hạn" else "Giảm nóng máy",
-                rootVerified && rootState.maxFreqPercent <= 88,
-                "Root 🔒"
-            ) {
-                if (!rootVerified) {
-                    toast("Tính năng này tạm khóa — Yêu cầu quyền Root (su)")
-                } else {
+            makeToolTile("Trần xung 85%", if (rootVerified && rootState.maxFreqPercent <= 88) "Đang giới hạn" else "Giảm nóng máy", rootVerified && rootState.maxFreqPercent <= 88, "Root 🔒") {
+                runRootAction {
                     val target = if (rootState.maxFreqPercent <= 88) 100 else 85
-                    bgExecutor.execute {
-                        ShizukuHelper.setRootMaxFreqPercent(target)
-                        rootState = ShizukuHelper.readRootControlState()
-                        handler.post {
-                            toast("Trần xung CPU: $target%")
-                            renderActiveTabContent()
-                        }
-                    }
+                    ShizukuHelper.setRootMaxFreqPercent(target)
+                    "Trần xung CPU: $target%"
                 }
             },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         )
         root.addView(rootRow1, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
 
-        val bypassRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            alpha = rootAlpha
-        }
+        val rootRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; alpha = rootAlpha }
+        rootRow2.addView(
+            makeToolTile("GPU Max Boost", if (rootVerified && rootState.gpuBoostActive) "Đang khóa xung GPU" else "Chống tụt xung GPU", rootVerified && rootState.gpuBoostActive, "Root 🔒") {
+                runRootAction {
+                    val next = !rootState.gpuBoostActive
+                    ShizukuHelper.setRootGpuBoost(next)
+                    if (next) "Đã bật GPU Max Boost" else "Đã tắt GPU Boost"
+                }
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+        )
+        rootRow2.addView(
+            makeToolTile("Dọn PageCache", "echo 3 > drop_caches", false, "Root 🔒") {
+                runRootAction {
+                    ShizukuHelper.setRootDropCaches()
+                    "Đã giải phóng Kernel PageCache!"
+                }
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        root.addView(rootRow2, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
+
+        val rootRow3 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; alpha = rootAlpha }
+        rootRow3.addView(
+            makeToolTile("I/O Kyber/None", "Hiện tại: ${rootState.ioScheduler}", rootVerified && rootState.ioScheduler == "none", "Root 🔒") {
+                runRootAction {
+                    val next = if (rootState.ioScheduler == "none") "kyber" else "none"
+                    ShizukuHelper.setRootIoScheduler(next)
+                    "I/O Scheduler: $next"
+                }
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+        )
+        rootRow3.addView(
+            makeToolTile("TCP BBR Lag", "Hiện tại: ${rootState.tcpCongestion}", rootVerified && rootState.tcpCongestion == "bbr", "Root 🔒") {
+                runRootAction {
+                    val next = if (rootState.tcpCongestion == "bbr") "cubic" else "bbr"
+                    val ok = ShizukuHelper.setRootTcpCongestion(next)
+                    if (ok) "TCP Congestion: $next" else "Kernel không hỗ trợ $next"
+                }
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        root.addView(rootRow3, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
+
+        val bypassRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; alpha = rootAlpha }
         bypassRow.addView(
             makeToolTile(
                 "Sạc nhánh (Bypass Charging)",
                 when {
                     !rootVerified -> "Tạm khóa — Cần quyền Root (su)"
-                    !rootState.bypassSupported -> "Kernel máy không hỗ trợ"
+                    !rootState.bypassSupported -> "Kernel máy không hỗ trợ node"
                     rootState.bypassActive -> "ĐANG BẬT (Ngắt sạc pin)"
-                    else -> "Bấm để vừa sạc vừa chơi mát máy"
+                    else -> "Vừa sạc vừa chơi mát máy"
                 },
                 rootVerified && rootState.bypassActive,
                 "Root 🔒"
             ) {
-                if (!rootVerified) {
-                    toast("Tính năng này tạm khóa — Yêu cầu quyền Root (su)")
-                } else {
+                runRootAction {
                     val next = !rootState.bypassActive
-                    bgExecutor.execute {
-                        val ok = ShizukuHelper.setRootBypassCharging(next)
-                        rootState = ShizukuHelper.readRootControlState()
-                        handler.post {
-                            toast(if (ok) (if (next) "Đã bật Sạc nhánh" else "Đã tắt Sạc nhánh") else "Kernel không hỗ trợ")
-                            renderActiveTabContent()
-                        }
-                    }
+                    val ok = ShizukuHelper.setRootBypassCharging(next)
+                    if (ok) (if (next) "Đã bật Sạc nhánh" else "Đã tắt Sạc nhánh") else "Kernel không hỗ trợ"
                 }
             },
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -909,9 +1017,10 @@ class GameSpaceOverlayService : Service() {
                     gravity = Gravity.CENTER_VERTICAL
                     background = GradientDrawable().apply {
                         setColor(Color.parseColor("#161E2E"))
-                        cornerRadius = dp(12).toFloat()
+                        cornerRadius = dpf(13f)
+                        setStroke(1, Color.parseColor("#24FFFFFF"))
                     }
-                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                    setPadding(dp(10), dp(9), dp(10), dp(9))
                     setOnClickListener { launchGameWithProfile(pkg) }
                 }
                 val infoCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -924,7 +1033,7 @@ class GameSpaceOverlayService : Service() {
                     ellipsize = TextUtils.TruncateAt.END
                 })
                 infoCol.addView(TextView(this).apply {
-                    text = "$hzStr • Render $dsStr • ${prof.gameMode}"
+                    text = "$hzStr • Render $dsStr • ${prof.gameMode}" + if (prof.autoRecord) " • Log" else ""
                     textSize = 10f
                     setTextColor(Color.parseColor("#00E5FF"))
                     typeface = Typeface.MONOSPACE
@@ -938,7 +1047,7 @@ class GameSpaceOverlayService : Service() {
                     setTextColor(Color.parseColor("#0B1120"))
                     background = GradientDrawable().apply {
                         setColor(Color.parseColor("#10B981"))
-                        cornerRadius = dp(8).toFloat()
+                        cornerRadius = dpf(8f)
                     }
                     setPadding(dp(10), dp(5), dp(10), dp(5))
                 }
@@ -949,18 +1058,19 @@ class GameSpaceOverlayService : Service() {
         }
 
         val openHub = TextView(this).apply {
-            text = "Mở Game Hub & Hồ sơ trong InfoDev"
+            text = "Mở Game Hub & Hồ sơ chi tiết"
             textSize = 12f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#00E5FF"))
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#1E293B"))
-                cornerRadius = dp(10).toFloat()
+                cornerRadius = dpf(11f)
+                setStroke(1, Color.parseColor("#4D00E5FF"))
             }
             setPadding(dp(10), dp(9), dp(10), dp(9))
             setOnClickListener {
-                closePanel()
+                closePanel(restoreHandle = true)
                 startActivity(Intent(this@GameSpaceOverlayService, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         }
@@ -968,7 +1078,8 @@ class GameSpaceOverlayService : Service() {
     }
 
     private fun launchGameWithProfile(pkg: String) {
-        closePanel()
+        closePanel(restoreHandle = true)
+        if (bgExecutor.isShutdown) return
         bgExecutor.execute {
             val prof = GameProfileManager.getProfile(this, pkg)
             GameProfileManager.applyProfile(this, prof)
@@ -980,6 +1091,7 @@ class GameSpaceOverlayService : Service() {
                     val label = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
                     GameSessionManager.startRecording(currentBatPercent, pkg, label)
                 }
+                AutoGameWatcherService.markLaunchedGame(this, pkg)
                 val launch = packageManager.getLaunchIntentForPackage(pkg)
                 if (launch != null) {
                     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -993,7 +1105,8 @@ class GameSpaceOverlayService : Service() {
         val sdf = SimpleDateFormat("HH:mm", Locale.getDefault())
         tvHeaderTime?.text = sdf.format(Date())
         tvHeaderBat?.text = "${currentBatPercent}% • ${String.format("%.1f°C", currentBatTemp)}"
-        tvHeroFps?.text = currentFpsText
+        tvHeaderBat?.setTextColor(if (currentBatTemp >= 42.0) Color.parseColor("#F43F5E") else Color.parseColor("#10B981"))
+        fpsGaugeView?.update(currentFpsNum, currentFpsText, currentFrameMs)
         tvHeroCpu?.text = "CPU $currentCpuLoad%"
         pbHeroCpu?.progress = currentCpuLoad
         tvHeroRam?.text = "RAM $currentRamPercent%"
@@ -1005,15 +1118,16 @@ class GameSpaceOverlayService : Service() {
             setTextColor(if (!boostModeActive) Color.parseColor("#0B1120") else Color.parseColor("#94A3B8"))
             background = GradientDrawable().apply {
                 setColor(if (!boostModeActive) Color.parseColor("#00E5FF") else Color.TRANSPARENT)
-                cornerRadius = dp(9).toFloat()
+                cornerRadius = dpf(9f)
             }
         }
         btnBoost?.apply {
             setTextColor(if (boostModeActive) Color.parseColor("#FFFFFF") else Color.parseColor("#94A3B8"))
-            background = GradientDrawable().apply {
-                setColor(if (boostModeActive) Color.parseColor("#E11D48") else Color.TRANSPARENT)
-                cornerRadius = dp(9).toFloat()
-            }
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                if (boostModeActive) intArrayOf(Color.parseColor("#E11D48"), Color.parseColor("#F97316"))
+                else intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT)
+            ).apply { cornerRadius = dpf(9f) }
         }
     }
 
@@ -1021,9 +1135,9 @@ class GameSpaceOverlayService : Service() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
-                setColor(Color.parseColor(if (active) "#162A36" else "#161E2E"))
-                cornerRadius = dp(12).toFloat()
-                if (active) setStroke(1, Color.parseColor("#00E5FF"))
+                setColor(Color.parseColor(if (active) "#162A38" else "#B3161E2E"))
+                cornerRadius = dpf(13f)
+                setStroke(1, Color.parseColor(if (active) "#8000E5FF" else "#20FFFFFF"))
             }
             setPadding(dp(10), dp(8), dp(10), dp(8))
             setOnClickListener { onClick() }
@@ -1043,15 +1157,20 @@ class GameSpaceOverlayService : Service() {
                 },
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) }
             )
+            val tagColor = when {
+                tag.contains("Root") -> "#F59E0B"
+                tag.contains("Shizuku") -> "#38BDF8"
+                else -> "#10B981"
+            }
             top.addView(
                 TextView(this@GameSpaceOverlayService).apply {
                     text = tag
                     textSize = 8.5f
                     setTypeface(null, Typeface.BOLD)
-                    setTextColor(Color.parseColor(if (tag.contains("Root")) "#F59E0B" else "#94A3B8"))
+                    setTextColor(Color.parseColor(tagColor))
                     background = GradientDrawable().apply {
-                        setColor(Color.parseColor("#0F172A"))
-                        cornerRadius = dp(6).toFloat()
+                        setColor(Color.parseColor("#CC0A0F1A"))
+                        cornerRadius = dpf(6f)
                     }
                     setPadding(dp(5), dp(2), dp(5), dp(2))
                     maxLines = 1
@@ -1076,9 +1195,9 @@ class GameSpaceOverlayService : Service() {
             setTextColor(Color.parseColor(if (active) "#00E5FF" else "#CBD5E1"))
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
-                setColor(Color.parseColor(if (active) "#162A36" else "#161E2E"))
-                cornerRadius = dp(10).toFloat()
-                if (active) setStroke(1, Color.parseColor("#00E5FF"))
+                setColor(Color.parseColor(if (active) "#162A38" else "#B3161E2E"))
+                cornerRadius = dpf(10f)
+                setStroke(1, Color.parseColor(if (active) "#8000E5FF" else "#1FFFFFFF"))
             }
             setPadding(dp(4), dp(7), dp(4), dp(7))
             setOnClickListener { onClick() }
@@ -1109,7 +1228,7 @@ class GameSpaceOverlayService : Service() {
                     setTextColor(Color.parseColor(hexColor))
                     background = GradientDrawable().apply {
                         setColor(Color.parseColor("#1A2234"))
-                        cornerRadius = dp(8).toFloat()
+                        cornerRadius = dpf(8f)
                     }
                     setPadding(dp(8), dp(3), dp(8), dp(3))
                     maxLines = 1
@@ -1135,13 +1254,97 @@ class GameSpaceOverlayService : Service() {
             toast("Tính năng này cần cấp quyền Shizuku hoặc Root")
             return
         }
+        if (bgExecutor.isShutdown) return
         bgExecutor.execute {
             block()
             handler.post { toast(successToast) }
         }
     }
 
+    private fun runRootAction(block: () -> String) {
+        if (!rootVerified) {
+            toast("Tính năng này tạm khóa — Yêu cầu quyền Root (su)")
+            return
+        }
+        if (bgExecutor.isShutdown) return
+        bgExecutor.execute {
+            val msg = block()
+            rootState = ShizukuHelper.readRootControlState()
+            handler.post {
+                toast(msg)
+                if (isPanelOpen) renderActiveTabContent()
+            }
+        }
+    }
+
     private fun toast(msg: String) {
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    }
+
+    /** Custom radial 270-degree Canvas FPS Gauge */
+    private class FpsGaugeView(context: Context) : View(context) {
+        private var fpsNum = 60
+        private var fpsText = "--"
+        private var subText = "-- ms"
+
+        private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            color = Color.parseColor("#2A354D")
+        }
+        private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+        }
+        private val valPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#F8FAFC")
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        }
+        private val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#94A3B8")
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+        }
+        private val rect = RectF()
+
+        fun update(fps: Int, label: String, sub: String) {
+            fpsNum = fps
+            fpsText = label
+            subText = sub
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val d = resources.displayMetrics.density
+            val stroke = 5.5f * d
+            val pad = stroke / 2f + 2f * d
+            val size = minOf(width, height).toFloat()
+            val left = (width - size) / 2f + pad
+            val top = (height - size) / 2f + pad
+            rect.set(left, top, left + size - pad * 2f, top + size - pad * 2f)
+
+            trackPaint.strokeWidth = stroke
+            arcPaint.strokeWidth = stroke
+
+            canvas.drawArc(rect, 135f, 270f, false, trackPaint)
+
+            val ratio = (fpsNum.toFloat() / 120f).coerceIn(0.08f, 1f)
+            val cStart = Color.parseColor("#00E5FF")
+            val cEnd = when {
+                fpsNum >= 50 -> Color.parseColor("#10B981")
+                fpsNum >= 30 -> Color.parseColor("#F59E0B")
+                else -> Color.parseColor("#F43F5E")
+            }
+            arcPaint.shader = LinearGradient(rect.left, rect.bottom, rect.right, rect.top, cStart, cEnd, Shader.TileMode.CLAMP)
+            canvas.drawArc(rect, 135f, 270f * ratio, false, arcPaint)
+
+            valPaint.textSize = 18f * d
+            canvas.drawText(fpsText, width / 2f, height / 2f + 4f * d, valPaint)
+
+            subPaint.textSize = 8.5f * d
+            canvas.drawText(subText, width / 2f, height - 4f * d, subPaint)
+        }
     }
 }

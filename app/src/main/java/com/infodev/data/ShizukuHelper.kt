@@ -332,10 +332,107 @@ object ShizukuHelper {
         return true
     }
 
-    fun compileGameProfile(packageName: String): Boolean {
-        if (!hasPermission() && !hasRootBinary()) return false
-        val out = runElevatedCommand("cmd package compile -m speed-profile -f $packageName 2>&1")
+    fun compileGameProfile(packageName: String, mode: String = "speed-profile"): Boolean {
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
+        val safeMode = if (mode == "everything") "everything" else "speed-profile"
+        val out = runElevatedCommand("cmd package compile -m $safeMode -f $packageName 2>&1")
         return out?.contains("Success", ignoreCase = true) == true
+    }
+
+    fun setDisableWindowBlurs(disable: Boolean): Boolean {
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
+        runElevatedCommand("settings put global disable_window_blurs ${if (disable) 1 else 0}")
+        return true
+    }
+
+    fun setFixedPerformanceMode(enabled: Boolean): Boolean {
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
+        runElevatedCommand("cmd power set-fixed-performance-mode-enabled ${if (enabled) "true" else "false"} >/dev/null 2>&1")
+        if (enabled) runElevatedCommand("cmd power set-mode 0 >/dev/null 2>&1")
+        return true
+    }
+
+    fun setWifiLowLatency(enabled: Boolean): Boolean {
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
+        runElevatedCommand(
+            "cmd wifi force-low-latency-mode ${if (enabled) "enabled" else "disabled"} >/dev/null 2>&1; " +
+            "settings put global wifi_scan_always_enabled ${if (enabled) 0 else 1}"
+        )
+        return true
+    }
+
+    fun setAutoSyncEnabled(enabled: Boolean): Boolean {
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
+        runElevatedCommand("cmd content set_sync_automatically ${if (enabled) "true" else "false"} >/dev/null 2>&1")
+        return true
+    }
+
+    fun setLockRotation(lockCurrent: Boolean): Boolean {
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
+        runElevatedCommand("settings put system accelerometer_rotation ${if (lockCurrent) 0 else 1}")
+        return true
+    }
+
+    fun setTouchAndEdgeProtection(boost: Boolean): Boolean {
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
+        if (boost) {
+            runElevatedCommand(
+                "settings put system pointer_speed 7; " +
+                "settings put secure back_gesture_inset_scale_left 0; " +
+                "settings put secure back_gesture_inset_scale_right 0"
+            )
+        } else {
+            runElevatedCommand(
+                "settings put system pointer_speed 0; " +
+                "settings delete secure back_gesture_inset_scale_left; " +
+                "settings delete secure back_gesture_inset_scale_right"
+            )
+        }
+        return true
+    }
+
+    fun setGameDriverMode(packageName: String, driver: String): Boolean {
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
+        when (driver) {
+            "angle" -> runElevatedCommand(
+                "settings put global angle_gl_driver_selection_pkgs $packageName; " +
+                "settings put global angle_gl_driver_selection_values angle"
+            )
+            "prerelease" -> runElevatedCommand(
+                "settings put global updatable_driver_prerelease_opt_in_apps $packageName; " +
+                "settings delete global angle_gl_driver_selection_pkgs"
+            )
+            else -> runElevatedCommand(
+                "settings delete global angle_gl_driver_selection_pkgs; " +
+                "settings delete global angle_gl_driver_selection_values; " +
+                "settings delete global updatable_driver_prerelease_opt_in_apps"
+            )
+        }
+        return true
+    }
+
+    fun measureStorageReadMbps(context: Context): Double {
+        return runCatching {
+            val f = File(context.cacheDir, "io_bench.tmp")
+            val chunk = ByteArray(1024 * 1024) { 0x5A }
+            java.io.FileOutputStream(f).use { fos ->
+                repeat(8) { fos.write(chunk) }
+                fos.fd.sync()
+            }
+            val t0 = System.nanoTime()
+            val buf = ByteArray(64 * 1024)
+            var total = 0L
+            java.io.FileInputStream(f).use { fis ->
+                while (true) {
+                    val n = fis.read(buf)
+                    if (n <= 0) break
+                    total += n
+                }
+            }
+            val dtSec = ((System.nanoTime() - t0) / 1_000_000_000.0).coerceAtLeast(0.001)
+            f.delete()
+            (total / (1024.0 * 1024.0)) / dtSec
+        }.getOrDefault(0.0)
     }
 
     fun trimDeviceCaches(): Boolean {
@@ -369,25 +466,36 @@ object ShizukuHelper {
         }
     }
 
-    data class PingResult(val host: String, val label: String, val avgMs: Int, val jitterMs: Int)
+    data class PingResult(
+        val host: String,
+        val label: String,
+        val avgMs: Int,
+        val jitterMs: Int,
+        val minMs: Int = 0,
+        val maxMs: Int = 0,
+        val lossPercent: Int = 0
+    )
 
-    fun measureTcpPing(host: String, label: String, port: Int = 53, samples: Int = 4): PingResult {
+    fun measureTcpPing(host: String, label: String, port: Int = 53, samples: Int = 10): PingResult {
         val times = mutableListOf<Long>()
         repeat(samples) {
             val t0 = System.nanoTime()
             val ok = runCatching {
                 Socket().use { sock ->
-                    sock.connect(InetSocketAddress(host, port), 1500)
+                    sock.connect(InetSocketAddress(host, port), 1200)
                 }
                 true
             }.getOrDefault(false)
             val dtMs = (System.nanoTime() - t0) / 1_000_000L
             if (ok) times.add(dtMs.coerceAtLeast(1L))
         }
-        if (times.isEmpty()) return PingResult(host, label, -1, 0)
+        val lossPct = (((samples - times.size) * 100.0) / samples).toInt().coerceIn(0, 100)
+        if (times.isEmpty()) return PingResult(host, label, -1, 0, 0, 0, 100)
         val avg = times.average().toInt()
-        val jitter = if (times.size >= 2) (times.max() - times.min()).toInt() else 0
-        return PingResult(host, label, avg, jitter)
+        val minV = times.min().toInt()
+        val maxV = times.max().toInt()
+        val jitter = if (times.size >= 2) maxV - minV else 0
+        return PingResult(host, label, avg, jitter, minV, maxV, lossPct)
     }
 
     // --- Group 4: Root-Only Advanced Controls (STRICTLY LOCKED unless hasVerifiedRootAccess() == true) ---
@@ -395,9 +503,12 @@ object ShizukuHelper {
         val hasRoot: Boolean = false,
         val governor: String = "N/A",
         val maxFreqPercent: Int = 100,
+        val gpuBoostActive: Boolean = false,
         val bypassSupported: Boolean = false,
         val bypassActive: Boolean = false,
-        val swappiness: Int = -1
+        val swappiness: Int = -1,
+        val ioScheduler: String = "N/A",
+        val tcpCongestion: String = "N/A"
     )
 
     fun readRootControlState(): RootControlState {
@@ -407,11 +518,15 @@ object ShizukuHelper {
             "HWMAX=\$(cat /sys/devices/system/cpu/cpufreq/policy0/cpuinfo_max_freq 2>/dev/null); " +
             "CURMAX=\$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null); " +
             "PCT=100; [ -n \"\$HWMAX\" ] && [ \"\$HWMAX\" -gt 0 ] 2>/dev/null && [ -n \"\$CURMAX\" ] && PCT=\$((CURMAX * 100 / HWMAX)); " +
+            "GPUB=\$(cat /sys/class/kgsl/kgsl-3d0/force_clk_on 2>/dev/null); " +
             "BYP_SUP=0; BYP_ACT=0; " +
             "if [ -w /sys/class/power_supply/battery/input_suspend ]; then BYP_SUP=1; [ \"\$(cat /sys/class/power_supply/battery/input_suspend 2>/dev/null)\" = '1' ] && BYP_ACT=1; " +
             "elif [ -w /sys/class/power_supply/battery/charging_enabled ]; then BYP_SUP=1; [ \"\$(cat /sys/class/power_supply/battery/charging_enabled 2>/dev/null)\" = '0' ] && BYP_ACT=1; fi; " +
             "SWAP=\$(cat /proc/sys/vm/swappiness 2>/dev/null); " +
-            "echo GOV=\$GOV; echo PCT=\$PCT; echo BYPSUP=\$BYP_SUP; echo BYPACT=\$BYP_ACT; echo SWAP=\$SWAP"
+            "IOSCH=\$(cat /sys/block/sda/queue/scheduler 2>/dev/null | sed -n 's/.*\\[\\([^]]*\\)\\].*/\\1/p'); " +
+            "[ -z \"\$IOSCH\" ] && IOSCH=\$(cat /sys/block/mmcblk0/queue/scheduler 2>/dev/null | sed -n 's/.*\\[\\([^]]*\\)\\].*/\\1/p'); " +
+            "TCP=\$(cat /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null); " +
+            "echo GOV=\$GOV; echo PCT=\$PCT; echo GPUB=\$GPUB; echo BYPSUP=\$BYP_SUP; echo BYPACT=\$BYP_ACT; echo SWAP=\$SWAP; echo IO=\$IOSCH; echo TCP=\$TCP"
         val out = runRootOnlyCommand(script) ?: return RootControlState(hasRoot = false)
         val map = mutableMapOf<String, String>()
         out.lines().forEach {
@@ -422,10 +537,48 @@ object ShizukuHelper {
             hasRoot = true,
             governor = map["GOV"]?.ifEmpty { "schedutil" } ?: "schedutil",
             maxFreqPercent = map["PCT"]?.toIntOrNull()?.coerceIn(30, 100) ?: 100,
+            gpuBoostActive = map["GPUB"] == "1",
             bypassSupported = map["BYPSUP"] == "1",
             bypassActive = map["BYPACT"] == "1",
-            swappiness = map["SWAP"]?.toIntOrNull() ?: -1
+            swappiness = map["SWAP"]?.toIntOrNull() ?: -1,
+            ioScheduler = map["IO"]?.ifEmpty { "N/A" } ?: "N/A",
+            tcpCongestion = map["TCP"]?.ifEmpty { "N/A" } ?: "N/A"
         )
+    }
+
+    fun setRootGpuBoost(enable: Boolean): Boolean {
+        if (!hasVerifiedRootAccess()) return false
+        val v = if (enable) "1" else "0"
+        val cmd =
+            "if [ -d /sys/class/kgsl/kgsl-3d0 ]; then " +
+            "  echo $v > /sys/class/kgsl/kgsl-3d0/force_clk_on 2>/dev/null; " +
+            "  echo $v > /sys/class/kgsl/kgsl-3d0/force_bus_on 2>/dev/null; " +
+            "  if [ '$v' = '1' ]; then echo 0 > /sys/class/kgsl/kgsl-3d0/min_pwrlevel 2>/dev/null; " +
+            "  else echo 6 > /sys/class/kgsl/kgsl-3d0/min_pwrlevel 2>/dev/null; fi; " +
+            "fi; " +
+            "for d in /sys/class/devfreq/*kgsl* /sys/class/devfreq/*mali* /sys/class/devfreq/*gpu*; do " +
+            "  if [ -w \"\$d/governor\" ]; then echo ${if (enable) "performance" else "msm-adreno-tz"} > \"\$d/governor\" 2>/dev/null; fi; " +
+            "done; echo OK"
+        return runRootOnlyCommand(cmd)?.contains("OK") == true
+    }
+
+    fun setRootDropCaches(): Boolean {
+        if (!hasVerifiedRootAccess()) return false
+        return runRootOnlyCommand("sync && echo 3 > /proc/sys/vm/drop_caches && echo OK")?.contains("OK") == true
+    }
+
+    fun setRootIoScheduler(sched: String): Boolean {
+        if (!hasVerifiedRootAccess()) return false
+        return runRootOnlyCommand(
+            "for q in /sys/block/sda/queue/scheduler /sys/block/sdb/queue/scheduler /sys/block/mmcblk0/queue/scheduler; do " +
+            "  [ -w \"\$q\" ] && echo $sched > \"\$q\" 2>/dev/null; " +
+            "done; echo OK"
+        )?.contains("OK") == true
+    }
+
+    fun setRootTcpCongestion(algo: String): Boolean {
+        if (!hasVerifiedRootAccess()) return false
+        return runRootOnlyCommand("echo $algo > /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null && echo OK")?.contains("OK") == true
     }
 
     fun setRootCpuGovernor(gov: String): Boolean {
