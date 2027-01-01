@@ -1,4 +1,4 @@
-# InfoDev — Thông tin thiết bị (`v0.4.4.2`)
+# InfoDev — Thông tin thiết bị (`v0.4.4.3`)
 
 **InfoDev** (`com.infodev`) là ứng dụng Android Native viết bằng **Kotlin**, **Jetpack Compose (Material 3)** và **Jetpack Glance**, sử dụng ngôn ngữ thiết kế **Dark Bento Telemetry** để giám sát phần cứng, hệ thống, kiểm tra ROM Mod/Stock, Bootloader TEE, cảm biến/nhiệt độ, tối ưu chơi game (Game Hub & Game Space) và hỗ trợ **9 Widget màn hình chính dạng module**.
 
@@ -11,7 +11,7 @@
 
 1. **Tổng quan**: Tên máy thương mại, ô **Mã máy** & **Serial Fastboot** (qua Shizuku/Root, chạm để sao chép), ROM & Base, thời gian hoạt động (`d/h/m/s`), RAM, Lưu trữ, CPU Telemetry, Pin, Mạng, Màn hình và Ứng dụng.
 2. **Phần cứng**: Tách riêng **Tên CPU** & **Mã CPU** (Snapdragon / Dimensity / Exynos...), cụm nhân CPU, **GPU** từ `GL_RENDERER` (Vulkan/OpenGL ES), Màn hình (Hz, ppi, HDR), RAM/ZRAM, Bluetooth, Audio/Video Codecs, NFC/UWB/USB/Sinh trắc học.
-3. **Giám sát hệ thống (`0.75s/lần`)**: Biểu đồ nhật ký thời gian thực theo 6 khung thời gian **`1m, 2m, 5m, 10m, 15m, 30m`** cho CPU (Theo cụm / Theo lõi), GPU, Bộ nhớ, Pin, Mạng và Nhiệt độ.
+3. **Giám sát hệ thống (`0.5s/lần`)**: Biểu đồ nhật ký thời gian thực theo 6 khung thời gian **`1m, 2m, 5m, 10m, 15m, 30m`** cho CPU (Theo cụm / Theo lõi), GPU, Bộ nhớ, Pin, Mạng và Nhiệt độ.
 4. **Pin & Năng lượng**: %, nhiệt độ pin, dòng điện (mA), điện áp (V), công suất (W), dung lượng thiết kế và chu kỳ sạc.
 5. **Mạng & SIM**: Wi-Fi (SSID, BSSID, tần số, kênh, chuẩn, DHCP, IPv4/IPv6) và Di động / Dual SIM.
 6. **Cảm biến & Nhiệt độ**: Toàn bộ cảm biến HAL + giá trị trực tiếp (`X/Y/Z`, `lux`, `°C`...) và **Thermal Zones** (`/sys/class/thermal/thermal_zone*`).

@@ -170,7 +170,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
                 val prev = _state.value
                 val nextCpuHist = (prev.cpuHistory + hardware.cpuLoadPercent).takeLast(30)
                 val nextCurHist = (prev.currentHistory + battery.currentMa).takeLast(30)
-                val nextMonitorHist = (prev.monitorHistory + sample).takeLast(2400)
+                val nextMonitorHist = (prev.monitorHistory + sample).takeLast(3600)
 
                 _state.value = DeviceDashboardState(
                     hardware = hardware,
@@ -187,7 +187,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
                     currentHistory = nextCurHist,
                     monitorHistory = nextMonitorHist
                 )
-                delay(750L)
+                delay(500L)
             }
         }
     }

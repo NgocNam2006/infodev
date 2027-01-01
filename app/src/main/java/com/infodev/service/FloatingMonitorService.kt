@@ -237,7 +237,7 @@ class FloatingMonitorService : Service() {
                         crosshairView?.updateConfig(cfg.crosshairEnabled, cfg.crosshairStyle, cfg.crosshairColorHex, cfg.crosshairSizeDp)
                         sparklineView?.visibility = if (cfg.showSparkline && sparkSnapshot.size >= 2) View.VISIBLE else View.GONE
                         sparklineView?.updateValues(sparkSnapshot)
-                        handler.postDelayed(this, 750L)
+                        handler.postDelayed(this, 500L)
                     }
                 }
                 }

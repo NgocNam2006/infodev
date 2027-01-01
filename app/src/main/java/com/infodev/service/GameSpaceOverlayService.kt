@@ -1,5 +1,6 @@
 package com.infodev.service
 
+import android.animation.ValueAnimator
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -23,6 +24,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -112,6 +114,13 @@ class GameSpaceOverlayService : Service() {
     private var tabButtons = mutableListOf<TextView>()
     private var tabIndicators = mutableListOf<View>()
     private var tabContentContainer: LinearLayout? = null
+    private var panelCard: LinearLayout? = null
+    private var dockContainerRef: LinearLayout? = null
+    private var heroBoxRef: LinearLayout? = null
+    private var isModeAnimating = false
+    private var modeSweepAnimator: ValueAnimator? = null
+    private var modePulseAnimator: ValueAnimator? = null
+    private var currentGlowPhase = 0f
 
     private val poller = object : Runnable {
         override fun run() {
@@ -176,7 +185,7 @@ class GameSpaceOverlayService : Service() {
                             updateLiveStatsUi()
                         }
                         if (isRunning) {
-                            handler.postDelayed(this, if (isPanelOpen) 1000L else 2200L)
+                            handler.postDelayed(this, if (isPanelOpen) 500L else 1500L)
                         }
                     }
                 }
@@ -278,6 +287,7 @@ class GameSpaceOverlayService : Service() {
 
         // Sleek Translucent Quick Dock on left
         val dockContainer = buildQuickDock()
+        dockContainerRef = dockContainer
         outerRow.addView(dockContainer, LinearLayout.LayoutParams(dp(48), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             marginEnd = dp(8)
         })
@@ -295,6 +305,7 @@ class GameSpaceOverlayService : Service() {
             setPadding(dp(14), dp(12), dp(14), dp(12))
             isClickable = true
         }
+        panelCard = card
 
         // Stylized Tab Bar with active glowing underline indicator
         val tabBar = LinearLayout(this).apply {
@@ -368,6 +379,7 @@ class GameSpaceOverlayService : Service() {
 
         updateTabButtonsUi()
         renderActiveTabContent()
+        startModeAmbientPulse()
 
         if (!bgExecutor.isShutdown) {
             runCatching {
@@ -391,8 +403,16 @@ class GameSpaceOverlayService : Service() {
     private fun closePanel(restoreHandle: Boolean = true) {
         if (!isPanelOpen) return
         isPanelOpen = false
+        modeSweepAnimator?.cancel()
+        modeSweepAnimator = null
+        modePulseAnimator?.cancel()
+        modePulseAnimator = null
+        isModeAnimating = false
         backdropView?.let { runCatching { windowManager?.removeView(it) } }
         backdropView = null
+        panelCard = null
+        dockContainerRef = null
+        heroBoxRef = null
         tvHeaderTime = null
         tvHeaderBat = null
         fpsGaugeView = null
@@ -463,18 +483,30 @@ class GameSpaceOverlayService : Service() {
         return dock
     }
 
+    private fun modeAccentHex(): String = when (perfModeLevel) {
+        1 -> "#FB7185"
+        2 -> if (rootVerified) "#C084FC" else "#00E5FF"
+        else -> "#00E5FF"
+    }
+
     private fun updateTabButtonsUi() {
+        val accentHex = modeAccentHex()
+        val tabSelBg = when (perfModeLevel) {
+            1 -> "#38121B"
+            2 -> if (rootVerified) "#2E1247" else "#1E293B"
+            else -> "#1E293B"
+        }
         tabButtons.forEachIndexed { idx, tv ->
             val selected = idx == activeTab
-            tv.setTextColor(if (selected) Color.parseColor("#00E5FF") else Color.parseColor("#94A3B8"))
+            tv.setTextColor(if (selected) Color.parseColor(accentHex) else Color.parseColor("#94A3B8"))
             tv.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
             val parentCol = tv.parent as? LinearLayout
             parentCol?.background = GradientDrawable().apply {
-                setColor(if (selected) Color.parseColor("#1E293B") else Color.TRANSPARENT)
+                setColor(if (selected) Color.parseColor(tabSelBg) else Color.TRANSPARENT)
                 cornerRadius = dpf(9f)
             }
             tabIndicators.getOrNull(idx)?.background = GradientDrawable().apply {
-                setColor(if (selected) Color.parseColor("#00E5FF") else Color.TRANSPARENT)
+                setColor(if (selected) Color.parseColor(accentHex) else Color.TRANSPARENT)
                 cornerRadius = dpf(2f)
             }
         }
@@ -485,6 +517,7 @@ class GameSpaceOverlayService : Service() {
         container.removeAllViews()
         if (showTouchTestPad) {
             buildTouchTestPad(container)
+            applyModeThemeUi(currentGlowPhase)
             updateLiveStatsUi()
             return
         }
@@ -493,6 +526,8 @@ class GameSpaceOverlayService : Service() {
             1 -> buildOptimizeTab(container)
             2 -> buildGamesTab(container)
         }
+        applyModeThemeUi(currentGlowPhase)
+        updateTabButtonsUi()
         updateLiveStatsUi()
     }
 
@@ -657,6 +692,7 @@ class GameSpaceOverlayService : Service() {
             }
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
+        heroBoxRef = heroBox
 
         val cpuCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val tCpu = TextView(this).apply {
@@ -723,8 +759,7 @@ class GameSpaceOverlayService : Service() {
             ellipsize = TextUtils.TruncateAt.END
             setPadding(dp(4), dp(7), dp(4), dp(7))
             setOnClickListener {
-                perfModeLevel = 0
-                updateModeButtonsUi()
+                triggerModeTransition(0)
                 if (bgExecutor.isShutdown) return@setOnClickListener
                 bgExecutor.execute {
                     if (shizukuReady) {
@@ -753,8 +788,7 @@ class GameSpaceOverlayService : Service() {
                     toast("Chế độ Boost cần Shizuku hoặc Root")
                     return@setOnClickListener
                 }
-                perfModeLevel = 1
-                updateModeButtonsUi()
+                triggerModeTransition(1)
                 runShizukuAction("Boost [Shizuku]: Performance + 120Hz + Wi-Fi LL!") {
                     if (currentPkg.isNotEmpty()) ShizukuHelper.setGameMode(currentPkg, "performance")
                     ShizukuHelper.setFixedPerformanceMode(true)
@@ -778,8 +812,7 @@ class GameSpaceOverlayService : Service() {
                     toast("Ultra Boost tạm khóa — Yêu cầu quyền Root (su uid=0)")
                     return@setOnClickListener
                 }
-                perfModeLevel = 2
-                updateModeButtonsUi()
+                triggerModeTransition(2)
                 runRootAction {
                     if (currentPkg.isNotEmpty()) ShizukuHelper.setGameMode(currentPkg, "performance")
                     ShizukuHelper.setFixedPerformanceMode(true)
@@ -1579,11 +1612,202 @@ class GameSpaceOverlayService : Service() {
         tvHeaderTime?.text = sdf.format(Date())
         tvHeaderBat?.text = "${currentBatPercent}% • ${String.format("%.1f°C", currentBatTemp)}"
         tvHeaderBat?.setTextColor(if (currentBatTemp >= 42.0) Color.parseColor("#F43F5E") else Color.parseColor("#10B981"))
-        fpsGaugeView?.update(currentFpsNum, currentFpsText, currentFrameMs)
-        tvHeroCpu?.text = "CPU $currentCpuLoad%"
-        pbHeroCpu?.progress = currentCpuLoad
-        tvHeroRam?.text = "RAM $currentRamPercent%"
-        pbHeroRam?.progress = currentRamPercent
+        if (!isModeAnimating) {
+            fpsGaugeView?.update(currentFpsNum, currentFpsText, currentFrameMs)
+            tvHeroCpu?.text = "CPU $currentCpuLoad%"
+            pbHeroCpu?.progress = currentCpuLoad
+            tvHeroRam?.text = "RAM $currentRamPercent%"
+            pbHeroRam?.progress = currentRamPercent
+        }
+    }
+
+    private fun applyModeThemeUi(glowPhase: Float = 0f) {
+        val phase = glowPhase.coerceIn(0f, 1f)
+        val effectiveMode = if (perfModeLevel == 2 && !rootVerified) 0 else perfModeLevel
+
+        panelCard?.background = when (effectiveMode) {
+            1 -> {
+                val strokeAlpha = (135 + (phase * 120f).toInt()).coerceIn(100, 255)
+                GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(Color.parseColor("#F529070D"), Color.parseColor("#F5460B17"), Color.parseColor("#F51C0509"))
+                ).apply {
+                    cornerRadius = dpf(22f)
+                    setStroke(dp(1) + if (phase > 0.55f) 1 else 0, Color.argb(strokeAlpha, 239, 68, 68))
+                }
+            }
+            2 -> {
+                val strokeAlpha = (145 + (phase * 110f).toInt()).coerceIn(110, 255)
+                GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(Color.parseColor("#F51E0935"), Color.parseColor("#F5380F61"), Color.parseColor("#F5150624"))
+                ).apply {
+                    cornerRadius = dpf(22f)
+                    setStroke(dp(1) + if (phase > 0.55f) 1 else 0, Color.argb(strokeAlpha, 192, 132, 252))
+                }
+            }
+            else -> GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#F50C1220"), Color.parseColor("#F5131B2E"), Color.parseColor("#F50B111E"))
+            ).apply {
+                cornerRadius = dpf(22f)
+                setStroke(dp(1), Color.parseColor("#4D00E5FF"))
+            }
+        }
+
+        dockContainerRef?.background = when (effectiveMode) {
+            1 -> GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#EB330A12"), Color.parseColor("#EB1B0509"))
+            ).apply {
+                cornerRadius = dpf(20f)
+                setStroke(1, Color.parseColor("#88EF4444"))
+            }
+            2 -> GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#EB270B42"), Color.parseColor("#EB140624"))
+            ).apply {
+                cornerRadius = dpf(20f)
+                setStroke(1, Color.parseColor("#88C084FC"))
+            }
+            else -> GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#EB131C2E"), Color.parseColor("#EB0A0F1A"))
+            ).apply {
+                cornerRadius = dpf(20f)
+                setStroke(1, Color.parseColor("#3800E5FF"))
+            }
+        }
+
+        heroBoxRef?.background = when (effectiveMode) {
+            1 -> {
+                val strokeAlpha = (110 + (phase * 135f).toInt()).coerceIn(90, 255)
+                GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(Color.parseColor("#B83D0D17"), Color.parseColor("#E6631524"), Color.parseColor("#B83D0D17"))
+                ).apply {
+                    cornerRadius = dpf(16f)
+                    setStroke(dp(1), Color.argb(strokeAlpha, 248, 113, 113))
+                }
+            }
+            2 -> {
+                val strokeAlpha = (120 + (phase * 130f).toInt()).coerceIn(90, 255)
+                GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(Color.parseColor("#B82C0D4A"), Color.parseColor("#E64F1980"), Color.parseColor("#B82C0D4A"))
+                ).apply {
+                    cornerRadius = dpf(16f)
+                    setStroke(dp(1), Color.argb(strokeAlpha, 192, 132, 252))
+                }
+            }
+            else -> GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#99161E2E"), Color.parseColor("#CC1E293B"), Color.parseColor("#99161E2E"))
+            ).apply {
+                cornerRadius = dpf(16f)
+                setStroke(1, Color.parseColor("#30FFFFFF"))
+            }
+        }
+
+        when (effectiveMode) {
+            1 -> {
+                pbHeroCpu?.progressDrawable?.setColorFilter(Color.parseColor("#FB923C"), android.graphics.PorterDuff.Mode.SRC_IN)
+                pbHeroRam?.progressDrawable?.setColorFilter(Color.parseColor("#F43F5E"), android.graphics.PorterDuff.Mode.SRC_IN)
+            }
+            2 -> {
+                pbHeroCpu?.progressDrawable?.setColorFilter(Color.parseColor("#C084FC"), android.graphics.PorterDuff.Mode.SRC_IN)
+                pbHeroRam?.progressDrawable?.setColorFilter(Color.parseColor("#E879F9"), android.graphics.PorterDuff.Mode.SRC_IN)
+            }
+            else -> {
+                pbHeroCpu?.progressDrawable?.setColorFilter(Color.parseColor("#F59E0B"), android.graphics.PorterDuff.Mode.SRC_IN)
+                pbHeroRam?.progressDrawable?.setColorFilter(Color.parseColor("#10B981"), android.graphics.PorterDuff.Mode.SRC_IN)
+            }
+        }
+        fpsGaugeView?.setModeVisual(effectiveMode, phase)
+    }
+
+    private fun startModeAmbientPulse() {
+        modePulseAnimator?.cancel()
+        modePulseAnimator = null
+        val effectiveMode = if (perfModeLevel == 2 && !rootVerified) 0 else perfModeLevel
+        if (effectiveMode == 0 || !isPanelOpen) {
+            currentGlowPhase = 0f
+            applyModeThemeUi(0f)
+            return
+        }
+        modePulseAnimator = ValueAnimator.ofFloat(0.15f, 1f).apply {
+            duration = 1100L
+            repeatMode = ValueAnimator.REVERSE
+            repeatCount = ValueAnimator.INFINITE
+            addUpdateListener { anim ->
+                if (!isPanelOpen || isModeAnimating) return@addUpdateListener
+                currentGlowPhase = anim.animatedValue as Float
+                applyModeThemeUi(currentGlowPhase)
+            }
+            start()
+        }
+    }
+
+    private fun triggerModeTransition(newLevel: Int) {
+        perfModeLevel = newLevel
+        modeSweepAnimator?.cancel()
+        modePulseAnimator?.cancel()
+
+        updateModeButtonsUi()
+        updateTabButtonsUi()
+        applyModeThemeUi(1f)
+
+        val startCpu = pbHeroCpu?.progress ?: currentCpuLoad
+        val startRam = pbHeroRam?.progress ?: currentRamPercent
+        val startFps = currentFpsNum
+
+        isModeAnimating = true
+        modeSweepAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 500L // exact 0.5s reset-to-zero and ramp-up animation
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { anim ->
+                if (!isPanelOpen) return@addUpdateListener
+                val f = anim.animatedValue as Float
+                val dropFraction = 0.28f
+                val dispCpu: Int
+                val dispRam: Int
+                val dispFps: Int
+
+                if (f <= dropFraction) {
+                    val t = 1f - (f / dropFraction)
+                    dispCpu = (startCpu * t).toInt().coerceAtLeast(0)
+                    dispRam = (startRam * t).toInt().coerceAtLeast(0)
+                    dispFps = (startFps * t).toInt().coerceAtLeast(0)
+                } else {
+                    val t = ((f - dropFraction) / (1f - dropFraction)).coerceIn(0f, 1f)
+                    dispCpu = (currentCpuLoad * t).toInt().coerceIn(0, 100)
+                    dispRam = (currentRamPercent * t).toInt().coerceIn(0, 100)
+                    dispFps = (currentFpsNum * t).toInt().coerceAtLeast(0)
+                }
+
+                val bump = kotlin.math.sin(f * Math.PI).toFloat()
+                heroBoxRef?.scaleX = 1f + 0.025f * bump
+                heroBoxRef?.scaleY = 1f + 0.025f * bump
+                currentGlowPhase = bump
+                if (perfModeLevel > 0) applyModeThemeUi(bump)
+
+                tvHeroCpu?.text = "CPU $dispCpu%"
+                pbHeroCpu?.progress = dispCpu
+                tvHeroRam?.text = "RAM $dispRam%"
+                pbHeroRam?.progress = dispRam
+                val dispMs = if (dispFps > 0) String.format("%.1f ms", 1000.0 / dispFps) else "0.0 ms"
+                fpsGaugeView?.update(dispFps, "$dispFps", dispMs)
+
+                if (f >= 0.999f) {
+                    isModeAnimating = false
+                    heroBoxRef?.scaleX = 1f
+                    heroBoxRef?.scaleY = 1f
+                    updateLiveStatsUi()
+                    startModeAmbientPulse()
+                }
+            }
+            start()
+        }
     }
 
     private fun updateModeButtonsUi() {
@@ -1772,11 +1996,17 @@ class GameSpaceOverlayService : Service() {
         private var fpsNum = 60
         private var fpsText = "--"
         private var subText = "-- ms"
+        private var modeLevel = 0
+        private var auraPhase = 0f
 
         private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
             color = Color.parseColor("#2A354D")
+        }
+        private val auraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
         }
         private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -1793,6 +2023,12 @@ class GameSpaceOverlayService : Service() {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
         }
         private val rect = RectF()
+
+        fun setModeVisual(mode: Int, phase: Float) {
+            modeLevel = mode
+            auraPhase = phase
+            invalidate()
+        }
 
         fun update(fps: Int, label: String, sub: String) {
             fpsNum = fps
@@ -1812,19 +2048,36 @@ class GameSpaceOverlayService : Service() {
             rect.set(left, top, left + size - pad * 2f, top + size - pad * 2f)
 
             trackPaint.strokeWidth = stroke
+            trackPaint.color = when (modeLevel) {
+                1 -> Color.parseColor("#4D1822")
+                2 -> Color.parseColor("#3E1A59")
+                else -> Color.parseColor("#2A354D")
+            }
             arcPaint.strokeWidth = stroke
+
+            if (modeLevel > 0) {
+                val auraAlpha = (45 + (auraPhase * 75f).toInt()).coerceIn(35, 130)
+                auraPaint.strokeWidth = stroke + 4.5f * d
+                auraPaint.color = if (modeLevel == 1) Color.argb(auraAlpha, 239, 68, 68) else Color.argb(auraAlpha, 168, 85, 247)
+                canvas.drawArc(rect, 135f, 270f, false, auraPaint)
+            }
 
             canvas.drawArc(rect, 135f, 270f, false, trackPaint)
 
-            val ratio = (fpsNum.toFloat() / 120f).coerceIn(0.08f, 1f)
-            val cStart = Color.parseColor("#00E5FF")
-            val cEnd = when {
-                fpsNum >= 50 -> Color.parseColor("#10B981")
-                fpsNum >= 30 -> Color.parseColor("#F59E0B")
-                else -> Color.parseColor("#F43F5E")
+            val ratio = if (fpsNum <= 0) 0f else (fpsNum.toFloat() / 120f).coerceIn(0.05f, 1f)
+            if (ratio > 0f) {
+                val (cStart, cEnd) = when (modeLevel) {
+                    1 -> Color.parseColor("#F59E0B") to Color.parseColor("#EF4444")
+                    2 -> Color.parseColor("#A855F7") to Color.parseColor("#EC4899")
+                    else -> Color.parseColor("#00E5FF") to when {
+                        fpsNum >= 50 -> Color.parseColor("#10B981")
+                        fpsNum >= 30 -> Color.parseColor("#F59E0B")
+                        else -> Color.parseColor("#F43F5E")
+                    }
+                }
+                arcPaint.shader = LinearGradient(rect.left, rect.bottom, rect.right, rect.top, cStart, cEnd, Shader.TileMode.CLAMP)
+                canvas.drawArc(rect, 135f, 270f * ratio, false, arcPaint)
             }
-            arcPaint.shader = LinearGradient(rect.left, rect.bottom, rect.right, rect.top, cStart, cEnd, Shader.TileMode.CLAMP)
-            canvas.drawArc(rect, 135f, 270f * ratio, false, arcPaint)
 
             valPaint.textSize = 18f * d
             canvas.drawText(fpsText, width / 2f, height / 2f + 4f * d, valPaint)
