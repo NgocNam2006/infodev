@@ -55,24 +55,27 @@ jobs:
       - name: Build Signed Release APK
         run: |
           gradle assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.3.3.4.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.3.3.5.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v0.3.3.4-apk
-          path: InfoDev-v0.3.3.4.apk
+          name: InfoDev-v0.3.3.5-apk
+          path: InfoDev-v0.3.3.5.apk
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v0.3.3.4"
+          name: "InfoDev v0.3.3.5"
           body: |
-            ### InfoDev v0.3.3.4
-            - **Sửa lỗi đo FPS sai trên cửa sổ nổi**: chuyển sang đọc bộ đếm khung hình thực tế của `SurfaceFlinger` (`service call SurfaceFlinger 1013` qua Shizuku/Root) thay vì đo theo tần số quét màn hình (`Choreographer`).
-            - **Sửa lỗi GPU N/A trên cửa sổ nổi**: loại bỏ lệnh `awk` không có trên Android shell, dùng toán tử shell thuần và mở rộng đường dẫn đọc `gpu_busy_percentage`, `gpubusy`, `gpuclk/max_gpuclk`, `clock_mhz/max_clock_mhz`, và `devfreq/cur_freq`.
-          files: InfoDev-v0.3.3.4.apk
+            ### InfoDev v0.3.3.5
+            - **Chuẩn hóa đo FPS thực tế của game trên cửa sổ nổi (4 tầng qua Shizuku/Root)**:
+              1. Ưu tiên lọc đúng layer `SurfaceView` / `BLAST` của game đang chạy và đo bằng `dumpsys SurfaceFlinger --latency "<layer>"` (đếm `actualPresentTime` trong cửa sổ 1 giây gần nhất, không bị nhiễu bởi màn 120Hz hay cửa sổ nổi).
+              2. Fallback sang `dumpsys SurfaceFlinger --timestats` (`averageFPS`) cho Android 11–17 `BLASTBufferQueue`.
+              3. Fallback sang `service call SurfaceFlinger 1013` (page-flip) và node kernel `measured_fps`.
+              4. Loại bỏ hoàn toàn đo giả bằng `Choreographer`; khi chưa có Shizuku/Root sẽ hiển thị tần số quét màn hình (`Hz`).
+          files: InfoDev-v0.3.3.5.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

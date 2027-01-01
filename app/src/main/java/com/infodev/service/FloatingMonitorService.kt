@@ -10,7 +10,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.view.Choreographer
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -35,33 +34,9 @@ class FloatingMonitorService : Service() {
     private var infoText: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
     private val bgExecutor = Executors.newSingleThreadExecutor()
-    private var frameCount = 0
-    private var lastFpsTimeNs = 0L
-    @Volatile
-    private var choreographerFps = 0
-    @Volatile
-    private var choreographerActive = false
     private var lastFlipCount: Long? = null
     private var lastFlipTimeMs: Long = 0L
-    private var lastSfFps: Int? = null
-
-    private val frameCallback = object : Choreographer.FrameCallback {
-        override fun doFrame(frameTimeNanos: Long) {
-            if (!isRunning || !choreographerActive) return
-            if (lastFpsTimeNs == 0L) {
-                lastFpsTimeNs = frameTimeNanos
-            } else {
-                frameCount++
-                val diffNs = frameTimeNanos - lastFpsTimeNs
-                if (diffNs >= 500_000_000L) {
-                    choreographerFps = ((frameCount * 1_000_000_000L) / diffNs).toInt().coerceIn(0, 240)
-                    frameCount = 0
-                    lastFpsTimeNs = frameTimeNanos
-                }
-            }
-            Choreographer.getInstance().postFrameCallback(this)
-        }
-    }
+    private var lastSfFlipFps: Int? = null
 
     private val updater = object : Runnable {
         override fun run() {
@@ -75,12 +50,9 @@ class FloatingMonitorService : Service() {
 
                 val nowMs = System.currentTimeMillis()
                 val metrics = ShizukuHelper.readOverlayMetrics()
+
                 val flip = metrics.pageFlipCount
                 if (flip != null) {
-                    if (choreographerActive) {
-                        choreographerActive = false
-                        handler.post { Choreographer.getInstance().removeFrameCallback(frameCallback) }
-                    }
                     val prevFlip = lastFlipCount
                     val dtMs = nowMs - lastFlipTimeMs
                     if (prevFlip != null && dtMs in 200L..5000L) {
@@ -89,25 +61,26 @@ class FloatingMonitorService : Service() {
                         } else {
                             (0x1_0000_0000L - prevFlip) + flip
                         }
-                        val sfFps = ((delta * 1000.0) / dtMs).toInt().coerceIn(0, 240)
-                        lastSfFps = sfFps
+                        lastSfFlipFps = ((delta * 1000.0) / dtMs).toInt().coerceIn(0, 240)
                     }
                     lastFlipCount = flip
                     lastFlipTimeMs = nowMs
-                } else if (!choreographerActive) {
-                    choreographerActive = true
-                    handler.post { Choreographer.getInstance().postFrameCallback(frameCallback) }
+                }
+
+                val realFps = metrics.latencyFps
+                    ?: metrics.timestatsFps
+                    ?: lastSfFlipFps
+                    ?: metrics.kernelFps
+
+                val fpsLabel = when {
+                    realFps != null -> "FPS $realFps"
+                    metrics.hasElevatedAccess -> "FPS ..."
+                    else -> "${hw.screenRefreshRateHz.toInt()}Hz"
                 }
 
                 val gpuLoad = metrics.gpuLoadPercent
                 val gpuText = if (gpuLoad != null) "${gpuLoad}%" else "N/A"
-                val fpsText = when {
-                    lastSfFps != null -> "${lastSfFps}"
-                    flip != null -> "..."
-                    choreographerFps > 0 -> "$choreographerFps"
-                    else -> "${hw.screenRefreshRateHz.toInt()}"
-                }
-                val hud = "FPS $fpsText • CPU ${hw.cpuLoadPercent}% (${String.format("%.0f°C", cpuTemp)}) • GPU $gpuText\n" +
+                val hud = "$fpsLabel • CPU ${hw.cpuLoadPercent}% (${String.format("%.0f°C", cpuTemp)}) • GPU $gpuText\n" +
                     "RAM ${hw.ramPercent}% • PIN ${String.format("%.1f°C", batTemp)} • ${bat.currentMa}mA"
                 handler.post {
                     if (isRunning) {
@@ -206,14 +179,13 @@ class FloatingMonitorService : Service() {
         })
 
         windowManager?.addView(container, params)
+        bgExecutor.execute { ShizukuHelper.enableTimestats() }
         handler.post(updater)
     }
 
     override fun onDestroy() {
         super.onDestroy()
         isRunning = false
-        choreographerActive = false
-        Choreographer.getInstance().removeFrameCallback(frameCallback)
         handler.removeCallbacks(updater)
         bgExecutor.shutdownNow()
         rootView?.let { windowManager?.removeView(it) }

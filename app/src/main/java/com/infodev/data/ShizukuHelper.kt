@@ -172,12 +172,49 @@ object ShizukuHelper {
     }
 
     data class OverlayMetrics(
+        val latencyFps: Int? = null,
+        val timestatsFps: Int? = null,
         val pageFlipCount: Long? = null,
-        val gpuLoadPercent: Int? = null
+        val kernelFps: Int? = null,
+        val gpuLoadPercent: Int? = null,
+        val hasElevatedAccess: Boolean = false
     )
 
+    fun enableTimestats() {
+        runElevatedCommand("dumpsys SurfaceFlinger --timestats -enable >/dev/null 2>&1")
+    }
+
     private const val OVERLAY_METRICS_SCRIPT =
+        "PKG=\$(dumpsys window displays 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' | grep -oE '[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+/' | grep -vE 'com\\.infodev/|com\\.android\\.systemui/' | tail -n1 | tr -d '/'); " +
+        "LAYERS=\$(dumpsys SurfaceFlinger --list 2>/dev/null); " +
+        "LAYER=''; " +
+        "if [ -n \"\$PKG\" ]; then " +
+        "  LAYER=\$(printf '%s\\n' \"\$LAYERS\" | grep -F \"\$PKG\" | grep -i 'SurfaceView' | grep -vi 'Background' | grep -i 'BLAST' | tail -n1); " +
+        "  [ -z \"\$LAYER\" ] && LAYER=\$(printf '%s\\n' \"\$LAYERS\" | grep -F \"\$PKG\" | grep -i 'SurfaceView' | grep -vi 'Background' | tail -n1); " +
+        "  [ -z \"\$LAYER\" ] && LAYER=\$(printf '%s\\n' \"\$LAYERS\" | grep -F \"\$PKG\" | grep -viE 'Background|Bounds|Leash' | tail -n1); " +
+        "fi; " +
+        "if [ -z \"\$LAYER\" ]; then " +
+        "  LAYER=\$(printf '%s\\n' \"\$LAYERS\" | grep -i 'SurfaceView' | grep -viE 'Background|com\\.infodev|systemui|Wallpaper' | grep -i 'BLAST' | tail -n1); " +
+        "  [ -z \"\$LAYER\" ] && LAYER=\$(printf '%s\\n' \"\$LAYERS\" | grep -i 'SurfaceView' | grep -viE 'Background|com\\.infodev|systemui|Wallpaper' | tail -n1); " +
+        "fi; " +
+        "LAT_LINES=0; " +
+        "if [ -n \"\$LAYER\" ]; then " +
+        "  LAT_OUT=\$(dumpsys SurfaceFlinger --latency \"\$LAYER\" 2>/dev/null); " +
+        "  LAT_LINES=\$(printf '%s\\n' \"\$LAT_OUT\" | wc -l); " +
+        "  echo '---LATENCY_START---'; " +
+        "  printf '%s\\n' \"\$LAT_OUT\"; " +
+        "  echo '---LATENCY_END---'; " +
+        "fi; " +
+        "if [ \"\$LAT_LINES\" -lt 3 ] 2>/dev/null; then " +
+        "  TS=\$(dumpsys SurfaceFlinger --timestats -dump 2>/dev/null | grep -m1 'averageFPS' | tr -d ' '); " +
+        "  dumpsys SurfaceFlinger --timestats -clear >/dev/null 2>&1; " +
+        "  echo TSFPS=\$TS; " +
+        "fi; " +
         "echo FLIP=\$(service call SurfaceFlinger 1013 2>/dev/null | tr '\\n' ' '); " +
+        "KFPS=''; " +
+        "for f in /sys/class/drm/sde-crtc-0/measured_fps /sys/devices/virtual/graphics/fb0/measured_fps; do " +
+        "  if [ -r \"\$f\" ]; then KFPS=\$(cat \"\$f\" 2>/dev/null); [ -n \"\$KFPS\" ] && break; fi; done; " +
+        "echo KFPS=\$KFPS; " +
         "G=''; " +
         "for p in /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage /sys/class/kgsl/kgsl-3d0/devfreq/gpu_load /sys/class/misc/mali0/device/utilization /sys/module/ged/parameters/gpu_loading /sys/kernel/gpu/gpu_busy /sys/devices/platform/soc/*.qcom,kgsl-3d0/kgsl/kgsl-3d0/gpu_busy_percentage; do " +
         "if [ -r \"\$p\" ]; then G=\$(cat \"\$p\" 2>/dev/null); [ -n \"\$G\" ] && break; fi; done; " +
@@ -196,12 +233,8 @@ object ShizukuHelper {
         "if [ -n \"\$M\" ] && [ \"\$M\" -gt 0 ] 2>/dev/null; then G=\$((C * 100 / M)); break; fi; fi; done; fi; " +
         "echo GPU=\$G"
 
-    fun readOverlayMetrics(): OverlayMetrics {
-        // 1. Try direct sysfs GPU read first
-        val directGpu = readDirectGpuLoadPercent()
-
-        // 2. Elevated read via Shizuku or Root for SurfaceFlinger page-flip FPS + GPU sysfs
-        val out = when {
+    private fun runElevatedCommand(cmd: String): String? {
+        return when {
             hasPermission() -> runCatching {
                 val method = Shizuku::class.java.getDeclaredMethod(
                     "newProcess",
@@ -209,36 +242,94 @@ object ShizukuHelper {
                     Array<String>::class.java,
                     String::class.java
                 ).apply { isAccessible = true }
-                val proc = method.invoke(null, arrayOf("sh", "-c", OVERLAY_METRICS_SCRIPT), null, null) as Process
+                val proc = method.invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
                 val txt = proc.inputStream.bufferedReader().use { it.readText() }
                 proc.waitFor()
                 txt
             }.getOrNull()
             hasRootBinary() -> runCatching {
-                val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", OVERLAY_METRICS_SCRIPT))
+                val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
                 val txt = proc.inputStream.bufferedReader().use { it.readText() }
                 proc.waitFor()
                 txt
             }.getOrNull()
             else -> null
         }
+    }
+
+    fun readOverlayMetrics(): OverlayMetrics {
+        val directGpu = readDirectGpuLoadPercent()
+        val out = runElevatedCommand(OVERLAY_METRICS_SCRIPT)
 
         if (out.isNullOrBlank()) {
-            return OverlayMetrics(pageFlipCount = null, gpuLoadPercent = directGpu)
+            return OverlayMetrics(gpuLoadPercent = directGpu, hasElevatedAccess = false)
         }
 
+        val latencyLines = mutableListOf<String>()
+        var inLatency = false
         var flipRaw = ""
+        var tsRaw = ""
+        var kfpsRaw = ""
         var gpuRaw = ""
+
         out.lines().forEach { line ->
             when {
+                line == "---LATENCY_START---" -> inLatency = true
+                line == "---LATENCY_END---" -> inLatency = false
+                inLatency -> latencyLines.add(line)
                 line.startsWith("FLIP=") -> flipRaw = line.substringAfter("FLIP=").trim()
+                line.startsWith("TSFPS=") -> tsRaw = line.substringAfter("TSFPS=").trim()
+                line.startsWith("KFPS=") -> kfpsRaw = line.substringAfter("KFPS=").trim()
                 line.startsWith("GPU=") -> gpuRaw = line.substringAfter("GPU=").trim()
             }
         }
 
+        val latencyFps = parseLatencyFps(latencyLines)
+        val timestatsFps = Regex("([0-9]+(?:\\.[0-9]+)?)").find(tsRaw)?.groupValues?.get(1)?.toDoubleOrNull()?.let {
+            kotlin.math.round(it).toInt().coerceIn(0, 240)
+        }
         val flipCount = parseSurfaceFlingerFlipCount(flipRaw)
+        val kernelFps = Regex("([0-9]+(?:\\.[0-9]+)?)").find(kfpsRaw)?.groupValues?.get(1)?.toDoubleOrNull()?.let {
+            kotlin.math.round(it).toInt().coerceIn(0, 240)
+        }
         val gpuPct = directGpu ?: Regex("\\d+").find(gpuRaw)?.value?.toIntOrNull()?.coerceIn(0, 100)
-        return OverlayMetrics(pageFlipCount = flipCount, gpuLoadPercent = gpuPct)
+
+        return OverlayMetrics(
+            latencyFps = latencyFps,
+            timestatsFps = timestatsFps,
+            pageFlipCount = flipCount,
+            kernelFps = kernelFps,
+            gpuLoadPercent = gpuPct,
+            hasElevatedAccess = true
+        )
+    }
+
+    private fun parseLatencyFps(lines: List<String>): Int? {
+        if (lines.size < 2) return null
+        val presentTimes = mutableListOf<Long>()
+        // Line 0 is the display refresh period in ns; lines 1..127 are desired\tactual\tready
+        for (i in 1 until lines.size) {
+            val parts = lines[i].trim().split(Regex("\\s+"))
+            if (parts.size >= 3) {
+                val actual = parts[1].toLongOrNull() ?: continue
+                if (actual > 0L && actual != Long.MAX_VALUE) {
+                    presentTimes.add(actual)
+                }
+            }
+        }
+        if (presentTimes.isEmpty()) return null
+        presentTimes.sort()
+        val nowNs = System.nanoTime()
+        val maxTs = presentTimes.last()
+        // If layer hasn't submitted a frame in > 1.5s, return null so fallback or idle check handles it
+        if (nowNs - maxTs > 1_500_000_000L) return null
+
+        val windowStart = maxTs - 1_000_000_000L
+        val recent = presentTimes.filter { it >= windowStart }
+        if (recent.size < 2) return if (nowNs - maxTs <= 1_000_000_000L) 1 else null
+        val spanNs = recent.last() - recent.first()
+        if (spanNs < 100_000_000L) return null
+        return kotlin.math.round(((recent.size - 1) * 1_000_000_000.0) / spanNs).toInt().coerceIn(0, 240)
     }
 
     private fun parseSurfaceFlingerFlipCount(raw: String): Long? {
