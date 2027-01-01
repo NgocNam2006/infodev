@@ -26,7 +26,8 @@ data class PerGameProfile(
     val restrictSocialApps: Boolean = false,
     val keepScreenOn: Boolean = false,
     val autoHud: Boolean = true,
-    val autoRecord: Boolean = false
+    val autoRecord: Boolean = false,
+    val defaultOverlayMode: Int = 0 // 0: Balanced, 1: Boost [Shizuku], 2: Ultra [Root]
 )
 
 data class AppStorageBreakdown(
@@ -69,7 +70,8 @@ object GameProfileManager {
                     restrictSocialApps = o.optBoolean("restrictSocialApps", false),
                     keepScreenOn = o.optBoolean("keepScreenOn", false),
                     autoHud = o.optBoolean("autoHud", true),
-                    autoRecord = o.optBoolean("autoRecord", false)
+                    autoRecord = o.optBoolean("autoRecord", false),
+                    defaultOverlayMode = o.optInt("defaultOverlayMode", 0).coerceIn(0, 2)
                 )
             }
         }
@@ -104,6 +106,7 @@ object GameProfileManager {
                 put("keepScreenOn", p.keepScreenOn)
                 put("autoHud", p.autoHud)
                 put("autoRecord", p.autoRecord)
+                put("defaultOverlayMode", p.defaultOverlayMode)
             })
         }
         context.getSharedPreferences(PREF_PROFILES, Context.MODE_PRIVATE)

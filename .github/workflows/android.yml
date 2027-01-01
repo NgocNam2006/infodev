@@ -52,28 +52,37 @@ jobs:
             echo "KEY_PASSWORD=$RAND_PASS" >> $GITHUB_ENV
           fi
 
-      - name: Build Signed Release APK
+      - name: Run Unit Tests & Build Signed Release APK
         run: |
-          gradle assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.4.4.8.apk
+          gradle testDebugUnitTest assembleRelease --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v1.0.0.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v0.4.4.8-apk
-          path: InfoDev-v0.4.4.8.apk
+          name: InfoDev-v1.0.0-apk
+          path: InfoDev-v1.0.0.apk
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v0.4.4.8"
+          name: "InfoDev v1.0.0 (Official Milestone)"
           body: |
-            ### InfoDev v0.4.4.8
-            - **Sửa triệt để lỗi viền hiệu ứng (`BorderSweepFxView`) & vùng đo hitbox bị phình to vượt ra ngoài thẻ ở cả màn hình ngang và dọc**:
-              - Ghi đè `onMeasure` cho `BorderSweepFxView` và `HeroFxCanvasView` để trả về `0x0` ở pha đo `AT_MOST` đầu tiên của `FrameLayout`, chỉ nhận kích thước `EXACTLY` khớp 100% với kích thước thực tế của thẻ `panelCard` ở pha đo thứ hai.
-              - Viền ánh sáng chạy quanh bảng Boost/Ultra nay ôm khít đúng viền `22dp` của thẻ chính và thu gọn chính xác vùng hitbox của cửa sổ Không gian trò chơi ở cả màn hình ngang lẫn dọc.
-          files: InfoDev-v0.4.4.8.apk
+            ### 🎉 InfoDev v1.0.0 — Phiên bản Chính thức Đầu tiên
+            1. **Bộ Kiểm tra Máy cũ (7 bước) & Phòng Lab Stress / Sạc**:
+               - **Used Phone Inspector (`7 bước`)**: Chấm điểm sức khỏe 0–100 (Màn hình, Touch Hz, Loa/Rung/Flash, Camera2, Cảm biến HAL, Độ chai Pin, ROM & Bootloader TEE) và xuất phiếu kiểm tra.
+               - **CPU Thermal Throttling Lab (`15s / 60s`)**: Đo biểu đồ % giữ xung đa nhân và độ tăng nhiệt thực tế.
+               - **Charging Curve Lab (`BatteryTab`)**: Vẽ đường cong công suất sạc (W) & nhiệt độ theo thời gian thực.
+            2. **InfoDev Game Engine 1.0**:
+               - Gán **Chế độ mặc định** (`Cân bằng / Boost ⚡ / Ultra 🔥`) trong hồ sơ từng game.
+               - **Post-Match Summary Card**: Thẻ tổng kết sau trận hiển thị `Avg FPS`, **`1% Low FPS`**, độ ổn định, nhiệt đỉnh và % hao pin.
+               - **3 Quick Settings Tiles**: Bật/tắt nhanh `Game Space`, `HUD Monitor` và `Boost ⚡` ngay từ thanh thông báo Android.
+               - **Boot & Safe Recovery**: `BootRecoveryReceiver` tự động trả cài đặt gốc nếu máy tắt nguồn đột ngột khi đang Boost/Ultra.
+            3. **Dark Bento 2.0, Theme Studio & Song ngữ (`VI / EN`)**:
+               - Chọn 4 màu Accent (`Cyan`, `Crimson`, `Violet`, `Emerald`), chế độ **AMOLED `#000000`**, ngôn ngữ **Tiếng Việt / English**, và thanh trượt **độ mờ nền Glance Widget (`35%–100%`)** cho toàn bộ 10 Widget.
+            4. **CI Unit Tests**: Tích hợp bộ Unit Test JUnit (`VersionAndThemeTest`, `GameSessionStatsTest`, `AppConfigTest`) chạy tự động trước khi xuất bản APK.
+          files: InfoDev-v1.0.0.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -79,10 +79,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.infodev.data.AppPrefs
+import com.infodev.data.GameProfileManager
+import com.infodev.data.GameSpaceRestoreManager
 import com.infodev.data.OtaReleaseInfo
 import com.infodev.data.OtaUpdater
 import com.infodev.data.ReportExporter
 import com.infodev.data.SpecCardExporter
+import com.infodev.service.AutoGameWatcherService
+import com.infodev.service.GameSpaceOverlayService
 import com.infodev.ui.DeviceViewModel
 import com.infodev.ui.components.OtaUpdateDialog
 import com.infodev.ui.tabs.AppsTab
@@ -111,12 +116,14 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppPrefs.load(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
         setContent {
-            ThongTinThietBiTheme {
+            val appCfg by AppPrefs.state.collectAsState()
+            ThongTinThietBiTheme(appConfig = appCfg) {
                 MainScreen()
             }
         }
@@ -128,6 +135,7 @@ private data class DrawerNavItem(val label: String, val icon: ImageVector, val t
 @Composable
 fun MainScreen(vm: DeviceViewModel = viewModel()) {
     val state by vm.state.collectAsState()
+    val appCfg by AppPrefs.state.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -137,6 +145,14 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
     var showOtaDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
+        if (!GameSpaceOverlayService.isRunning && !AutoGameWatcherService.isRunning) {
+            Thread {
+                if (GameSpaceRestoreManager.hasPendingChanges(context)) {
+                    GameSpaceRestoreManager.restoreAll(context)
+                }
+                GameProfileManager.restoreAfterGame(context)
+            }.start()
+        }
         OtaUpdater.checkLatestRelease(context).onSuccess { rel ->
             otaRelease = rel
             if (rel.isUpdateAvailable) {
@@ -149,20 +165,38 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
         OtaUpdateDialog(release = otaRelease!!, onDismiss = { showOtaDialog = false })
     }
 
-    val navItems = listOf(
-        DrawerNavItem("Tổng quan", Icons.Outlined.Dashboard),
-        DrawerNavItem("Phần cứng", Icons.Outlined.Memory),
-        DrawerNavItem("Giám sát hệ thống", Icons.Outlined.MonitorHeart),
-        DrawerNavItem("Pin & Năng lượng", Icons.Outlined.BatteryChargingFull),
-        DrawerNavItem("Mạng & SIM", Icons.Outlined.Wifi),
-        DrawerNavItem("Cảm biến & Nhiệt độ", Icons.Outlined.Sensors),
-        DrawerNavItem("Máy ảnh (${state.cameras.size})", Icons.Outlined.CameraAlt),
-        DrawerNavItem("Ứng dụng (${state.appCounts.total})", Icons.Outlined.Apps),
-        DrawerNavItem("Kiểm tra & Cửa sổ nổi", Icons.Outlined.Build, "Kiểm tra & HUD"),
-        DrawerNavItem("Game Hub & Benchmark", Icons.Outlined.SportsEsports, "Game Hub"),
-        DrawerNavItem("Hệ thống & ROM", Icons.Outlined.SettingsSuggest, "Hệ thống"),
-        DrawerNavItem("Copyright & Donate", Icons.Outlined.Copyright, "Bản quyền")
-    )
+    val isEn = appCfg.language == "en"
+    val navItems = if (isEn) {
+        listOf(
+            DrawerNavItem("Overview", Icons.Outlined.Dashboard),
+            DrawerNavItem("Hardware", Icons.Outlined.Memory),
+            DrawerNavItem("System Monitor", Icons.Outlined.MonitorHeart),
+            DrawerNavItem("Battery & Power", Icons.Outlined.BatteryChargingFull),
+            DrawerNavItem("Network & SIM", Icons.Outlined.Wifi),
+            DrawerNavItem("Sensors & Temp", Icons.Outlined.Sensors),
+            DrawerNavItem("Camera (${state.cameras.size})", Icons.Outlined.CameraAlt),
+            DrawerNavItem("Apps (${state.appCounts.total})", Icons.Outlined.Apps),
+            DrawerNavItem("Tests & HUD", Icons.Outlined.Build, "Tests & HUD"),
+            DrawerNavItem("Game Hub", Icons.Outlined.SportsEsports, "Game Hub"),
+            DrawerNavItem("System & ROM", Icons.Outlined.SettingsSuggest, "System"),
+            DrawerNavItem("Settings & Info", Icons.Outlined.Copyright, "Settings & v1.0")
+        )
+    } else {
+        listOf(
+            DrawerNavItem("Tổng quan", Icons.Outlined.Dashboard),
+            DrawerNavItem("Phần cứng", Icons.Outlined.Memory),
+            DrawerNavItem("Giám sát hệ thống", Icons.Outlined.MonitorHeart),
+            DrawerNavItem("Pin & Năng lượng", Icons.Outlined.BatteryChargingFull),
+            DrawerNavItem("Mạng & SIM", Icons.Outlined.Wifi),
+            DrawerNavItem("Cảm biến & Nhiệt độ", Icons.Outlined.Sensors),
+            DrawerNavItem("Máy ảnh (${state.cameras.size})", Icons.Outlined.CameraAlt),
+            DrawerNavItem("Ứng dụng (${state.appCounts.total})", Icons.Outlined.Apps),
+            DrawerNavItem("Kiểm tra & Cửa sổ nổi", Icons.Outlined.Build, "Kiểm tra & HUD"),
+            DrawerNavItem("Game Hub & Benchmark", Icons.Outlined.SportsEsports, "Game Hub"),
+            DrawerNavItem("Hệ thống & ROM", Icons.Outlined.SettingsSuggest, "Hệ thống"),
+            DrawerNavItem("Cài đặt & Bản quyền", Icons.Outlined.Copyright, "Cài đặt & v1.0")
+        )
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -208,7 +242,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                             ) {
                                 Text(
-                                    text = "v0.4.4.8",
+                                    text = "v1.0",
                                     color = EmeraldAccent,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
@@ -316,7 +350,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                         border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                                     ) {
                                         Text(
-                                            text = "v0.4.4.8",
+                                            text = "v1.0",
                                             color = EmeraldAccent,
                                             fontSize = 10.sp,
                                             fontFamily = FontFamily.Monospace,
@@ -425,7 +459,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                     5 -> SensorsTab(state.sensors, state.thermalZones, state.sensorLiveValues)
                     6 -> CameraTab(state.cameras)
                     7 -> AppsTab(state.installedApps, state.appCounts)
-                    8 -> HardwareTestTab(currentBatPercent = state.battery.percent)
+                    8 -> HardwareTestTab(currentBatPercent = state.battery.percent, state = state)
                     9 -> GameHubTab(state)
                     10 -> SystemTab(state.system, onExportSpecCard = { SpecCardExporter.exportAndShare(context, state) })
                     11 -> CopyrightDonateTab()

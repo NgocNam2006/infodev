@@ -67,6 +67,9 @@ class GameSpaceOverlayService : Service() {
     companion object {
         @Volatile
         var isRunning = false
+
+        const val EXTRA_DEFAULT_MODE = "default_mode"
+        const val EXTRA_GAME_PKG = "game_pkg"
     }
 
     private var windowManager: WindowManager? = null
@@ -310,6 +313,69 @@ class GameSpaceOverlayService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val reqMode = intent?.getIntExtra(EXTRA_DEFAULT_MODE, 0) ?: 0
+        val reqPkg = intent?.getStringExtra(EXTRA_GAME_PKG).orEmpty()
+        if (reqPkg.isNotEmpty()) {
+            currentPkg = reqPkg
+            currentGameTitle = runCatching {
+                packageManager.getApplicationLabel(packageManager.getApplicationInfo(reqPkg, 0)).toString()
+            }.getOrDefault(reqPkg)
+        }
+        if (reqMode > 0 && !bgExecutor.isShutdown) {
+            bgExecutor.execute {
+                val hasElev = ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()
+                val hasRoot = ShizukuHelper.hasVerifiedRootAccess(forceRecheck = true)
+                shizukuReady = hasElev
+                rootVerified = hasRoot
+                val effective = when {
+                    reqMode == 2 && hasRoot -> 2
+                    reqMode >= 1 && hasElev -> 1
+                    else -> 0
+                }
+                if (effective > 0) {
+                    val targetPkg = reqPkg.takeIf { it.isNotEmpty() }
+                    val keys = if (effective == 2) {
+                        arrayOf("changedFixedPerf", "changedWifiLl", "changedBlurs", "changedRefreshRate", "changedRootCpu", "changedRootGpu", "changedRootIo", "changedRootTcp")
+                    } else {
+                        arrayOf("changedFixedPerf", "changedWifiLl", "changedBlurs", "changedRefreshRate")
+                    }
+                    GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, *keys, gamePkg = targetPkg)
+                    if (targetPkg != null) {
+                        activeBoostedGamePkg = targetPkg
+                        ShizukuHelper.setGameMode(targetPkg, "performance")
+                    }
+                    ShizukuHelper.setFixedPerformanceMode(true)
+                    ShizukuHelper.setWifiLowLatency(true)
+                    ShizukuHelper.setDisableWindowBlurs(true)
+                    ShizukuHelper.setPeakRefreshRate(120)
+                    ShizukuHelper.trimBackgroundApps()
+                    if (effective == 2) {
+                        ShizukuHelper.setRootCpuGovernor("performance")
+                        ShizukuHelper.setRootMaxFreqPercent(100)
+                        ShizukuHelper.setRootGpuBoost(true)
+                        ShizukuHelper.setRootIoScheduler("none")
+                        ShizukuHelper.setRootTcpCongestion("bbr")
+                        ShizukuHelper.setRootDropCaches()
+                    }
+                    fixedPerfActive = true
+                    wifiLowLatActive = true
+                    blurDisabled = true
+                    handler.post {
+                        perfModeLevel = effective
+                        updateEdgeHandleVisual()
+                        if (isPanelOpen) {
+                            applyModeThemeUi(1f)
+                            updateModeButtonsUi()
+                            updateTabButtonsUi()
+                        }
+                    }
+                }
+            }
+        }
+        return super.onStartCommand(intent, flags, startId)
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -2222,9 +2288,9 @@ class GameSpaceOverlayService : Service() {
         modePulseAnimator?.cancel()
         modePulseAnimator = null
         val effectiveMode = if (perfModeLevel == 2 && !rootVerified) 0 else perfModeLevel
-        if (effectiveMode == 0 || !isPanelOpen) {
-            currentGlowPhase = 0f
-            applyModeThemeUi(0f)
+        if (effectiveMode == 0 || !isPanelOpen || com.infodev.data.AppPrefs.load(this).reduceMotion) {
+            currentGlowPhase = if (effectiveMode > 0) 0.5f else 0f
+            applyModeThemeUi(currentGlowPhase)
             return
         }
         modePulseAnimator = ValueAnimator.ofFloat(0.15f, 1f).apply {

@@ -12,8 +12,8 @@ android {
         applicationId = "com.infodev"
         minSdk = 26
         targetSdk = 35
-        versionCode = 38
-        versionName = "0.4.4.8"
+        versionCode = 40
+        versionName = "1.0.0"
     }
 
     signingConfigs {
@@ -71,4 +71,5 @@ dependencies {
     implementation(libs.androidx.glance.material3)
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
+    testImplementation(libs.junit)
 }

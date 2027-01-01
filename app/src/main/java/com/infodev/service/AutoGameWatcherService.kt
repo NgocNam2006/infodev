@@ -93,7 +93,11 @@ class AutoGameWatcherService : Service() {
 
                                 val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this@AutoGameWatcherService)
                                 if (cfg.autoGameSpace && canOverlay && !GameSpaceOverlayService.isRunning) {
-                                    startService(Intent(this@AutoGameWatcherService, GameSpaceOverlayService::class.java))
+                                    val gsIntent = Intent(this@AutoGameWatcherService, GameSpaceOverlayService::class.java).apply {
+                                        putExtra(GameSpaceOverlayService.EXTRA_DEFAULT_MODE, profile.defaultOverlayMode)
+                                        putExtra(GameSpaceOverlayService.EXTRA_GAME_PKG, fgPkg)
+                                    }
+                                    startService(gsIntent)
                                 }
                                 if (profile.autoHud && canOverlay && !FloatingMonitorService.isRunning) {
                                     startService(Intent(this@AutoGameWatcherService, FloatingMonitorService::class.java))
@@ -118,7 +122,10 @@ class AutoGameWatcherService : Service() {
                                 GameProfileManager.restoreAfterGame(this@AutoGameWatcherService)
                                 GameSpaceRestoreManager.restoreAll(this@AutoGameWatcherService)
                                 if (GameSessionManager.isRecording) {
-                                    GameSessionManager.stopAndSave(this@AutoGameWatcherService)
+                                    val saved = GameSessionManager.stopAndSave(this@AutoGameWatcherService)
+                                    if (saved != null) {
+                                        PostMatchOverlayHelper.showSummaryCard(this@AutoGameWatcherService, saved)
+                                    }
                                 }
                                 if (FloatingMonitorService.isRunning) {
                                     stopService(Intent(this@AutoGameWatcherService, FloatingMonitorService::class.java))

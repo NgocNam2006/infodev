@@ -37,8 +37,13 @@ import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,17 +56,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infodev.R
+import com.infodev.data.AppPrefs
 import com.infodev.data.OtaReleaseInfo
 import com.infodev.data.OtaUpdater
 import com.infodev.ui.components.BentoCard
 import com.infodev.ui.components.OtaUpdateDialog
 import com.infodev.ui.components.TelemetryRow
-import kotlinx.coroutines.launch
+import com.infodev.ui.theme.BentoCardAlt
 import com.infodev.ui.theme.CyanAccent
 import com.infodev.ui.theme.EmeraldAccent
 import com.infodev.ui.theme.ObsidianBg
@@ -69,6 +77,8 @@ import com.infodev.ui.theme.RoseAccent
 import com.infodev.ui.theme.TextPrimary
 import com.infodev.ui.theme.TextSecondary
 import com.infodev.ui.theme.VioletAccent
+import com.infodev.widget.refreshAllInfoDevWidgets
+import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
 
@@ -76,6 +86,7 @@ import java.io.FileOutputStream
 fun CopyrightDonateTab() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val appCfg by AppPrefs.state.collectAsState()
     var checkingOta by remember { mutableStateOf(false) }
     var otaDialogRelease by remember { mutableStateOf<OtaReleaseInfo?>(null) }
 
@@ -88,9 +99,164 @@ fun CopyrightDonateTab() {
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // 0. Personalization, Theme Engine & Widget Builder (v1.0)
+        item {
+            BentoCard(
+                title = AppPrefs.tr("Tùy biến Giao diện & Widget", "Theme & Widget Studio"),
+                accent = CyanAccent,
+                badge = "Bento 2.0"
+            ) {
+                Text(
+                    text = AppPrefs.tr("Màu chủ đạo (Accent)", "Accent Color"),
+                    color = TextSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        Triple("cyan", "Cyan", Color(0xFF00E5FF)),
+                        Triple("crimson", "Crimson", Color(0xFFF43F5E)),
+                        Triple("violet", "Violet", Color(0xFFA855F7)),
+                        Triple("emerald", "Emerald", Color(0xFF10B981))
+                    ).forEach { (key, lbl, clr) ->
+                        val active = appCfg.accentPreset == key
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (active) clr.copy(alpha = 0.24f) else BentoCardAlt)
+                                .clickable { AppPrefs.save(context, appCfg.copy(accentPreset = key)) }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(lbl, color = if (active) clr else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = AppPrefs.tr("Giảm hiệu ứng chuyển động", "Reduce Motion"),
+                        color = TextPrimary,
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    )
+                    Switch(
+                        checked = appCfg.reduceMotion,
+                        onCheckedChange = { checked ->
+                            AppPrefs.save(context, appCfg.copy(reduceMotion = checked))
+                        },
+                        colors = SwitchDefaults.colors(checkedThumbColor = CyanAccent, checkedTrackColor = CyanAccent.copy(alpha = 0.3f))
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = AppPrefs.tr("Nền AMOLED Thuần đen (#000000)", "Pure Black AMOLED (#000000)"),
+                        color = TextPrimary,
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    )
+                    Switch(
+                        checked = appCfg.amoledPureBlack,
+                        onCheckedChange = { checked ->
+                            AppPrefs.save(context, appCfg.copy(amoledPureBlack = checked))
+                            scope.launch { refreshAllInfoDevWidgets(context) }
+                        },
+                        colors = SwitchDefaults.colors(checkedThumbColor = CyanAccent, checkedTrackColor = CyanAccent.copy(alpha = 0.3f))
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = AppPrefs.tr("Giảm hiệu ứng chuyển động", "Reduce Motion"),
+                        color = TextPrimary,
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    )
+                    Switch(
+                        checked = appCfg.reduceMotion,
+                        onCheckedChange = { checked ->
+                            AppPrefs.save(context, appCfg.copy(reduceMotion = checked))
+                        },
+                        colors = SwitchDefaults.colors(checkedThumbColor = CyanAccent, checkedTrackColor = CyanAccent.copy(alpha = 0.3f))
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = AppPrefs.tr("Ngôn ngữ ứng dụng", "App Language"),
+                        color = TextPrimary,
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("vi" to "Tiếng Việt", "en" to "English").forEach { (code, lbl) ->
+                            val active = appCfg.language == code
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (active) CyanAccent.copy(alpha = 0.22f) else BentoCardAlt)
+                                    .clickable { AppPrefs.save(context, appCfg.copy(language = code)) }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text(lbl, color = if (active) CyanAccent else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        text = AppPrefs.tr("Độ mờ nền Glance Widget", "Widget Background Opacity"),
+                        color = TextSecondary,
+                        fontSize = 11.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    )
+                    Text("${appCfg.widgetBgAlpha}%", color = CyanAccent, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                }
+                Slider(
+                    value = appCfg.widgetBgAlpha.toFloat(),
+                    onValueChange = { AppPrefs.save(context, appCfg.copy(widgetBgAlpha = it.toInt().coerceIn(35, 100))) },
+                    onValueChangeFinished = { scope.launch { refreshAllInfoDevWidgets(context) } },
+                    valueRange = 35f..100f,
+                    colors = SliderDefaults.colors(thumbColor = CyanAccent, activeTrackColor = CyanAccent)
+                )
+            }
+        }
+
         // 1. Copyright & Author Card
         item {
-            BentoCard(title = "Bản quyền & Tác giả", accent = CyanAccent, badge = "v0.4.4.8") {
+            BentoCard(title = AppPrefs.tr("Bản quyền & Tác giả", "Copyright & Author"), accent = CyanAccent, badge = "v1.0") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
@@ -103,15 +269,27 @@ fun CopyrightDonateTab() {
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
-                        Text("InfoDev — Thông tin thiết bị", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        Text("© 2026 Hồ Ngọc Nam (NgocNam2006)", color = CyanAccent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text(AppPrefs.tr("InfoDev — Thông tin thiết bị", "InfoDev — Device Telemetry"), color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text("© 2026–2027 Hồ Ngọc Nam (NgocNam2006)", color = CyanAccent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                TelemetryRow("Tác giả", "Hồ Ngọc Nam")
+                TelemetryRow(AppPrefs.tr("Tác giả", "Author"), "Hồ Ngọc Nam (NgocNam2006)")
                 TelemetryRow("Package ID", "com.infodev")
-                TelemetryRow("Phiên bản", "0.4.4.8 (Official)")
-                TelemetryRow("Nền tảng", "Kotlin • Jetpack Compose • Glance")
+                TelemetryRow(AppPrefs.tr("Phiên bản", "Version"), "1.0.0 (Official Milestone)")
+                TelemetryRow(AppPrefs.tr("Giấy phép", "License"), "MIT License (App & Web)")
+                TelemetryRow(AppPrefs.tr("Nền tảng", "Stack"), "Kotlin • Jetpack Compose • Glance")
+                TelemetryRow("Website", "ngocnam2006.github.io/infodev", CyanAccent)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = AppPrefs.tr(
+                        "Miễn trừ: Phần mềm cung cấp nguyên trạng (\"AS IS\"). Thông số phụ thuộc HAL OEM; mọi tinh chỉnh Shizuku hoặc Root (su uid=0) là quyết định tự nguyện của người dùng.",
+                        "Disclaimer: Provided \"AS IS\". Telemetry depends on OEM HAL; elevated Shizuku/Root adjustments are executed solely at user discretion."
+                    ),
+                    color = TextSecondary,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
+                )
                 Spacer(modifier = Modifier.height(10.dp))
                 Button(
                     enabled = !checkingOta,
@@ -137,27 +315,44 @@ fun CopyrightDonateTab() {
                     Icon(Icons.Outlined.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (checkingOta) "Đang kiểm tra GitHub Releases..." else "Kiểm tra cập nhật OTA (GitHub)",
+                        text = if (checkingOta) AppPrefs.tr("Đang kiểm tra GitHub Releases...", "Checking GitHub Releases...") else AppPrefs.tr("Kiểm tra cập nhật OTA (GitHub)", "Check OTA Update (GitHub)"),
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp
+                        fontSize = 13.sp,
+                        maxLines = 1
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-                Button(
-                    onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/NgocNam2006/infodev"))
-                        context.startActivity(intent)
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = VioletAccent.copy(alpha = 0.18f),
-                        contentColor = VioletAccent
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Outlined.Code, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Mã nguồn GitHub: NgocNam2006/infodev", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://ngocnam2006.github.io/infodev/#security"))
+                            context.startActivity(intent)
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = EmeraldAccent.copy(alpha = 0.16f),
+                            contentColor = EmeraldAccent
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(AppPrefs.tr("Web & Pháp lý", "Web & Legal"), fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
+                    }
+                    Button(
+                        onClick = {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/NgocNam2006/infodev"))
+                            context.startActivity(intent)
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = VioletAccent.copy(alpha = 0.18f),
+                            contentColor = VioletAccent
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Outlined.Code, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("GitHub", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
+                    }
                 }
             }
         }

@@ -57,7 +57,9 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -76,12 +78,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.infodev.data.AppPrefs
+import com.infodev.data.BatteryNetworkCollector
+import com.infodev.data.CameraSensorCollector
 import com.infodev.data.FloatingHudPrefs
 import com.infodev.data.GameSessionManager
+import com.infodev.data.HardwareCollector
+import com.infodev.model.DeviceDashboardState
 import com.infodev.service.FloatingMonitorService
 import com.infodev.ui.components.BentoCard
 import com.infodev.ui.components.NeonWaveformChart
 import com.infodev.ui.components.TelemetryRow
+import com.infodev.ui.components.UsedPhoneInspectorDialog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -97,16 +109,69 @@ import com.infodev.ui.theme.VioletAccent
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HardwareTestTab(currentBatPercent: Int = 0) {
+fun HardwareTestTab(currentBatPercent: Int = 0, state: DeviceDashboardState? = null) {
     val context = LocalContext.current
     var screenTestColorIdx by remember { mutableIntStateOf(-1) }
     var showMultiTouch by remember { mutableStateOf(false) }
+    var showInspector by remember { mutableStateOf(false) }
     var torchOn by remember { mutableStateOf(false) }
     var proximityVal by remember { mutableFloatStateOf(-1f) }
     var overlayRunning by remember { mutableStateOf(FloatingMonitorService.isRunning) }
     var hudCfg by remember { mutableStateOf(FloatingHudPrefs.load(context)) }
     var isRecording by remember { mutableStateOf(GameSessionManager.isRecording) }
     var sessions by remember { mutableStateOf(GameSessionManager.loadSessions(context)) }
+
+    var stressRunning by remember { mutableStateOf(false) }
+    var stressDurationSec by remember { mutableIntStateOf(15) }
+    var stressElapsedSec by remember { mutableIntStateOf(0) }
+    var stressRetentionHist by remember { mutableStateOf<List<Int>>(emptyList()) }
+    var stressTempStart by remember { mutableDoubleStateOf(0.0) }
+    var stressTempPeak by remember { mutableDoubleStateOf(0.0) }
+
+    LaunchedEffect(stressRunning, stressDurationSec) {
+        if (!stressRunning) return@LaunchedEffect
+        val stopFlag = AtomicBoolean(false)
+        val workers = mutableListOf<Thread>()
+        val coreWorkers = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
+        repeat(coreWorkers) {
+            val t = Thread {
+                var x = 1.0001
+                while (!stopFlag.get() && !Thread.currentThread().isInterrupted) {
+                    x = kotlin.math.sqrt(x * 1.000001 + 0.123456)
+                    if (x > 1e6) x = 1.0001
+                }
+            }.apply { priority = Thread.MIN_PRIORITY; start() }
+            workers.add(t)
+        }
+        try {
+            stressElapsedSec = 0
+            stressRetentionHist = emptyList()
+            stressTempStart = 0.0
+            stressTempPeak = 0.0
+            for (sec in 1..stressDurationSec) {
+                if (!stressRunning) break
+                delay(1000L)
+                val (retentionPct, cpuTemp) = withContext(Dispatchers.IO) {
+                    val hw = HardwareCollector.collect(context)
+                    val bat = BatteryNetworkCollector.collectBattery(context)
+                    val zones = CameraSensorCollector.collectThermalZones(bat.temperatureC)
+                    val cTemp = zones.firstOrNull { it.type.contains("CPU", true) }?.tempC ?: bat.temperatureC
+                    val avgMax = hw.coreFreqs.filter { it.maxMhz > 0 }.map { it.maxMhz }.average().takeIf { !it.isNaN() && it > 0 } ?: 1.0
+                    val avgCur = hw.coreFreqs.filter { it.maxMhz > 0 }.map { it.currentMhz }.average().takeIf { !it.isNaN() } ?: 0.0
+                    val pct = ((avgCur / avgMax) * 100.0).toInt().coerceIn(5, 100)
+                    pct to cTemp
+                }
+                if (sec == 1) stressTempStart = cpuTemp
+                if (cpuTemp > stressTempPeak) stressTempPeak = cpuTemp
+                stressElapsedSec = sec
+                stressRetentionHist = stressRetentionHist + retentionPct
+            }
+        } finally {
+            stopFlag.set(true)
+            workers.forEach { it.interrupt() }
+            stressRunning = false
+        }
+    }
 
     fun updateHud(newCfg: com.infodev.data.FloatingHudConfig) {
         hudCfg = newCfg
@@ -239,11 +304,130 @@ fun HardwareTestTab(currentBatPercent: Int = 0) {
         }
     }
 
+    if (showInspector && state != null) {
+        UsedPhoneInspectorDialog(
+            state = state,
+            onOpenDeadPixel = { screenTestColorIdx = 0 },
+            onOpenTouchTest = { showMultiTouch = true },
+            onTriggerVibe = { triggerVibration(context) },
+            onToggleTorch = {
+                torchOn = !torchOn
+                toggleTorch(context, torchOn)
+            },
+            onPlayTone = { playTestTone() },
+            onDismiss = { showInspector = false }
+        )
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // 0. Inspector 1.0 & Thermal Throttling Stress Lab (v1.0)
+        if (state != null) {
+            item {
+                BentoCard(
+                    title = AppPrefs.tr("Kiểm tra Máy cũ & Stress Lab", "Inspector & Stress Lab"),
+                    accent = EmeraldAccent,
+                    badge = "v1.0"
+                ) {
+                    Text(
+                        text = AppPrefs.tr(
+                            "Quy trình kiểm tra 7 bước khi mua máy cũ kèm bài test giữ xung CPU Thermal Throttling.",
+                            "7-step used-device health checklist plus real-time CPU Thermal Throttling test."
+                        ),
+                        color = TextSecondary,
+                        fontSize = 12.sp
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = { showInspector = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldAccent, contentColor = ObsidianBg),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(AppPrefs.tr("Mở Kiểm tra Máy cũ (7 bước)", "Open 7-Step Device Inspector"), fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                if (stressRunning) {
+                                    stressRunning = false
+                                } else {
+                                    stressDurationSec = 15
+                                    stressRunning = true
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (stressRunning && stressDurationSec == 15) RoseAccent else BentoCardAlt,
+                                contentColor = if (stressRunning && stressDurationSec == 15) ObsidianBg else CyanAccent
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = if (stressRunning && stressDurationSec == 15) "Dừng (${stressElapsedSec}s)" else "Stress Nhanh 15s",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.5.sp,
+                                maxLines = 1
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                if (stressRunning) {
+                                    stressRunning = false
+                                } else {
+                                    stressDurationSec = 60
+                                    stressRunning = true
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (stressRunning && stressDurationSec == 60) RoseAccent else BentoCardAlt,
+                                contentColor = if (stressRunning && stressDurationSec == 60) ObsidianBg else AmberAccent
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = if (stressRunning && stressDurationSec == 60) "Dừng (${stressElapsedSec}s)" else "Throttling 60s",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.5.sp,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    if (stressRetentionHist.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        val avgRet = stressRetentionHist.average().toInt()
+                        val minRet = stressRetentionHist.min()
+                        TelemetryRow(AppPrefs.tr("Tiến độ", "Progress"), "$stressElapsedSec / $stressDurationSec s", CyanAccent)
+                        TelemetryRow(
+                            AppPrefs.tr("Giữ xung TB / Thấp nhất", "Avg / Min Clock Retention"),
+                            "$avgRet% (Min $minRet%)",
+                            if (avgRet >= 80) EmeraldAccent else AmberAccent
+                        )
+                        TelemetryRow(
+                            AppPrefs.tr("Nhiệt độ CPU (Đầu -> Đỉnh)", "CPU Temp (Start -> Peak)"),
+                            "${String.format("%.1f", stressTempStart)}°C -> ${String.format("%.1f°C", stressTempPeak)}",
+                            if (stressTempPeak >= 78.0) RoseAccent else AmberAccent
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        NeonWaveformChart(
+                            values = if (stressRetentionHist.size >= 2) stressRetentionHist else listOf(0, stressRetentionHist.first()),
+                            maxValue = 100f,
+                            lineColor = if (avgRet >= 80) EmeraldAccent else AmberAccent,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(68.dp)
+                        )
+                    }
+                }
+            }
+        }
         // Floating Overlay Monitor Pro
         item {
             BentoCard(

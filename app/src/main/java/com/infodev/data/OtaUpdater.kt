@@ -161,7 +161,7 @@ object OtaUpdater {
         context.startActivity(intent)
     }
 
-    private fun compareSemVer(remote: String, local: String): Int {
+    internal fun compareSemVer(remote: String, local: String): Int {
         val rParts = remote.split(".").map { it.toIntOrNull() ?: 0 }
         val lParts = local.split(".").map { it.toIntOrNull() ?: 0 }
         val maxLen = maxOf(rParts.size, lParts.size)

@@ -417,6 +417,52 @@ fun GameHubTab(state: DeviceDashboardState) {
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
+                Text("Chế độ Không gian game tự động", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0 to "Cân bằng", 1 to "Boost ⚡", 2 to if (rootState.hasRoot) "Ultra 🔥" else "Ultra 🔒").forEach { (lvl, lbl) ->
+                        val active = prof.defaultOverlayMode == lvl
+                        val locked = lvl == 2 && !rootState.hasRoot
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(
+                                    when {
+                                        active && lvl == 1 -> RoseAccent.copy(alpha = 0.25f)
+                                        active && lvl == 2 -> VioletAccent.copy(alpha = 0.28f)
+                                        active -> CyanAccent.copy(alpha = 0.22f)
+                                        else -> BentoCardAlt
+                                    }
+                                )
+                                .alpha(if (locked) 0.5f else 1f)
+                                .clickable {
+                                    if (locked) {
+                                        Toast.makeText(context, "Ultra cần quyền Root (su uid=0)", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        prof = prof.copy(defaultOverlayMode = lvl)
+                                    }
+                                }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = lbl,
+                                color = when {
+                                    active && lvl == 1 -> RoseAccent
+                                    active && lvl == 2 -> VioletAccent
+                                    active -> CyanAccent
+                                    else -> TextSecondary
+                                },
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
                 Text("Game Mode", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

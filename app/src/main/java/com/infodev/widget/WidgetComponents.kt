@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.LocalContext
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
@@ -30,6 +31,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.infodev.MainActivity
+import com.infodev.data.AppPrefs
 
 val WidgetBg = ColorProvider(Color(0xFF0D1117))
 val WidgetModuleBg = ColorProvider(Color(0xFF161E2E))
@@ -41,18 +43,22 @@ val WidgetRose = ColorProvider(Color(0xFFF43F5E))
 val WidgetDark = ColorProvider(Color(0xFFF1F5F9))
 val WidgetMuted = ColorProvider(Color(0xFF94A3B8))
 
+suspend fun refreshAllInfoDevWidgets(context: Context) {
+    DeviceInfoWidget().updateAll(context)
+    BatteryWidget().updateAll(context)
+    CpuWidget().updateAll(context)
+    MemoryWidget().updateAll(context)
+    NetworkWidget().updateAll(context)
+    OverviewWidget().updateAll(context)
+    TerminalWidget().updateAll(context)
+    RamRingWidget().updateAll(context)
+    BentoOverviewWidget().updateAll(context)
+    GameBoosterWidget().updateAll(context)
+}
+
 class RefreshAllWidgetsAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        DeviceInfoWidget().updateAll(context)
-        BatteryWidget().updateAll(context)
-        CpuWidget().updateAll(context)
-        MemoryWidget().updateAll(context)
-        NetworkWidget().updateAll(context)
-        OverviewWidget().updateAll(context)
-        TerminalWidget().updateAll(context)
-        RamRingWidget().updateAll(context)
-        BentoOverviewWidget().updateAll(context)
-        GameBoosterWidget().updateAll(context)
+        refreshAllInfoDevWidgets(context)
     }
 }
 
@@ -63,10 +69,16 @@ fun WidgetCard(
     accent: ColorProvider = WidgetCyan,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val ctx = LocalContext.current
+    val appCfg = AppPrefs.load(ctx)
+    val bgAlpha = (appCfg.widgetBgAlpha / 100f).coerceIn(0.35f, 1f)
+    val dynamicBg = ColorProvider(
+        (if (appCfg.amoledPureBlack) Color(0xFF000000) else Color(0xFF0D1117)).copy(alpha = bgAlpha)
+    )
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(WidgetBg)
+            .background(dynamicBg)
             .cornerRadius(18.dp)
             .clickable(actionStartActivity<MainActivity>())
             .padding(10.dp),

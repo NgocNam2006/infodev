@@ -1,0 +1,46 @@
+package com.infodev
+
+import com.infodev.data.GameSessionRecord
+import com.infodev.data.PerGameProfile
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+
+class GameSessionStatsTest {
+
+    @Test
+    fun perGameProfile_defaultsAreSafeAndNonIntrusive() {
+        val p = PerGameProfile(packageName = "com.example.game")
+        assertEquals(0, p.refreshRateHz)
+        assertEquals("performance", p.gameMode)
+        assertEquals(1.0f, p.downscaleRatio, 0.001f)
+        assertEquals(0, p.defaultOverlayMode)
+        assertFalse(p.autoRecord)
+    }
+
+    @Test
+    fun gameSessionRecord_holdsOnePercentLowAndStability() {
+        val rec = GameSessionRecord(
+            id = 1000L,
+            startedAtMs = 1000L,
+            durationSec = 300,
+            gamePackage = "com.riotgames.league",
+            gameName = "TFT",
+            avgFps = 59.2,
+            onePercentLowFps = 52,
+            minFps = 48,
+            maxFps = 60,
+            stabilityScore = 94,
+            peakCpuTempC = 64.0,
+            peakBatTempC = 37.5,
+            avgPowerW = 3.8,
+            peakPowerW = 5.1,
+            batteryDropPercent = 4,
+            fpsHistory = listOf(58, 60, 59, 52),
+            tempHistory = listOf(35, 36, 37, 38)
+        )
+        assertEquals(52, rec.onePercentLowFps)
+        assertEquals(94, rec.stabilityScore)
+        assertEquals("TFT", rec.gameName)
+    }
+}

@@ -130,6 +130,7 @@ object GameSpaceRestoreManager {
         }
 
         var restoredAny = false
+        com.infodev.service.BoostModeTileService.boostActive = false
 
         // 1. Standard Android settings (work via WRITE_SETTINGS / DND Policy OR Shizuku)
         if (obj.optBoolean("changedDnd", false)) {

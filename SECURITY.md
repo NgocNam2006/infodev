@@ -4,8 +4,8 @@
 
 | Phiên bản | Trạng thái hỗ trợ |
 | :--- | :--- |
-| `v0.4.x` | Đang hỗ trợ tích cực & cập nhật tính năng/bảo mật |
-| `v0.3.x` | Ngừng phát triển tính năng (khuyến nghị cập nhật OTA lên `v0.4.x`) |
+| `v1.0.x` | Phiên bản chính thức — Hỗ trợ & cập nhật đầy đủ |
+| `v0.4.x` | Nhánh thử nghiệm trước v1.0 (khuyến nghị cập nhật OTA lên `v1.0.0`) |
 | `< v0.3.0` | Ngừng hỗ trợ |
 
 ---
@@ -36,6 +36,7 @@
 | `VIBRATE` | Kiểm tra mô-tơ rung trong mục Kiểm tra phần cứng |
 | `REQUEST_INSTALL_PACKAGES` | Mở trình cài đặt APK hệ thống khi người dùng chủ động cập nhật OTA |
 | `QUERY_ALL_PACKAGES` | Liệt kê ứng dụng & tự nhận diện game (`CATEGORY_GAME`) |
+| `RECEIVE_BOOT_COMPLETED` | Chạy `BootRecoveryReceiver` để tự động khôi phục trạng thái gốc nếu máy tắt đột ngột khi đang Boost |
 | `moe.shizuku.manager.permission.API_V23` | Đọc FPS/Stat/Serial Fastboot và tối ưu game qua Shizuku khi người dùng cấp quyền |
 
 ---
