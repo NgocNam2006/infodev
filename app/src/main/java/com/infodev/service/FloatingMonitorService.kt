@@ -43,7 +43,9 @@ class FloatingMonitorService : Service() {
     private var rootBg: GradientDrawable? = null
     private var infoText: TextView? = null
     private var recBtn: TextView? = null
+    private var crossBtn: TextView? = null
     private var sparklineView: FpsSparklineView? = null
+    private var crosshairView: CrosshairOverlayView? = null
     private val handler = Handler(Looper.getMainLooper())
     private val bgExecutor = Executors.newSingleThreadExecutor()
 
@@ -54,6 +56,7 @@ class FloatingMonitorService : Service() {
     private var lastTxBytes: Long = 0L
     private var lastNetTimeMs: Long = 0L
     private var lastBatPercent: Int = 0
+    private var serviceStartMs: Long = 0L
     private val fpsRing = ArrayDeque<Int>(30)
 
     private val updater = object : Runnable {
@@ -69,6 +72,7 @@ class FloatingMonitorService : Service() {
                 val cpuTemp = zones.firstOrNull { it.type.contains("CPU", true) }?.tempC ?: bat.temperatureC
                 val batTemp = bat.temperatureC
                 lastBatPercent = bat.percent
+                val throttling = HardwareCollector.isThermalThrottling(hw.coreFreqs, cpuTemp)
 
                 // Network speed KB/s
                 val curRx = TrafficStats.getTotalRxBytes().coerceAtLeast(0L)
@@ -104,14 +108,24 @@ class FloatingMonitorService : Service() {
                     fpsRing.addLast(realFps)
                 }
 
-                // Feed Game Session Profiler if recording
+                if (!metrics.foregroundPackage.isNullOrEmpty() && GameSessionManager.isRecording) {
+                    val appLabel = runCatching {
+                        val pm = packageManager
+                        pm.getApplicationLabel(pm.getApplicationInfo(metrics.foregroundPackage, 0)).toString()
+                    }.getOrDefault(metrics.foregroundPackage)
+                    GameSessionManager.setActiveGame(metrics.foregroundPackage, appLabel)
+                }
+
                 if (GameSessionManager.isRecording) {
                     GameSessionManager.addSample(
                         fps = realFps,
+                        frameTimeMs = metrics.frameTimeMs,
+                        jitterMs = metrics.jitterMs,
                         cpuTempC = cpuTemp,
                         batTempC = batTemp,
                         powerW = bat.powerW,
-                        batLevel = bat.percent
+                        batLevel = bat.percent,
+                        isThrottling = throttling
                     )
                 }
 
@@ -123,6 +137,9 @@ class FloatingMonitorService : Service() {
                         else -> "${hw.screenRefreshRateHz}Hz"
                     }
                     items.add(fpsLabel)
+                }
+                if (cfg.showFrameTime && metrics.frameTimeMs != null) {
+                    items.add("${String.format("%.1f", metrics.frameTimeMs)}ms")
                 }
                 if (cfg.showCpu) {
                     val cpuStr = if (cfg.showCpuTemp) {
@@ -157,6 +174,21 @@ class FloatingMonitorService : Service() {
                     }
                     items.add(netStr)
                 }
+                if (cfg.showMatchTimer) {
+                    val baseStart = if (GameSessionManager.isRecording && GameSessionManager.currentStartMs > 0L) {
+                        GameSessionManager.currentStartMs
+                    } else {
+                        serviceStartMs
+                    }
+                    val elapsedSec = ((nowMs - baseStart) / 1000L).toInt().coerceAtLeast(0)
+                    items.add(String.format("%02d:%02d", elapsedSec / 60, elapsedSec % 60))
+                }
+                if (cfg.showThrottleBadge && throttling) {
+                    items.add("THROTTLE")
+                }
+                if (bat.percent in 1..14 && !bat.isCharging) {
+                    items.add("PIN YẾU ${bat.percent}%")
+                }
                 if (items.isEmpty()) items.add("InfoDev")
 
                 val hudText = when (cfg.layoutMode) {
@@ -170,7 +202,7 @@ class FloatingMonitorService : Service() {
                     }
                 }
 
-                val isWarning = batTemp >= 42.0 || (realFps != null && realFps in 1..29)
+                val isWarning = throttling || batTemp >= 42.0 || (realFps != null && realFps in 1..29) || (bat.percent in 1..14 && !bat.isCharging)
                 val sparkSnapshot = fpsRing.toList()
                 val alphaInt = (cfg.bgAlpha * 255).toInt().coerceIn(70, 250)
 
@@ -179,7 +211,10 @@ class FloatingMonitorService : Service() {
                         infoText?.textSize = cfg.textSizeSp
                         infoText?.text = hudText
                         infoText?.setTextColor(
-                            if (batTemp >= 44.0) Color.parseColor("#FDA4AF") else Color.parseColor("#F1F5F9")
+                            when {
+                                batTemp >= 44.0 || throttling -> Color.parseColor("#FDA4AF")
+                                else -> Color.parseColor("#F1F5F9")
+                            }
                         )
                         rootBg?.setColor(Color.argb(alphaInt, 13, 17, 23))
                         rootBg?.setStroke(
@@ -194,6 +229,10 @@ class FloatingMonitorService : Service() {
                         recBtn?.setTextColor(
                             if (GameSessionManager.isRecording) Color.parseColor("#F43F5E") else Color.parseColor("#10B981")
                         )
+                        crossBtn?.setTextColor(
+                            if (cfg.crosshairEnabled) Color.parseColor("#00E5FF") else Color.parseColor("#64748B")
+                        )
+                        crosshairView?.updateConfig(cfg.crosshairEnabled, cfg.crosshairStyle, cfg.crosshairColorHex, cfg.crosshairSizeDp)
                         sparklineView?.visibility = if (cfg.showSparkline && sparkSnapshot.size >= 2) View.VISIBLE else View.GONE
                         sparklineView?.updateValues(sparkSnapshot)
                         handler.postDelayed(this, 750L)
@@ -208,6 +247,7 @@ class FloatingMonitorService : Service() {
     override fun onCreate() {
         super.onCreate()
         isRunning = true
+        serviceStartMs = System.currentTimeMillis()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val initialCfg = FloatingHudPrefs.load(this)
         val alphaInt = (initialCfg.bgAlpha * 255).toInt().coerceIn(70, 250)
@@ -240,17 +280,32 @@ class FloatingMonitorService : Service() {
             text = "InfoDev..."
         }
 
+        val cross = TextView(this).apply {
+            setTextColor(if (initialCfg.crosshairEnabled) Color.parseColor("#00E5FF") else Color.parseColor("#64748B"))
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            text = " ⌖"
+            setPadding(8, 0, 2, 0)
+            setOnClickListener {
+                val cur = FloatingHudPrefs.load(this@FloatingMonitorService)
+                val next = cur.copy(crosshairEnabled = !cur.crosshairEnabled)
+                FloatingHudPrefs.save(this@FloatingMonitorService, next)
+                crosshairView?.updateConfig(next.crosshairEnabled, next.crosshairStyle, next.crosshairColorHex, next.crosshairSizeDp)
+                setTextColor(if (next.crosshairEnabled) Color.parseColor("#00E5FF") else Color.parseColor("#64748B"))
+            }
+        }
+
         val rec = TextView(this).apply {
             setTextColor(Color.parseColor("#10B981"))
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
             text = " ●"
-            setPadding(10, 0, 4, 0)
+            setPadding(8, 0, 4, 0)
             setOnClickListener {
                 if (GameSessionManager.isRecording) {
                     val saved = GameSessionManager.stopAndSave(this@FloatingMonitorService)
                     val msg = if (saved != null) {
-                        "Đã lưu phiên game: Avg ${String.format("%.1f", saved.avgFps)} FPS • 1% Low ${saved.onePercentLowFps}"
+                        "Đã lưu phiên game: Avg ${String.format("%.1f", saved.avgFps)} FPS • 1% Low ${saved.onePercentLowFps} • Stability ${saved.stabilityScore}%"
                     } else {
                         "Đã dừng ghi phiên game"
                     }
@@ -272,10 +327,12 @@ class FloatingMonitorService : Service() {
 
         container.addView(spark)
         container.addView(tv)
+        container.addView(cross)
         container.addView(rec)
         container.addView(closeBtn)
         sparklineView = spark
         infoText = tv
+        crossBtn = cross
         recBtn = rec
         rootView = container
 
@@ -326,6 +383,24 @@ class FloatingMonitorService : Service() {
             }
         })
 
+        // Add non-touchable center crosshair overlay
+        val crossOverlay = CrosshairOverlayView(this).apply {
+            updateConfig(initialCfg.crosshairEnabled, initialCfg.crosshairStyle, initialCfg.crosshairColorHex, initialCfg.crosshairSizeDp)
+        }
+        val crossParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            layoutType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.CENTER
+        }
+        crosshairView = crossOverlay
+        runCatching { windowManager?.addView(crossOverlay, crossParams) }
+
         windowManager?.addView(container, params)
         bgExecutor.execute { ShizukuHelper.enableTimestats() }
         handler.post(updater)
@@ -339,7 +414,67 @@ class FloatingMonitorService : Service() {
         }
         handler.removeCallbacks(updater)
         bgExecutor.shutdownNow()
-        rootView?.let { windowManager?.removeView(it) }
+        rootView?.let { runCatching { windowManager?.removeView(it) } }
+        crosshairView?.let { runCatching { windowManager?.removeView(it) } }
+    }
+
+    private class CrosshairOverlayView(context: Context) : View(context) {
+        private var enabledCross = false
+        private var style = "cross"
+        private var sizePx = 48
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#00E5FF")
+            strokeWidth = 4f
+            style = Paint.Style.STROKE
+        }
+        private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#00E5FF")
+            style = Paint.Style.FILL
+        }
+
+        fun updateConfig(enabled: Boolean, style: String, colorHex: String, sizeDp: Int) {
+            val density = resources.displayMetrics.density
+            val newSizePx = (sizeDp * density * 2).toInt().coerceAtLeast(24)
+            val changed = enabledCross != enabled || this.style != style || sizePx != newSizePx
+            enabledCross = enabled
+            this.style = style
+            sizePx = newSizePx
+            runCatching {
+                val col = Color.parseColor(colorHex)
+                paint.color = col
+                dotPaint.color = col
+            }
+            visibility = if (enabled) View.VISIBLE else View.GONE
+            if (changed) requestLayout()
+            invalidate()
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            setMeasuredDimension(sizePx, sizePx)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            if (!enabledCross) return
+            val cx = width / 2f
+            val cy = height / 2f
+            val r = (minOf(width, height) / 2f) - 4f
+            when (style) {
+                "dot" -> canvas.drawCircle(cx, cy, (r * 0.28f).coerceAtLeast(4f), dotPaint)
+                "circle_dot" -> {
+                    canvas.drawCircle(cx, cy, r * 0.75f, paint)
+                    canvas.drawCircle(cx, cy, (r * 0.20f).coerceAtLeast(3f), dotPaint)
+                }
+                else -> {
+                    val gap = r * 0.28f
+                    canvas.drawLine(cx - r, cy, cx - gap, cy, paint)
+                    canvas.drawLine(cx + gap, cy, cx + r, cy, paint)
+                    canvas.drawLine(cx, cy - r, cx, cy - gap, paint)
+                    canvas.drawLine(cx, cy + gap, cx, cy + r, paint)
+                    canvas.drawCircle(cx, cy, 2.5f, dotPaint)
+                }
+            }
+        }
     }
 
     private class FpsSparklineView(context: Context) : View(context) {

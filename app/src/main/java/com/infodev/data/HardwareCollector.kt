@@ -325,6 +325,31 @@ object HardwareCollector {
         return if (validCores > 0) kotlin.math.round(sumPct / validCores).toInt().coerceIn(1, 100) else 0
     }
 
+    fun isThermalThrottling(coreFreqs: List<CpuCoreFreq>, cpuTempC: Double): Boolean {
+        if (cpuTempC < 62.0) return false
+        var throttledPolicies = 0
+        var totalPolicies = 0
+        val policyDirs = File("/sys/devices/system/cpu/cpufreq").listFiles { f -> f.name.startsWith("policy") }
+        policyDirs?.forEach { dir ->
+            val hwMax = readFirstLine("${dir.absolutePath}/cpuinfo_max_freq")?.toLongOrNull() ?: 0L
+            val curCap = readFirstLine("${dir.absolutePath}/scaling_max_freq")?.toLongOrNull() ?: 0L
+            if (hwMax > 0L && curCap > 0L) {
+                totalPolicies++
+                if (curCap < (hwMax * 0.85)) throttledPolicies++
+            }
+        }
+        if (totalPolicies > 0 && throttledPolicies > 0) return true
+        // Fallback: check if highest core cluster is capped while hot
+        val maxCore = coreFreqs.maxByOrNull { getCoreMinMaxMhz(it.coreIndex).second }
+        if (maxCore != null) {
+            val (_, hwMaxMhz) = getCoreMinMaxMhz(maxCore.coreIndex)
+            if (hwMaxMhz > 0 && cpuTempC >= 75.0 && maxCore.currentMhz > 0 && maxCore.currentMhz < (hwMaxMhz * 0.65)) {
+                return true
+            }
+        }
+        return false
+    }
+
     private fun readZramGb(): Pair<Double, Double> {
         return try {
             val memInfo = File("/proc/meminfo").readLines()

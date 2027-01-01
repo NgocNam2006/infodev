@@ -309,6 +309,7 @@ fun HardwareTestTab(currentBatPercent: Int = 0) {
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     HudToggleChip("FPS", hudCfg.showFps) { updateHud(hudCfg.copy(showFps = !hudCfg.showFps)) }
+                    HudToggleChip("Frame Time", hudCfg.showFrameTime) { updateHud(hudCfg.copy(showFrameTime = !hudCfg.showFrameTime)) }
                     HudToggleChip("Sparkline FPS", hudCfg.showSparkline) { updateHud(hudCfg.copy(showSparkline = !hudCfg.showSparkline)) }
                     HudToggleChip("CPU %", hudCfg.showCpu) { updateHud(hudCfg.copy(showCpu = !hudCfg.showCpu)) }
                     HudToggleChip("Nhiệt CPU", hudCfg.showCpuTemp) { updateHud(hudCfg.copy(showCpuTemp = !hudCfg.showCpuTemp)) }
@@ -318,6 +319,9 @@ fun HardwareTestTab(currentBatPercent: Int = 0) {
                     HudToggleChip("Dòng mA", hudCfg.showCurrent) { updateHud(hudCfg.copy(showCurrent = !hudCfg.showCurrent)) }
                     HudToggleChip("Công suất W", hudCfg.showPowerW) { updateHud(hudCfg.copy(showPowerW = !hudCfg.showPowerW)) }
                     HudToggleChip("Mạng KB/s", hudCfg.showNetSpeed) { updateHud(hudCfg.copy(showNetSpeed = !hudCfg.showNetSpeed)) }
+                    HudToggleChip("Đồng hồ trận", hudCfg.showMatchTimer) { updateHud(hudCfg.copy(showMatchTimer = !hudCfg.showMatchTimer)) }
+                    HudToggleChip("Cảnh báo Throttle", hudCfg.showThrottleBadge) { updateHud(hudCfg.copy(showThrottleBadge = !hudCfg.showThrottleBadge)) }
+                    HudToggleChip("Tâm ngắm ảo", hudCfg.crosshairEnabled) { updateHud(hudCfg.copy(crosshairEnabled = !hudCfg.crosshairEnabled)) }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))

@@ -44,6 +44,7 @@ import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.SettingsSuggest
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.DrawerValue
@@ -89,6 +90,7 @@ import com.infodev.ui.tabs.BatteryTab
 import com.infodev.ui.tabs.CameraTab
 import com.infodev.ui.tabs.CopyrightDonateTab
 import com.infodev.ui.tabs.DashboardTab
+import com.infodev.ui.tabs.GameHubTab
 import com.infodev.ui.tabs.HardwareTab
 import com.infodev.ui.tabs.HardwareTestTab
 import com.infodev.ui.tabs.NetworkTab
@@ -157,6 +159,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
         DrawerNavItem("Máy ảnh (${state.cameras.size})", Icons.Outlined.CameraAlt),
         DrawerNavItem("Ứng dụng (${state.appCounts.total})", Icons.Outlined.Apps),
         DrawerNavItem("Kiểm tra & Cửa sổ nổi", Icons.Outlined.Build),
+        DrawerNavItem("Game Hub & Benchmark", Icons.Outlined.SportsEsports),
         DrawerNavItem("Hệ thống & ROM", Icons.Outlined.SettingsSuggest),
         DrawerNavItem("Copyright & Donate", Icons.Outlined.Copyright)
     )
@@ -205,7 +208,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                             ) {
                                 Text(
-                                    text = "v0.4.0",
+                                    text = "v0.4.1",
                                     color = EmeraldAccent,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
@@ -313,7 +316,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                         border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                                     ) {
                                         Text(
-                                            text = "v0.4.0",
+                                            text = "v0.4.1",
                                             color = EmeraldAccent,
                                             fontSize = 10.sp,
                                             fontFamily = FontFamily.Monospace,
@@ -379,7 +382,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 shape = RoundedCornerShape(50),
                                 color = RoseAccent.copy(alpha = 0.14f),
                                 border = BorderStroke(1.dp, RoseAccent.copy(alpha = 0.4f)),
-                                modifier = Modifier.clickable { selectedTab = 10 }
+                                modifier = Modifier.clickable { selectedTab = 11 }
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -421,8 +424,9 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                     6 -> CameraTab(state.cameras)
                     7 -> AppsTab(state.installedApps, state.appCounts)
                     8 -> HardwareTestTab(currentBatPercent = state.battery.percent)
-                    9 -> SystemTab(state.system, onExportSpecCard = { SpecCardExporter.exportAndShare(context, state) })
-                    10 -> CopyrightDonateTab()
+                    9 -> GameHubTab(state)
+                    10 -> SystemTab(state.system, onExportSpecCard = { SpecCardExporter.exportAndShare(context, state) })
+                    11 -> CopyrightDonateTab()
                 }
             }
         }

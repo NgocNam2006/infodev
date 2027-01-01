@@ -196,16 +196,58 @@ object ShizukuHelper {
 
     data class OverlayMetrics(
         val latencyFps: Int? = null,
+        val frameTimeMs: Double? = null,
+        val jitterMs: Double? = null,
         val timestatsFps: Int? = null,
         val pageFlipCount: Long? = null,
         val kernelFps: Int? = null,
         val gpuLoadPercent: Int? = null,
         val cpuStatLine: String? = null,
+        val foregroundPackage: String? = null,
         val hasElevatedAccess: Boolean = false
     )
 
     fun enableTimestats() {
         runElevatedCommand("dumpsys SurfaceFlinger --timestats -enable >/dev/null 2>&1")
+    }
+
+    fun readForegroundPackage(): String? {
+        val out = runElevatedCommand(
+            "dumpsys window displays 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' | grep -oE '[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+/' | grep -vE 'com\\.android\\.systemui/' | tail -n1 | tr -d '/'"
+        ) ?: return null
+        return out.trim().takeIf { it.isNotEmpty() }
+    }
+
+    fun setGameMode(packageName: String, mode: String): Boolean {
+        if (!hasPermission() && !hasRootBinary()) return false
+        runElevatedCommand("cmd game mode $mode $packageName >/dev/null 2>&1")
+        return true
+    }
+
+    fun setPeakRefreshRate(hz: Int): Boolean {
+        if (!hasPermission() && !hasRootBinary()) return false
+        if (hz <= 0) {
+            runElevatedCommand("settings delete system peak_refresh_rate; settings delete system min_refresh_rate")
+        } else {
+            runElevatedCommand("settings put system peak_refresh_rate ${hz}.0; settings put system min_refresh_rate ${hz}.0")
+        }
+        return true
+    }
+
+    fun setAnimationScale(scale: String): Boolean {
+        if (!hasPermission() && !hasRootBinary()) return false
+        runElevatedCommand(
+            "settings put global window_animation_scale $scale; " +
+            "settings put global transition_animation_scale $scale; " +
+            "settings put global animator_duration_scale $scale"
+        )
+        return true
+    }
+
+    fun trimBackgroundApps(): Boolean {
+        if (!hasPermission() && !hasRootBinary()) return false
+        runElevatedCommand("am kill-all >/dev/null 2>&1")
+        return true
     }
 
     fun readProcStatCpuLine(): String? {
@@ -215,6 +257,7 @@ object ShizukuHelper {
 
     private const val OVERLAY_METRICS_SCRIPT =
         "PKG=\$(dumpsys window displays 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' | grep -oE '[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+/' | grep -vE 'com\\.infodev/|com\\.android\\.systemui/' | tail -n1 | tr -d '/'); " +
+        "echo PKG=\$PKG; " +
         "LAYERS=\$(dumpsys SurfaceFlinger --list 2>/dev/null); " +
         "LAYER=''; " +
         "if [ -n \"\$PKG\" ]; then " +
@@ -325,6 +368,7 @@ object ShizukuHelper {
         var kfpsRaw = ""
         var gpuRaw = ""
         var statRaw = ""
+        var pkgRaw = ""
 
         out.lines().forEach { line ->
             when {
@@ -334,6 +378,7 @@ object ShizukuHelper {
                 line == "---GFX_END---" -> inGfx = false
                 inLatency -> latencyLines.add(line)
                 inGfx -> gfxLines.add(line)
+                line.startsWith("PKG=") -> pkgRaw = line.substringAfter("PKG=").trim()
                 line.startsWith("FLIP=") -> flipRaw = line.substringAfter("FLIP=").trim()
                 line.startsWith("STAT=") -> statRaw = line.substringAfter("STAT=").trim()
                 line.startsWith("TSFPS=") -> tsRaw = line.substringAfter("TSFPS=").trim()
@@ -345,7 +390,8 @@ object ShizukuHelper {
             }
         }
 
-        val latencyFps = parseLatencyFps(latencyLines)
+        val latencyStats = parseLatencyStats(latencyLines)
+        val latencyFps = latencyStats?.first
         val timestatsFps = Regex("([0-9]+(?:\\.[0-9]+)?)").find(tsRaw)?.groupValues?.get(1)?.toDoubleOrNull()?.let {
             kotlin.math.round(it).toInt().coerceIn(0, 240)
         }
@@ -365,11 +411,14 @@ object ShizukuHelper {
 
         return OverlayMetrics(
             latencyFps = latencyFps,
+            frameTimeMs = latencyStats?.second,
+            jitterMs = latencyStats?.third,
             timestatsFps = timestatsFps,
             pageFlipCount = flipCount,
             kernelFps = kernelFps,
             gpuLoadPercent = estimatedGpuPct,
             cpuStatLine = statRaw.takeIf { it.startsWith("cpu ") },
+            foregroundPackage = pkgRaw.takeIf { it.isNotEmpty() },
             hasElevatedAccess = true
         )
     }
@@ -423,7 +472,7 @@ object ShizukuHelper {
         return kotlin.math.round((avgGpuMs / frameIntervalMs) * 100.0).toInt().coerceIn(0, 100)
     }
 
-    private fun parseLatencyFps(lines: List<String>): Int? {
+    private fun parseLatencyStats(lines: List<String>): Triple<Int, Double, Double>? {
         if (lines.size < 2) return null
         val presentTimes = mutableListOf<Long>()
         // Line 0 is the display refresh period in ns; lines 1..127 are desired\tactual\tready
@@ -440,15 +489,27 @@ object ShizukuHelper {
         presentTimes.sort()
         val nowNs = System.nanoTime()
         val maxTs = presentTimes.last()
-        // If layer hasn't submitted a frame in > 1.5s, return null so fallback or idle check handles it
         if (nowNs - maxTs > 1_500_000_000L) return null
 
         val windowStart = maxTs - 1_000_000_000L
         val recent = presentTimes.filter { it >= windowStart }
-        if (recent.size < 2) return if (nowNs - maxTs <= 1_000_000_000L) 1 else null
+        if (recent.size < 2) return if (nowNs - maxTs <= 1_000_000_000L) Triple(1, 1000.0, 0.0) else null
         val spanNs = recent.last() - recent.first()
         if (spanNs < 100_000_000L) return null
-        return kotlin.math.round(((recent.size - 1) * 1_000_000_000.0) / spanNs).toInt().coerceIn(0, 240)
+
+        val fps = kotlin.math.round(((recent.size - 1) * 1_000_000_000.0) / spanNs).toInt().coerceIn(0, 240)
+        val intervalsMs = mutableListOf<Double>()
+        for (i in 1 until recent.size) {
+            val dtMs = (recent[i] - recent[i - 1]) / 1_000_000.0
+            if (dtMs in 1.0..500.0) intervalsMs.add(dtMs)
+        }
+        val avgFrameMs = if (intervalsMs.isNotEmpty()) intervalsMs.average() else if (fps > 0) 1000.0 / fps else 16.67
+        val jitterMs = if (intervalsMs.size >= 2) {
+            val variance = intervalsMs.sumOf { (it - avgFrameMs) * (it - avgFrameMs) } / intervalsMs.size
+            kotlin.math.sqrt(variance)
+        } else 0.0
+
+        return Triple(fps, avgFrameMs, jitterMs)
     }
 
     private fun parseSurfaceFlingerFlipCount(raw: String): Long? {
