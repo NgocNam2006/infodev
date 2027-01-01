@@ -42,14 +42,13 @@ class FloatingMonitorService : Service() {
         override fun run() {
             if (!isRunning) return
             bgExecutor.execute {
-                val hw = HardwareCollector.collect(this@FloatingMonitorService)
+                val nowMs = System.currentTimeMillis()
+                val metrics = ShizukuHelper.readOverlayMetrics()
+                val hw = HardwareCollector.collect(this@FloatingMonitorService, metrics.cpuStatLine)
                 val bat = BatteryNetworkCollector.collectBattery(this@FloatingMonitorService)
                 val zones = CameraSensorCollector.collectThermalZones(bat.temperatureC)
                 val cpuTemp = zones.firstOrNull { it.type.contains("CPU", true) }?.tempC ?: bat.temperatureC
                 val batTemp = bat.temperatureC
-
-                val nowMs = System.currentTimeMillis()
-                val metrics = ShizukuHelper.readOverlayMetrics()
 
                 val flip = metrics.pageFlipCount
                 if (flip != null) {

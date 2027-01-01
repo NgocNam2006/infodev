@@ -25,14 +25,18 @@ import kotlin.math.sqrt
 
 object HardwareCollector {
 
+    @Volatile
     private var prevIdle = 0L
+    @Volatile
     private var prevTotal = 0L
+    @Volatile
+    private var lastCpuLoad = -1
 
-    fun collect(context: Context): HardwareInfo {
+    fun collect(context: Context, elevatedCpuStatLine: String? = null): HardwareInfo {
         val coreCount = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
         val coreFreqs = readCoreFrequencies(coreCount)
         val clusters = readCpuClusters(coreCount)
-        val cpuLoad = readCpuLoadPercent()
+        val cpuLoad = readCpuLoadPercent(coreFreqs, elevatedCpuStatLine)
         val governor = readFirstLine("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor") ?: "schedutil"
 
         val rawSocCode = if (Build.VERSION.SDK_INT >= 31 && Build.SOC_MODEL != Build.UNKNOWN) {
@@ -237,11 +241,37 @@ object HardwareCollector {
         }
     }
 
-    private fun readCpuLoadPercent(): Int {
+    private fun readCpuLoadPercent(coreFreqs: List<CpuCoreFreq>, elevatedStatLine: String? = null): Int {
+        // 1. Direct /proc/stat read (works on Android < 8 or permissive kernels)
+        val directLine = runCatching {
+            File("/proc/stat").bufferedReader().use { it.readLine() }
+        }.getOrNull()?.takeIf { it.startsWith("cpu ") }
+
+        // 2. Elevated /proc/stat read via Shizuku or Root (Android 8-17)
+        val statLine = directLine
+            ?: elevatedStatLine?.takeIf { it.startsWith("cpu ") }
+            ?: if (ShizukuHelper.hasPermission() || ShizukuHelper.hasRootBinary()) {
+                ShizukuHelper.readProcStatCpuLine()
+            } else {
+                null
+            }
+
+        if (statLine != null) {
+            computeCpuLoadFromStatLine(statLine)?.let { pct ->
+                lastCpuLoad = pct
+                return pct
+            }
+            if (lastCpuLoad >= 0) return lastCpuLoad
+        }
+
+        // 3. Fallback: estimate CPU load from live per-core scaling frequencies
+        return estimateCpuLoadFromFreqs(coreFreqs)
+    }
+
+    private fun computeCpuLoadFromStatLine(line: String): Int? {
         return try {
-            val line = File("/proc/stat").bufferedReader().use { it.readLine() } ?: return 0
             val parts = line.trim().split(Regex("\\s+"))
-            if (parts.size < 5) return 0
+            if (parts.size < 5) return null
             val user = parts[1].toLong()
             val nice = parts[2].toLong()
             val sys = parts[3].toLong()
@@ -249,17 +279,38 @@ object HardwareCollector {
             val iowait = parts.getOrNull(5)?.toLongOrNull() ?: 0L
             val irq = parts.getOrNull(6)?.toLongOrNull() ?: 0L
             val softirq = parts.getOrNull(7)?.toLongOrNull() ?: 0L
+            val steal = parts.getOrNull(8)?.toLongOrNull() ?: 0L
 
-            val total = user + nice + sys + idle + iowait + irq + softirq
+            val idleAll = idle + iowait
+            val total = user + nice + sys + idleAll + irq + softirq + steal
             val diffTotal = total - prevTotal
-            val diffIdle = idle - prevIdle
+            val diffIdle = idleAll - prevIdle
+            val hadPrev = prevTotal > 0L
             prevTotal = total
-            prevIdle = idle
-            if (diffTotal <= 0) return 15
-            (((diffTotal - diffIdle) * 100) / diffTotal).toInt().coerceIn(0, 100)
+            prevIdle = idleAll
+            if (!hadPrev || diffTotal <= 0L) return null
+            (((diffTotal - diffIdle) * 100L) / diffTotal).toInt().coerceIn(0, 100)
         } catch (_: Exception) {
-            15
+            null
         }
+    }
+
+    private fun estimateCpuLoadFromFreqs(coreFreqs: List<CpuCoreFreq>): Int {
+        if (coreFreqs.isEmpty()) return 0
+        var sumPct = 0.0
+        var validCores = 0
+        for (core in coreFreqs) {
+            if (core.maxMhz > 0 && core.currentMhz > 0) {
+                val pct = if (core.maxMhz > core.minMhz && core.currentMhz >= core.minMhz) {
+                    ((core.currentMhz - core.minMhz).toDouble() / (core.maxMhz - core.minMhz).toDouble()) * 100.0
+                } else {
+                    (core.currentMhz.toDouble() / core.maxMhz.toDouble()) * 100.0
+                }
+                sumPct += pct.coerceIn(0.0, 100.0)
+                validCores++
+            }
+        }
+        return if (validCores > 0) kotlin.math.round(sumPct / validCores).toInt().coerceIn(1, 100) else 0
     }
 
     private fun readZramGb(): Pair<Double, Double> {

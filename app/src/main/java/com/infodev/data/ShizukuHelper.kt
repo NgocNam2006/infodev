@@ -177,11 +177,17 @@ object ShizukuHelper {
         val pageFlipCount: Long? = null,
         val kernelFps: Int? = null,
         val gpuLoadPercent: Int? = null,
+        val cpuStatLine: String? = null,
         val hasElevatedAccess: Boolean = false
     )
 
     fun enableTimestats() {
         runElevatedCommand("dumpsys SurfaceFlinger --timestats -enable >/dev/null 2>&1")
+    }
+
+    fun readProcStatCpuLine(): String? {
+        val out = runElevatedCommand("head -n 1 /proc/stat 2>/dev/null") ?: return null
+        return out.lines().firstOrNull { it.startsWith("cpu ") }?.trim()
     }
 
     private const val OVERLAY_METRICS_SCRIPT =
@@ -206,6 +212,7 @@ object ShizukuHelper {
         "  echo '---LATENCY_END---'; " +
         "fi; " +
         "echo FLIP=\$(service call SurfaceFlinger 1013 2>/dev/null | tr '\\n' ' '); " +
+        "echo STAT=\$(head -n 1 /proc/stat 2>/dev/null); " +
         "KFPS=''; " +
         "for f in /sys/class/drm/sde-crtc-0/measured_fps /sys/devices/virtual/graphics/fb0/measured_fps; do " +
         "  if [ -r \"\$f\" ]; then KFPS=\$(cat \"\$f\" 2>/dev/null); [ -n \"\$KFPS\" ] && break; fi; done; " +
@@ -294,6 +301,7 @@ object ShizukuHelper {
         var dsGpuRaw = ""
         var kfpsRaw = ""
         var gpuRaw = ""
+        var statRaw = ""
 
         out.lines().forEach { line ->
             when {
@@ -304,6 +312,7 @@ object ShizukuHelper {
                 inLatency -> latencyLines.add(line)
                 inGfx -> gfxLines.add(line)
                 line.startsWith("FLIP=") -> flipRaw = line.substringAfter("FLIP=").trim()
+                line.startsWith("STAT=") -> statRaw = line.substringAfter("STAT=").trim()
                 line.startsWith("TSFPS=") -> tsRaw = line.substringAfter("TSFPS=").trim()
                 line.startsWith("TSGPU=") -> tsGpuRaw = line.substringAfter("TSGPU=").trim()
                 line.startsWith("TSPTP=") -> tsPtpRaw = line.substringAfter("TSPTP=").trim()
@@ -337,6 +346,7 @@ object ShizukuHelper {
             pageFlipCount = flipCount,
             kernelFps = kernelFps,
             gpuLoadPercent = estimatedGpuPct,
+            cpuStatLine = statRaw.takeIf { it.startsWith("cpu ") },
             hasElevatedAccess = true
         )
     }
