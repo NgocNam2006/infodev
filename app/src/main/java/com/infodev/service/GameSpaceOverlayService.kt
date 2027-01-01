@@ -2813,6 +2813,12 @@ class GameSpaceOverlayService : Service() {
             }
         }
 
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val w = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(widthMeasureSpec) else 0
+            val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else 0
+            setMeasuredDimension(w, h)
+        }
+
         fun setIgnitionProgress(p: Float) {
             ignitionProgress = p.coerceIn(0f, 1f)
             invalidate()
@@ -2927,6 +2933,12 @@ class GameSpaceOverlayService : Service() {
             }
         }
 
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val w = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(widthMeasureSpec) else 0
+            val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else 0
+            setMeasuredDimension(w, h)
+        }
+
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             if (modeLevel == 0) return
@@ -2934,7 +2946,7 @@ class GameSpaceOverlayService : Service() {
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
             val d = resources.displayMetrics.density
-            val inset = 1.5f * d
+            val inset = 1.0f * d
             rect.set(inset, inset, w - inset, h - inset)
             paint.strokeWidth = 2.0f * d
 

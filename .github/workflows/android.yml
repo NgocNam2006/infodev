@@ -55,26 +55,25 @@ jobs:
       - name: Build Signed Release APK
         run: |
           gradle assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.4.4.7.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.4.4.8.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v0.4.4.7-apk
-          path: InfoDev-v0.4.4.7.apk
+          name: InfoDev-v0.4.4.8-apk
+          path: InfoDev-v0.4.4.8.apk
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v0.4.4.7"
+          name: "InfoDev v0.4.4.8"
           body: |
-            ### InfoDev v0.4.4.7
-            - **Sửa triệt để lỗi hitbox & bố cục Không gian trò chơi ở cả màn hình dọc và ngang (`GameSpaceOverlayService`)**:
-              - Căn lại kích thước bảng gọn gàng ở màn hình dọc (`62%` chiều rộng, Dock `42dp`, tổng bề ngang chừa lề phải rộng rãi).
-              - Bỏ chiều cao cứng dư thừa dưới đáy bảng bằng `ScrollView` co giãn `AT_MOST`, giúp thẻ ôm khít nội dung.
-              - Xử lý chính xác tọa độ chạm (`getLocationOnScreen` + `dispatchTouchEvent`): chạm bất kỳ vùng trống nào quanh Dock hoặc bên ngoài bảng đều đóng bảng ngay lập tức; bổ sung thêm nút đóng **`✕`** ở góc trên thanh Tab và tự co giãn lại khi xoay màn hình (`onConfigurationChanged`).
-          files: InfoDev-v0.4.4.7.apk
+            ### InfoDev v0.4.4.8
+            - **Sửa triệt để lỗi viền hiệu ứng (`BorderSweepFxView`) & vùng đo hitbox bị phình to vượt ra ngoài thẻ ở cả màn hình ngang và dọc**:
+              - Ghi đè `onMeasure` cho `BorderSweepFxView` và `HeroFxCanvasView` để trả về `0x0` ở pha đo `AT_MOST` đầu tiên của `FrameLayout`, chỉ nhận kích thước `EXACTLY` khớp 100% với kích thước thực tế của thẻ `panelCard` ở pha đo thứ hai.
+              - Viền ánh sáng chạy quanh bảng Boost/Ultra nay ôm khít đúng viền `22dp` của thẻ chính và thu gọn chính xác vùng hitbox của cửa sổ Không gian trò chơi ở cả màn hình ngang lẫn dọc.
+          files: InfoDev-v0.4.4.8.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
