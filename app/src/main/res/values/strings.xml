@@ -18,4 +18,6 @@
     <string name="widget_ram_ring_desc">Widget 2x1 hiển thị % RAM đang sử dụng và dung lượng</string>
     <string name="widget_bento_overview_name">Tổng quan về thiết bị (Bento)</string>
     <string name="widget_bento_overview_desc">Widget 4x2 3 cột: Kết nối, Pin, CPU, Bộ nhớ trống và Mã máy</string>
+    <string name="widget_game_booster_name">Bảng điều khiển Game Booster</string>
+    <string name="widget_game_booster_desc">Widget 4x2 bật nhanh HUD FPS, dọn RAM, xem nhiệt độ và mở nhanh top 3 game</string>
 </resources>

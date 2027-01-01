@@ -23,12 +23,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CenterFocusStrong
-import androidx.compose.material.icons.outlined.CompareArrows
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.NetworkCheck
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SportsEsports
@@ -43,6 +48,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -59,10 +66,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.infodev.data.AppStorageBreakdown
 import com.infodev.data.FloatingHudPrefs
 import com.infodev.data.GameCardExporter
+import com.infodev.data.GameProfileManager
 import com.infodev.data.GameSessionManager
 import com.infodev.data.GameSuitePrefs
+import com.infodev.data.PerGameProfile
 import com.infodev.data.ShizukuHelper
 import com.infodev.model.DeviceDashboardState
 import com.infodev.service.AutoGameWatcherService
@@ -90,12 +100,36 @@ fun GameHubTab(state: DeviceDashboardState) {
     val context = LocalContext.current
     var suiteCfg by remember { mutableStateOf(GameSuitePrefs.load(context)) }
     var hudCfg by remember { mutableStateOf(FloatingHudPrefs.load(context)) }
+    var profiles by remember { mutableStateOf(GameProfileManager.loadAllProfiles(context)) }
     var sessions by remember { mutableStateOf(GameSessionManager.loadSessions(context)) }
     var showAppPicker by remember { mutableStateOf(false) }
+    var editingProfilePkg by remember { mutableStateOf<String?>(null) }
+    var editingProfileName by remember { mutableStateOf("") }
+    var storageCache by remember { mutableStateOf<Map<String, AppStorageBreakdown>>(emptyMap()) }
     var compareIdxA by remember { mutableIntStateOf(0) }
     var compareIdxB by remember { mutableIntStateOf(if (sessions.size > 1) 1 else 0) }
     var selectedGameForProfile by remember {
         mutableStateOf(suiteCfg.gamePackages.firstOrNull().orEmpty())
+    }
+
+    var currentDns by remember { mutableStateOf("Đang kiểm tra...") }
+    var pingResults by remember { mutableStateOf<List<ShizukuHelper.PingResult>>(emptyList()) }
+    var pingRunning by remember { mutableStateOf(false) }
+    var rootState by remember { mutableStateOf(ShizukuHelper.RootControlState(hasRoot = false)) }
+
+    fun refreshElevatedInfo() {
+        Thread {
+            val dns = ShizukuHelper.readPrivateDns()
+            val rState = ShizukuHelper.readRootControlState()
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                currentDns = dns
+                rootState = rState
+            }
+        }.start()
+    }
+
+    LaunchedEffect(Unit) {
+        refreshElevatedInfo()
     }
 
     fun updateSuite(newCfg: com.infodev.data.GameSuiteConfig) {
@@ -122,6 +156,20 @@ fun GameHubTab(state: DeviceDashboardState) {
         userApps.filter { suiteCfg.gamePackages.contains(it.packageName) }
     }
 
+    LaunchedEffect(selectedGames) {
+        if (selectedGames.isNotEmpty()) {
+            Thread {
+                val map = mutableMapOf<String, AppStorageBreakdown>()
+                selectedGames.forEach { g ->
+                    map[g.packageName] = GameProfileManager.queryAppStorage(context, g.packageName)
+                }
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    storageCache = map
+                }
+            }.start()
+        }
+    }
+
     if (showAppPicker) {
         Dialog(onDismissRequest = { showAppPicker = false }) {
             Column(
@@ -133,7 +181,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                     .padding(16.dp)
             ) {
                 Text("Chọn danh sách Game", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("InfoDev sẽ tự bật HUD khi bạn mở các game này.", color = TextSecondary, fontSize = 12.sp)
+                Text("InfoDev sẽ tự áp dụng cấu hình & bật HUD khi mở các game này.", color = TextSecondary, fontSize = 12.sp)
                 Spacer(modifier = Modifier.height(10.dp))
                 LazyColumn(modifier = Modifier.weight(1f)) {
                     items(userApps, key = { it.packageName }) { app ->
@@ -175,20 +223,163 @@ fun GameHubTab(state: DeviceDashboardState) {
         }
     }
 
+    // Per-Game Profile Dialog
+    if (editingProfilePkg != null) {
+        val pkg = editingProfilePkg!!
+        var prof by remember(pkg) { mutableStateOf(profiles[pkg] ?: PerGameProfile(packageName = pkg)) }
+        val st = storageCache[pkg]
+        Dialog(onDismissRequest = { editingProfilePkg = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(BentoCardBg)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp)
+            ) {
+                Text("Hồ sơ riêng: $editingProfileName", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(pkg, color = CyanAccent, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                if (st != null && st.totalMb > 0) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = String.format("Dung lượng: %.0f MB (APK %.0f • Data %.0f • Cache %.0f)", st.totalMb, st.apkMb, st.dataMb, st.cacheMb),
+                        color = TextSecondary,
+                        fontSize = 11.sp
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Text("Tần số quét màn hình", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0 to "Mặc định", 60 to "60Hz", 90 to "90Hz", 120 to "120Hz").forEach { (hz, lbl) ->
+                        val active = prof.refreshRateHz == hz
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (active) CyanAccent.copy(alpha = 0.22f) else BentoCardAlt)
+                                .clickable { prof = prof.copy(refreshRateHz = hz) }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(lbl, color = if (active) CyanAccent else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Text("Game Mode", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("performance" to "Hiệu năng", "standard" to "Cân bằng", "battery" to "Tiết kiệm").forEach { (m, l) ->
+                        val active = prof.gameMode == m
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (active) EmeraldAccent.copy(alpha = 0.22f) else BentoCardAlt)
+                                .clickable { prof = prof.copy(gameMode = m) }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(l, color = if (active) EmeraldAccent else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Text("Độ phân giải Render (Downscale)", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(1.0f to "100% Gốc", 0.85f to "85% Mượt", 0.70f to "70% Mát").forEach { (r, l) ->
+                        val active = kotlin.math.abs(prof.downscaleRatio - r) < 0.02f
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (active) VioletAccent.copy(alpha = 0.22f) else BentoCardAlt)
+                                .clickable { prof = prof.copy(downscaleRatio = r) }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(l, color = if (active) VioletAccent else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Text("Môi trường & Tự động (hoàn tác khi thoát game)", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GameChip("Tắt hiệu ứng 0x", prof.disableAnimations) { prof = prof.copy(disableAnimations = !prof.disableAnimations) }
+                    GameChip("Không làm phiền DND", prof.enableDnd) { prof = prof.copy(enableDnd = !prof.enableDnd) }
+                    GameChip("Khóa độ sáng", prof.lockBrightness) { prof = prof.copy(lockBrightness = !prof.lockBrightness) }
+                    GameChip("Hạn chế MXH nền", prof.restrictSocialApps) { prof = prof.copy(restrictSocialApps = !prof.restrictSocialApps) }
+                    GameChip("Tâm ngắm ảo", prof.enableCrosshair) { prof = prof.copy(enableCrosshair = !prof.enableCrosshair) }
+                    GameChip("Tự bật HUD", prof.autoHud) { prof = prof.copy(autoHud = !prof.autoHud) }
+                    GameChip("Tự ghi FPS", prof.autoRecord) { prof = prof.copy(autoRecord = !prof.autoRecord) }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = {
+                        Toast.makeText(context, "Đang biên dịch ART / Shader ($editingProfileName)...", Toast.LENGTH_SHORT).show()
+                        Thread {
+                            val ok = ShizukuHelper.compileGameProfile(pkg)
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                Toast.makeText(context, if (ok) "Biên dịch speed-profile thành công!" else "Cần Shizuku/Root để tối ưu ART", Toast.LENGTH_SHORT).show()
+                            }
+                        }.start()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = BentoCardAlt, contentColor = AmberAccent),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Outlined.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Biên dịch ART / Giảm giật Shader", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { editingProfilePkg = null },
+                        colors = ButtonDefaults.buttonColors(containerColor = BentoCardAlt, contentColor = TextSecondary),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Đóng")
+                    }
+                    Button(
+                        onClick = {
+                            GameProfileManager.saveProfile(context, prof)
+                            profiles = GameProfileManager.loadAllProfiles(context)
+                            editingProfilePkg = null
+                            Toast.makeText(context, "Đã lưu hồ sơ $editingProfileName", Toast.LENGTH_SHORT).show()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldAccent, contentColor = ObsidianBg),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Lưu hồ sơ", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Auto Game Launcher & Trigger
+        // 1. Auto Game Trigger, Per-Game Profile & Launcher
         item {
             BentoCard(
-                title = "Auto Game Trigger & Launcher",
+                title = "Quản lý Game & Auto Trigger",
                 accent = EmeraldAccent,
                 badge = "${selectedGames.size} game"
             ) {
                 Text(
-                    text = "Tự động bật Cửa sổ nổi HUD và ghi log FPS khi bạn mở game, hoặc bấm Mở nhanh từ đây.",
+                    text = "Chọn game, cấu hình hồ sơ riêng (Hz, Downscale, DND, Khóa sáng) và tự động áp dụng khi mở game.",
                     color = TextSecondary,
                     fontSize = 12.sp
                 )
@@ -197,7 +388,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    GameChip("Tự bật HUD", suiteCfg.autoLaunchHud) {
+                    GameChip("Tự bật HUD + Hồ sơ", suiteCfg.autoLaunchHud) {
                         val nextOn = !suiteCfg.autoLaunchHud
                         if (nextOn && !AutoGameWatcherService.hasUsageAccess(context) && !ShizukuHelper.hasPermission() && !ShizukuHelper.hasRootBinary()) {
                             Toast.makeText(context, "Vui lòng cấp quyền Truy cập sử dụng (Usage Access) hoặc Shizuku", Toast.LENGTH_LONG).show()
@@ -208,7 +399,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                     GameChip("Tự ghi log", suiteCfg.autoRecordSession) {
                         updateSuite(suiteCfg.copy(autoRecordSession = !suiteCfg.autoRecordSession))
                     }
-                    GameChip("Tắt khi thoát", suiteCfg.autoStopOnExit) {
+                    GameChip("Hoàn tác khi thoát", suiteCfg.autoStopOnExit) {
                         updateSuite(suiteCfg.copy(autoStopOnExit = !suiteCfg.autoStopOnExit))
                     }
                 }
@@ -227,42 +418,74 @@ fun GameHubTab(state: DeviceDashboardState) {
                 if (selectedGames.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(8.dp))
                     selectedGames.forEach { game ->
-                        Row(
+                        val prof = profiles[game.packageName] ?: PerGameProfile(packageName = game.packageName)
+                        val st = storageCache[game.packageName]
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 4.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(BentoCardAlt)
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(horizontal = 12.dp, vertical = 9.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(game.name, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(game.packageName, color = TextSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Button(
-                                onClick = {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
-                                        context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
-                                    } else {
-                                        if (!FloatingMonitorService.isRunning) {
-                                            context.startService(Intent(context, FloatingMonitorService::class.java))
-                                        }
-                                        if (!GameSessionManager.isRecording) {
-                                            GameSessionManager.startRecording(state.battery.percent, game.packageName, game.name)
-                                        }
-                                        val launch = context.packageManager.getLaunchIntentForPackage(game.packageName)
-                                        if (launch != null) context.startActivity(launch)
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldAccent, contentColor = ObsidianBg),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                shape = RoundedCornerShape(8.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Chơi + HUD", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(game.name, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    val hzTxt = if (prof.refreshRateHz > 0) "${prof.refreshRateHz}Hz" else "Auto Hz"
+                                    val dsTxt = "${(prof.downscaleRatio * 100).toInt()}%"
+                                    val sizeTxt = if (st != null && st.totalMb > 0) String.format(" • %.1f GB", st.totalMb / 1024.0) else ""
+                                    Text(
+                                        text = "$hzTxt • Render $dsTxt • ${prof.gameMode}$sizeTxt",
+                                        color = CyanAccent,
+                                        fontSize = 10.sp,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(BentoCardBg)
+                                            .clickable {
+                                                editingProfilePkg = game.packageName
+                                                editingProfileName = game.name
+                                            }
+                                            .padding(horizontal = 9.dp, vertical = 7.dp)
+                                    ) {
+                                        Text("Hồ sơ", color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(EmeraldAccent)
+                                            .clickable {
+                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
+                                                    context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+                                                } else {
+                                                    Thread { GameProfileManager.applyProfile(context, prof) }.start()
+                                                    if (!FloatingMonitorService.isRunning) {
+                                                        context.startService(Intent(context, FloatingMonitorService::class.java))
+                                                    }
+                                                    if (!GameSessionManager.isRecording) {
+                                                        GameSessionManager.startRecording(state.battery.percent, game.packageName, game.name)
+                                                    }
+                                                    val launch = context.packageManager.getLaunchIntentForPackage(game.packageName)
+                                                    if (launch != null) context.startActivity(launch)
+                                                }
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Outlined.PlayArrow, contentDescription = null, tint = ObsidianBg, modifier = Modifier.size(14.dp))
+                                            Spacer(modifier = Modifier.width(3.dp))
+                                            Text("Chơi + HUD", color = ObsidianBg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -343,63 +566,132 @@ fun GameHubTab(state: DeviceDashboardState) {
             }
         }
 
-        // 3. Hồ sơ hiệu năng Game qua Shizuku / Root
+        // 3. Tối ưu Hệ thống, Mạng Ping & Private DNS (Shizuku)
         item {
             val elevated = state.system.shizukuGranted
             BentoCard(
-                title = "Hồ sơ hiệu năng (Shizuku / Root)",
-                accent = AmberAccent,
-                badge = if (elevated) "SẴN SÀNG" else "CẦN SHIZUKU"
+                title = "Tối ưu Hệ thống, Cache & Ping Mạng",
+                accent = CyanAccent,
+                badge = if (elevated) "SHIZUKU SẴN SÀNG" else "CẦN SHIZUKU"
             ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(
+                        onClick = {
+                            pingRunning = true
+                            Thread {
+                                val res = listOf(
+                                    ShizukuHelper.measureTcpPing("1.1.1.1", "Cloudflare (1.1.1.1)"),
+                                    ShizukuHelper.measureTcpPing("8.8.8.8", "Google DNS (8.8.8.8)"),
+                                    ShizukuHelper.measureTcpPing("94.140.14.14", "AdGuard DNS")
+                                )
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    pingResults = res
+                                    pingRunning = false
+                                }
+                            }.start()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = BentoCardAlt, contentColor = CyanAccent),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Outlined.NetworkCheck, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (pingRunning) "Đang đo..." else "Đo Ping & Jitter", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Button(
+                        onClick = {
+                            Thread {
+                                val ramOk = ShizukuHelper.trimBackgroundApps()
+                                val cacheOk = ShizukuHelper.trimDeviceCaches()
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    Toast.makeText(
+                                        context,
+                                        if (ramOk || cacheOk) "Đã dọn RAM nền & Trim Cache (1GB)" else "Cần Shizuku hoặc Root",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }.start()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldAccent.copy(alpha = 0.2f), contentColor = EmeraldAccent),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Outlined.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Dọn RAM + Cache", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                if (pingResults.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    pingResults.forEach { p ->
+                        val pColor = when {
+                            p.avgMs < 0 -> RoseAccent
+                            p.avgMs <= 35 -> EmeraldAccent
+                            p.avgMs <= 80 -> AmberAccent
+                            else -> RoseAccent
+                        }
+                        TelemetryRow(
+                            p.label,
+                            if (p.avgMs >= 0) "${p.avgMs} ms (Jitter ±${p.jitterMs} ms)" else "Timeout",
+                            pColor
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Private DNS (Giảm lag phân giải tên miền)", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(currentDns, color = CyanAccent, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        Triple("hostname", "one.one.one.one", "1.1.1.1"),
+                        Triple("hostname", "dns.google", "Google"),
+                        Triple("hostname", "dns.adguard.com", "AdGuard"),
+                        Triple("opportunistic", "", "Tự động")
+                    ).forEach { (mode, spec, lbl) ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(BentoCardAlt)
+                                .clickable {
+                                    Thread {
+                                        val ok = ShizukuHelper.setPrivateDns(mode, spec)
+                                        val dnsNow = ShizukuHelper.readPrivateDns()
+                                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                            currentDns = dnsNow
+                                            Toast.makeText(context, if (ok) "Đã đặt DNS: $lbl" else "Cần Shizuku/Root", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }.start()
+                                }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(lbl, color = TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
                 if (!elevated) {
-                    Text(
-                        text = "Cấp quyền Shizuku hoặc Root để ép Game Performance Mode, tần số quét màn hình và dọn RAM nền.",
-                        color = AmberAccent,
-                        fontSize = 12.sp
-                    )
                     Spacer(modifier = Modifier.height(8.dp))
                     Button(
                         onClick = { ShizukuHelper.requestPermission(context) },
                         colors = ButtonDefaults.buttonColors(containerColor = AmberAccent, contentColor = ObsidianBg),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Outlined.Dns, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Cấp quyền Shizuku / Root", fontWeight = FontWeight.Bold)
+                        Text("Cấp quyền Shizuku để mở khóa tối ưu", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
                 } else {
-                    if (selectedGames.isNotEmpty()) {
-                        val targetPkg = selectedGameForProfile.ifEmpty { selectedGames.first().packageName }
-                        Text("Game mục tiêu: $targetPkg", color = CyanAccent, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("performance" to "Hiệu năng", "standard" to "Cân bằng", "battery" to "Tiết kiệm").forEach { (m, l) ->
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(BentoCardAlt)
-                                        .clickable {
-                                            Thread {
-                                                val ok = ShizukuHelper.setGameMode(targetPkg, m)
-                                                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                                    Toast.makeText(context, if (ok) "Đã đặt Game Mode: $l" else "Thất bại", Toast.LENGTH_SHORT).show()
-                                                }
-                                            }.start()
-                                        }
-                                        .padding(vertical = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(l, color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                    }
-                    Text("Tần số quét màn hình", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text("Tần số quét & Hiệu ứng toàn hệ thống", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(60 to "60Hz", 90 to "90Hz", 120 to "120Hz", 0 to "Mặc định").forEach { (hz, lbl) ->
+                        listOf(60 to "60Hz", 90 to "90Hz", 120 to "120Hz", 0 to "Auto").forEach { (hz, lbl) ->
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -409,18 +701,18 @@ fun GameHubTab(state: DeviceDashboardState) {
                                         Thread {
                                             val ok = ShizukuHelper.setPeakRefreshRate(hz)
                                             android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                                Toast.makeText(context, if (ok) "Đã đặt tần số quét: $lbl" else "Thất bại", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, if (ok) "Tần số quét: $lbl" else "Thất bại", Toast.LENGTH_SHORT).show()
                                             }
                                         }.start()
                                     }
-                                    .padding(vertical = 8.dp),
+                                    .padding(vertical = 7.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(lbl, color = CyanAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(
                             modifier = Modifier
@@ -431,14 +723,14 @@ fun GameHubTab(state: DeviceDashboardState) {
                                     Thread {
                                         ShizukuHelper.setAnimationScale("0")
                                         android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                            Toast.makeText(context, "Đã tắt hiệu ứng chuyển cảnh (0x)", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "Đã tắt hiệu ứng (0x)", Toast.LENGTH_SHORT).show()
                                         }
                                     }.start()
                                 }
-                                .padding(vertical = 8.dp),
+                                .padding(vertical = 7.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("Tắt hiệu ứng (0x)", color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Hiệu ứng 0x", color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                         Box(
                             modifier = Modifier
@@ -449,39 +741,197 @@ fun GameHubTab(state: DeviceDashboardState) {
                                     Thread {
                                         ShizukuHelper.setAnimationScale("1")
                                         android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                            Toast.makeText(context, "Đã khôi phục hiệu ứng (1x)", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "Khôi phục hiệu ứng (1x)", Toast.LENGTH_SHORT).show()
                                         }
                                     }.start()
                                 }
-                                .padding(vertical = 8.dp),
+                                .padding(vertical = 7.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("Khôi phục (1x)", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(EmeraldAccent.copy(alpha = 0.2f))
-                                .clickable {
-                                    Thread {
-                                        ShizukuHelper.trimBackgroundApps()
-                                        android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                            Toast.makeText(context, "Đã dọn tiến trình nền!", Toast.LENGTH_SHORT).show()
-                                        }
-                                    }.start()
-                                }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("Dọn RAM nền", color = EmeraldAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Khôi phục 1x", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
         }
 
-        // 4. So sánh 2 phiên chơi game (A/B Compare)
+        // 4. Nâng cao Kernel, Xung nhịp & Sạc Bypass (KHOÁ CHẶT - CHỈ MỞ KHI CÓ QUYỀN ROOT)
+        item {
+            val isRootUnlocked = rootState.hasRoot
+            BentoCard(
+                title = "Điều khiển Kernel & Sạc Bypass (Root Only)",
+                accent = if (isRootUnlocked) RoseAccent else AmberAccent,
+                badge = if (isRootUnlocked) "ĐÃ MỞ KHÓA ROOT" else "ĐÃ KHÓA 🔒"
+            ) {
+                if (!isRootUnlocked) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(AmberAccent.copy(alpha = 0.14f))
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Outlined.Lock, contentDescription = null, tint = AmberAccent, modifier = Modifier.size(22.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Tính năng bị khóa — Yêu cầu quyền Root (su uid=0)",
+                                color = AmberAccent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Shizuku (ADB) không đủ quyền ghi trực tiếp sysfs CPU Governor, trần xung nhịp, ZRAM Swappiness và Sạc nhánh (Bypass Charging).",
+                                color = TextSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            Toast.makeText(context, "Đang kiểm tra quyền Root (su)...", Toast.LENGTH_SHORT).show()
+                            refreshElevatedInfo()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = BentoCardAlt, contentColor = AmberAccent),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Kiểm tra & Mở khóa quyền Root", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+
+                Column(modifier = Modifier.alpha(if (isRootUnlocked) 1f else 0.35f)) {
+                    if (isRootUnlocked) {
+                        TelemetryRow("CPU Governor", rootState.governor, CyanAccent)
+                        TelemetryRow("Trần xung CPU", "${rootState.maxFreqPercent}%", EmeraldAccent)
+                        if (rootState.swappiness >= 0) {
+                            TelemetryRow("ZRAM Swappiness", "${rootState.swappiness}", VioletAccent)
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+
+                    Text("CPU Governor", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("schedutil" to "Schedutil", "performance" to "Performance", "powersave" to "Powersave").forEach { (g, lbl) ->
+                            val active = isRootUnlocked && rootState.governor.equals(g, true)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (active) RoseAccent.copy(alpha = 0.22f) else BentoCardAlt)
+                                    .clickable(enabled = isRootUnlocked) {
+                                        Thread {
+                                            ShizukuHelper.setRootCpuGovernor(g)
+                                            refreshElevatedInfo()
+                                        }.start()
+                                    }
+                                    .padding(vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(lbl, color = if (active) RoseAccent else TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("Khóa trần xung CPU (Chống nóng / Throttle)", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(100 to "100% Max", 85 to "85% Mát", 70 to "70% Tiết kiệm").forEach { (pct, lbl) ->
+                            val active = isRootUnlocked && kotlin.math.abs(rootState.maxFreqPercent - pct) <= 4
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (active) EmeraldAccent.copy(alpha = 0.22f) else BentoCardAlt)
+                                    .clickable(enabled = isRootUnlocked) {
+                                        Thread {
+                                            ShizukuHelper.setRootMaxFreqPercent(pct)
+                                            refreshElevatedInfo()
+                                        }.start()
+                                    }
+                                    .padding(vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(lbl, color = if (active) EmeraldAccent else TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("ZRAM Swappiness", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(60 to "60 (Ít nén)", 100 to "100 (Cân bằng)", 160 to "160 (Đa nhiệm)").forEach { (sw, lbl) ->
+                            val active = isRootUnlocked && rootState.swappiness == sw
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (active) VioletAccent.copy(alpha = 0.22f) else BentoCardAlt)
+                                    .clickable(enabled = isRootUnlocked) {
+                                        Thread {
+                                            ShizukuHelper.setRootSwappiness(sw)
+                                            refreshElevatedInfo()
+                                        }.start()
+                                    }
+                                    .padding(vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(lbl, color = if (active) VioletAccent else TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        enabled = isRootUnlocked && rootState.bypassSupported,
+                        onClick = {
+                            val nextBypass = !rootState.bypassActive
+                            Thread {
+                                val ok = ShizukuHelper.setRootBypassCharging(nextBypass)
+                                refreshElevatedInfo()
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    Toast.makeText(
+                                        context,
+                                        if (ok) {
+                                            if (nextBypass) "Đã BẬT Sạc nhánh (Bypass Charging)" else "Đã TẮT Sạc nhánh"
+                                        } else {
+                                            "Kernel không hỗ trợ node Sạc nhánh"
+                                        },
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }.start()
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isRootUnlocked && rootState.bypassActive) EmeraldAccent else BentoCardAlt,
+                            contentColor = if (isRootUnlocked && rootState.bypassActive) ObsidianBg else TextPrimary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Outlined.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = when {
+                                !isRootUnlocked -> "Sạc nhánh Bypass Charging (Đã khóa)"
+                                !rootState.bypassSupported -> "Bypass Charging (Máy không có node)"
+                                rootState.bypassActive -> "Bypass Charging: ĐANG BẬT (Bấm tắt)"
+                                else -> "Bật Sạc nhánh (Bypass Charging)"
+                            },
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        // 5. So sánh 2 phiên chơi game (A/B Compare)
         if (sessions.size >= 2) {
             item {
                 val safeA = compareIdxA.coerceIn(0, sessions.lastIndex)
@@ -558,7 +1008,7 @@ fun GameHubTab(state: DeviceDashboardState) {
             }
         }
 
-        // 5. Danh sách phiên chơi game & Xuất PNG Benchmark Card
+        // 6. Danh sách phiên chơi game & Xuất PNG Benchmark Card
         item {
             val sdf = remember { SimpleDateFormat("dd/MM HH:mm", Locale("vi", "VN")) }
             BentoCard(

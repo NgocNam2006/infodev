@@ -5,6 +5,8 @@ import android.content.pm.PackageManager
 import android.widget.Toast
 import rikka.shizuku.Shizuku
 import java.io.File
+import java.net.InetSocketAddress
+import java.net.Socket
 
 data class ElevatedDeviceIds(
     val fastbootSerial: String? = null,
@@ -33,6 +35,35 @@ object ShizukuHelper {
 
     fun hasRootBinary(): Boolean {
         return listOf("/system/bin/su", "/system/xbin/su", "/sbin/su", "/debug_ramdisk/su").any { File(it).exists() }
+    }
+
+    @Volatile
+    private var cachedRootVerified: Boolean? = null
+
+    fun hasVerifiedRootAccess(forceRecheck: Boolean = false): Boolean {
+        if (!forceRecheck && cachedRootVerified != null) return cachedRootVerified!!
+        if (!hasRootBinary()) {
+            cachedRootVerified = false
+            return false
+        }
+        val ok = runCatching {
+            val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", "id"))
+            val out = proc.inputStream.bufferedReader().use { it.readText() }
+            val exit = proc.waitFor()
+            exit == 0 && out.contains("uid=0")
+        }.getOrDefault(false)
+        cachedRootVerified = ok
+        return ok
+    }
+
+    fun runRootOnlyCommand(cmd: String): String? {
+        if (!hasVerifiedRootAccess()) return null
+        return runCatching {
+            val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
+            val out = proc.inputStream.bufferedReader().use { it.readText() }
+            val exit = proc.waitFor()
+            if (exit == 0) out else null
+        }.getOrNull()
     }
 
     fun requestPermission(context: Context, onRootIds: ((ElevatedDeviceIds) -> Unit)? = null) {
@@ -248,6 +279,183 @@ object ShizukuHelper {
         if (!hasPermission() && !hasRootBinary()) return false
         runElevatedCommand("am kill-all >/dev/null 2>&1")
         return true
+    }
+
+    fun setDndEnabled(enabled: Boolean): Boolean {
+        if (!hasPermission() && !hasRootBinary()) return false
+        val mode = if (enabled) "priority" else "off"
+        runElevatedCommand("cmd notification set_dnd $mode >/dev/null 2>&1")
+        return true
+    }
+
+    fun setBrightnessManualMode(manual: Boolean): Boolean {
+        if (!hasPermission() && !hasRootBinary()) return false
+        val mode = if (manual) "0" else "1"
+        runElevatedCommand("settings put system screen_brightness_mode $mode")
+        return true
+    }
+
+    fun setBackgroundRestricted(packages: List<String>, restrict: Boolean): Int {
+        if (!hasPermission() && !hasRootBinary()) return 0
+        val appOpsMode = if (restrict) "ignore" else "allow"
+        val bucket = if (restrict) "restricted" else "active"
+        var count = 0
+        packages.forEach { pkg ->
+            runElevatedCommand(
+                "cmd appops set $pkg RUN_IN_BACKGROUND $appOpsMode >/dev/null 2>&1; " +
+                "am set-standby-bucket $pkg $bucket >/dev/null 2>&1"
+            )
+            count++
+        }
+        return count
+    }
+
+    fun applyGameGraphicsConfig(packageName: String, downscaleRatio: Float, fps: Int = 0): Boolean {
+        if (!hasPermission() && !hasRootBinary()) return false
+        val fpsArg = if (fps > 0) "--fps $fps " else ""
+        val ratioStr = String.format(java.util.Locale.US, "%.2f", downscaleRatio.coerceIn(0.4f, 1.0f))
+        runElevatedCommand("cmd game set --mode 2 --downscale $ratioStr $fpsArg$packageName >/dev/null 2>&1")
+        return true
+    }
+
+    fun resetGameGraphicsConfig(packageName: String): Boolean {
+        if (!hasPermission() && !hasRootBinary()) return false
+        runElevatedCommand("cmd game reset $packageName >/dev/null 2>&1")
+        return true
+    }
+
+    fun compileGameProfile(packageName: String): Boolean {
+        if (!hasPermission() && !hasRootBinary()) return false
+        val out = runElevatedCommand("cmd package compile -m speed-profile -f $packageName 2>&1")
+        return out?.contains("Success", ignoreCase = true) == true
+    }
+
+    fun trimDeviceCaches(): Boolean {
+        if (!hasPermission() && !hasRootBinary()) return false
+        runElevatedCommand("pm trim-caches 1073741824 >/dev/null 2>&1")
+        return true
+    }
+
+    fun setPrivateDns(mode: String, specifier: String = ""): Boolean {
+        if (!hasPermission() && !hasRootBinary()) return false
+        if (mode == "hostname" && specifier.isNotBlank()) {
+            runElevatedCommand("settings put global private_dns_mode hostname; settings put global private_dns_specifier $specifier")
+        } else {
+            runElevatedCommand("settings put global private_dns_mode $mode")
+        }
+        return true
+    }
+
+    fun readPrivateDns(): String {
+        val out = runElevatedCommand("echo M=\$(settings get global private_dns_mode); echo S=\$(settings get global private_dns_specifier)") ?: return "Mặc định (Cần Shizuku)"
+        var m = ""
+        var s = ""
+        out.lines().forEach {
+            if (it.startsWith("M=")) m = it.substringAfter("M=").trim()
+            if (it.startsWith("S=")) s = it.substringAfter("S=").trim()
+        }
+        return when (m) {
+            "hostname" -> if (s.isNotEmpty() && s != "null") s else "hostname"
+            "off" -> "Tắt"
+            else -> "Tự động (Opportunistic)"
+        }
+    }
+
+    data class PingResult(val host: String, val label: String, val avgMs: Int, val jitterMs: Int)
+
+    fun measureTcpPing(host: String, label: String, port: Int = 53, samples: Int = 4): PingResult {
+        val times = mutableListOf<Long>()
+        repeat(samples) {
+            val t0 = System.nanoTime()
+            val ok = runCatching {
+                Socket().use { sock ->
+                    sock.connect(InetSocketAddress(host, port), 1500)
+                }
+                true
+            }.getOrDefault(false)
+            val dtMs = (System.nanoTime() - t0) / 1_000_000L
+            if (ok) times.add(dtMs.coerceAtLeast(1L))
+        }
+        if (times.isEmpty()) return PingResult(host, label, -1, 0)
+        val avg = times.average().toInt()
+        val jitter = if (times.size >= 2) (times.max() - times.min()).toInt() else 0
+        return PingResult(host, label, avg, jitter)
+    }
+
+    // --- Group 4: Root-Only Advanced Controls (STRICTLY LOCKED unless hasVerifiedRootAccess() == true) ---
+    data class RootControlState(
+        val hasRoot: Boolean = false,
+        val governor: String = "N/A",
+        val maxFreqPercent: Int = 100,
+        val bypassSupported: Boolean = false,
+        val bypassActive: Boolean = false,
+        val swappiness: Int = -1
+    )
+
+    fun readRootControlState(): RootControlState {
+        if (!hasVerifiedRootAccess(forceRecheck = true)) return RootControlState(hasRoot = false)
+        val script =
+            "GOV=\$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_governor 2>/dev/null); " +
+            "HWMAX=\$(cat /sys/devices/system/cpu/cpufreq/policy0/cpuinfo_max_freq 2>/dev/null); " +
+            "CURMAX=\$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null); " +
+            "PCT=100; [ -n \"\$HWMAX\" ] && [ \"\$HWMAX\" -gt 0 ] 2>/dev/null && [ -n \"\$CURMAX\" ] && PCT=\$((CURMAX * 100 / HWMAX)); " +
+            "BYP_SUP=0; BYP_ACT=0; " +
+            "if [ -w /sys/class/power_supply/battery/input_suspend ]; then BYP_SUP=1; [ \"\$(cat /sys/class/power_supply/battery/input_suspend 2>/dev/null)\" = '1' ] && BYP_ACT=1; " +
+            "elif [ -w /sys/class/power_supply/battery/charging_enabled ]; then BYP_SUP=1; [ \"\$(cat /sys/class/power_supply/battery/charging_enabled 2>/dev/null)\" = '0' ] && BYP_ACT=1; fi; " +
+            "SWAP=\$(cat /proc/sys/vm/swappiness 2>/dev/null); " +
+            "echo GOV=\$GOV; echo PCT=\$PCT; echo BYPSUP=\$BYP_SUP; echo BYPACT=\$BYP_ACT; echo SWAP=\$SWAP"
+        val out = runRootOnlyCommand(script) ?: return RootControlState(hasRoot = false)
+        val map = mutableMapOf<String, String>()
+        out.lines().forEach {
+            val idx = it.indexOf('=')
+            if (idx > 0) map[it.substring(0, idx).trim()] = it.substring(idx + 1).trim()
+        }
+        return RootControlState(
+            hasRoot = true,
+            governor = map["GOV"]?.ifEmpty { "schedutil" } ?: "schedutil",
+            maxFreqPercent = map["PCT"]?.toIntOrNull()?.coerceIn(30, 100) ?: 100,
+            bypassSupported = map["BYPSUP"] == "1",
+            bypassActive = map["BYPACT"] == "1",
+            swappiness = map["SWAP"]?.toIntOrNull() ?: -1
+        )
+    }
+
+    fun setRootCpuGovernor(gov: String): Boolean {
+        if (!hasVerifiedRootAccess()) return false
+        return runRootOnlyCommand(
+            "for p in /sys/devices/system/cpu/cpufreq/policy*; do echo $gov > \"\$p/scaling_governor\" 2>/dev/null; done; echo OK"
+        ) != null
+    }
+
+    fun setRootMaxFreqPercent(pct: Int): Boolean {
+        if (!hasVerifiedRootAccess()) return false
+        val safePct = pct.coerceIn(50, 100)
+        return runRootOnlyCommand(
+            "for p in /sys/devices/system/cpu/cpufreq/policy*; do " +
+            "HW=\$(cat \"\$p/cpuinfo_max_freq\" 2>/dev/null); " +
+            "if [ -n \"\$HW\" ] && [ \"\$HW\" -gt 0 ] 2>/dev/null; then " +
+            "TARGET=\$((HW * $safePct / 100)); " +
+            "BEST=''; for f in \$(cat \"\$p/scaling_available_frequencies\" 2>/dev/null); do [ \"\$f\" -le \"\$TARGET\" ] 2>/dev/null && BEST=\$f; done; " +
+            "[ -z \"\$BEST\" ] && BEST=\$TARGET; " +
+            "echo \"\$BEST\" > \"\$p/scaling_max_freq\" 2>/dev/null; fi; done; echo OK"
+        ) != null
+    }
+
+    fun setRootBypassCharging(enableBypass: Boolean): Boolean {
+        if (!hasVerifiedRootAccess()) return false
+        val suspendVal = if (enableBypass) "1" else "0"
+        val chargeEnabledVal = if (enableBypass) "0" else "1"
+        val res = runRootOnlyCommand(
+            "if [ -e /sys/class/power_supply/battery/input_suspend ]; then echo $suspendVal > /sys/class/power_supply/battery/input_suspend && echo OK; " +
+            "elif [ -e /sys/class/power_supply/battery/charging_enabled ]; then echo $chargeEnabledVal > /sys/class/power_supply/battery/charging_enabled && echo OK; fi"
+        )
+        return res?.contains("OK") == true
+    }
+
+    fun setRootSwappiness(value: Int): Boolean {
+        if (!hasVerifiedRootAccess()) return false
+        val v = value.coerceIn(10, 200)
+        return runRootOnlyCommand("echo $v > /proc/sys/vm/swappiness && echo OK")?.contains("OK") == true
     }
 
     fun readProcStatCpuLine(): String? {

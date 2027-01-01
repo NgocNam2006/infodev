@@ -52,6 +52,7 @@ class RefreshAllWidgetsAction : ActionCallback {
         TerminalWidget().updateAll(context)
         RamRingWidget().updateAll(context)
         BentoOverviewWidget().updateAll(context)
+        GameBoosterWidget().updateAll(context)
     }
 }
 

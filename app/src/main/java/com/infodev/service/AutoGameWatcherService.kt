@@ -13,6 +13,7 @@ import android.os.Looper
 import android.os.Process
 import android.provider.Settings
 import com.infodev.data.BatteryNetworkCollector
+import com.infodev.data.GameProfileManager
 import com.infodev.data.GameSessionManager
 import com.infodev.data.GameSuitePrefs
 import com.infodev.data.ShizukuHelper
@@ -55,11 +56,13 @@ class AutoGameWatcherService : Service() {
                         if (cfg.gamePackages.contains(fgPkg)) {
                             if (autoActivatedGame != fgPkg) {
                                 autoActivatedGame = fgPkg
+                                val profile = GameProfileManager.getProfile(this@AutoGameWatcherService, fgPkg)
+                                GameProfileManager.applyProfile(this@AutoGameWatcherService, profile)
                                 val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this@AutoGameWatcherService)
-                                if (canOverlay && !FloatingMonitorService.isRunning) {
+                                if (profile.autoHud && canOverlay && !FloatingMonitorService.isRunning) {
                                     startService(Intent(this@AutoGameWatcherService, FloatingMonitorService::class.java))
                                 }
-                                if (cfg.autoRecordSession && !GameSessionManager.isRecording) {
+                                if ((cfg.autoRecordSession || profile.autoRecord) && !GameSessionManager.isRecording) {
                                     val bat = BatteryNetworkCollector.collectBattery(this@AutoGameWatcherService)
                                     val label = runCatching {
                                         packageManager.getApplicationLabel(packageManager.getApplicationInfo(fgPkg, 0)).toString()
@@ -69,6 +72,7 @@ class AutoGameWatcherService : Service() {
                             }
                         } else if (autoActivatedGame != null && cfg.autoStopOnExit) {
                             autoActivatedGame = null
+                            GameProfileManager.restoreAfterGame(this@AutoGameWatcherService)
                             if (GameSessionManager.isRecording) {
                                 GameSessionManager.stopAndSave(this@AutoGameWatcherService)
                             }

@@ -55,30 +55,34 @@ jobs:
       - name: Build Signed Release APK
         run: |
           gradle assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.4.1.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.4.2.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v0.4.1-apk
-          path: InfoDev-v0.4.1.apk
+          name: InfoDev-v0.4.2-apk
+          path: InfoDev-v0.4.2.apk
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v0.4.1"
+          name: "InfoDev v0.4.2"
           body: |
-            ### InfoDev v0.4.1 (Game Suite Update)
-            1. **Tab mới: Game Hub & Benchmark**:
-               - **Auto Game Trigger & Launcher**: chọn danh sách game yêu thích, tự động bật Cửa sổ nổi HUD & ghi log khi mở game (qua Usage Access / Shizuku), tự dừng & lưu khi thoát game, hoặc mở nhanh 1 chạm từ InfoDev.
-               - **Tâm ngắm ảo (Crosshair Overlay)**: 3 kiểu (`Chữ thập`, `Chấm`, `Vòng + Chấm`), chọn màu & kích thước, xuyên cảm ứng không cản thao tác game, bật/tắt nhanh ngay trên HUD (`⌖`).
-               - **Hồ sơ hiệu năng (Shizuku / Root)**: đặt `Game Mode` (`Performance / Standard / Battery`), ép tần số quét (`60Hz / 90Hz / 120Hz`), tắt/bật hiệu ứng hệ thống (`0x / 1x`) và dọn RAM nền.
-            2. **Phân tích Frame Pacing, Thermal Throttling & Benchmark Card PNG**:
-               - Đo **Frame Time (ms)**, **Jitter (ms)**, đếm **Frame Drops**, chấm **Stability Score (%)** và phát hiện **Thermal Throttling** (kèm mốc nhiệt bắt đầu giảm xung).
-               - Thêm **Đồng hồ trận (`mm:ss`)** và cảnh báo **Pin yếu (<15%)** trên HUD.
-               - Thêm nút **Xuất ảnh kết quả trận game (PNG 1080×1380)** kèm biểu đồ FPS + Nhiệt độ và **So sánh 2 phiên (A/B Benchmark Compare)**.
-          files: InfoDev-v0.4.1.apk
+            ### InfoDev v0.4.2 (Game Management & Optimizer)
+            1. **Hồ sơ riêng cho từng Game (Per-Game Profile)**:
+               - Lưu cấu hình riêng cho mỗi game: Tần số quét (`Auto/60/90/120Hz`), `Game Mode`, **Độ phân giải Render Downscale** (`100% / 85% / 70%` qua `cmd game set`), Tắt hiệu ứng `0x`, **Không làm phiền (DND)**, **Khóa độ sáng**, Hạn chế MXH chạy ngầm, Tâm ngắm ảo, Tự bật HUD & Ghi log.
+               - **Tự động áp dụng khi vào game & Tự động hoàn tác** về trạng thái ban đầu khi thoát game.
+            2. **Tối ưu Đồ họa, Dung lượng & Mạng (Shizuku `uid=2000`)**:
+               - Nút **Biên dịch ART / Shader (`speed-profile`)** cho từng game để giảm khựng/stutter.
+               - Hiển thị dung lượng chi tiết **APK + Data + Cache**, nút **Dọn RAM + Cache (1GB)**.
+               - **Đo Ping & Jitter TCP** (Cloudflare, Google, AdGuard) và đổi nhanh **Private DNS** trước trận.
+            3. **Điều khiển Kernel & Sạc Bypass (Khóa 🔒 — Chỉ mở khi có quyền Root `su uid=0`)**:
+               - Xác thực chặt chẽ `su -c id` (`uid=0`); khi chưa Root toàn bộ mục này bị khóa.
+               - Khi có Root: cho phép đổi **CPU Governor** (`schedutil`/`performance`/`powersave`), **Khóa trần xung CPU** (`100%`/`85%`/`70%`), chỉnh **ZRAM Swappiness** và bật/tắt **Sạc nhánh (Bypass Charging)**.
+            4. **Widget mới: Bảng điều khiển Game Booster (4×2)**:
+               - Đặt ngoài màn hình chính để bật/tắt nhanh **HUD FPS**, bấm **Dọn RAM nền**, xem nhiệt độ/pin và mở nhanh top 3 game yêu thích (`Chơi + HUD`).
+          files: InfoDev-v0.4.2.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

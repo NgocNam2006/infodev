@@ -1,17 +1,26 @@
 package com.infodev.widget
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
@@ -28,8 +37,13 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import com.infodev.MainActivity
 import com.infodev.data.BatteryNetworkCollector
+import com.infodev.data.GameProfileManager
+import com.infodev.data.GameSessionManager
+import com.infodev.data.GameSuitePrefs
 import com.infodev.data.HardwareCollector
+import com.infodev.data.ShizukuHelper
 import com.infodev.data.SystemCollector
+import com.infodev.service.FloatingMonitorService
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -417,4 +431,143 @@ class BentoOverviewWidget : GlanceAppWidget() {
 
 class BentoOverviewWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = BentoOverviewWidget()
+}
+
+private val GamePkgParamKey = ActionParameters.Key<String>("game_pkg")
+
+class ToggleHudWidgetAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
+            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        } else {
+            if (FloatingMonitorService.isRunning) {
+                context.stopService(Intent(context, FloatingMonitorService::class.java))
+            } else {
+                context.startService(Intent(context, FloatingMonitorService::class.java))
+            }
+        }
+        GameBoosterWidget().updateAll(context)
+    }
+}
+
+class BoostRamWidgetAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val ok = ShizukuHelper.trimBackgroundApps()
+        ShizukuHelper.trimDeviceCaches()
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            Toast.makeText(
+                context,
+                if (ok) "InfoDev: Đã dọn RAM & Cache nền" else "Cần Shizuku/Root để dọn sâu RAM nền",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        GameBoosterWidget().updateAll(context)
+    }
+}
+
+class LaunchGameWidgetAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val pkg = parameters[GamePkgParamKey] ?: return
+        val profile = GameProfileManager.getProfile(context, pkg)
+        GameProfileManager.applyProfile(context, profile)
+
+        val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
+        if (profile.autoHud && canOverlay && !FloatingMonitorService.isRunning) {
+            context.startService(Intent(context, FloatingMonitorService::class.java))
+        }
+        if (profile.autoRecord && !GameSessionManager.isRecording) {
+            val bat = BatteryNetworkCollector.collectBattery(context)
+            val label = runCatching {
+                context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString()
+            }.getOrDefault(pkg)
+            GameSessionManager.startRecording(bat.percent, pkg, label)
+        }
+        val launch = context.packageManager.getLaunchIntentForPackage(pkg)
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(launch)
+        }
+        GameBoosterWidget().updateAll(context)
+    }
+}
+
+// 10. Widget Bảng điều khiển Game Booster (4x2)
+class GameBoosterWidget : GlanceAppWidget() {
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val hw = HardwareCollector.collect(context)
+        val bat = BatteryNetworkCollector.collectBattery(context)
+        val suite = GameSuitePrefs.load(context)
+        val hudRunning = FloatingMonitorService.isRunning
+        val pm = context.packageManager
+
+        val topGames = suite.gamePackages.take(3).map { pkg ->
+            val label = runCatching {
+                pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+            }.getOrDefault(pkg)
+            pkg to label
+        }
+
+        provideContent {
+            WidgetCard(
+                title = "Game Booster",
+                subtitle = "${String.format("%.1f°C", bat.temperatureC)} • ${bat.percent}%",
+                accent = WidgetEmerald
+            ) {
+                Row(modifier = GlanceModifier.fillMaxWidth()) {
+                    WidgetModuleTile(
+                        label = if (hudRunning) "HUD ĐANG BẬT" else "BẬT HUD FPS",
+                        value = if (hudRunning) "Bấm để tắt" else "Mở ngay",
+                        valueColor = if (hudRunning) WidgetRose else WidgetCyan,
+                        modifier = GlanceModifier
+                            .defaultWeight()
+                            .clickable(actionRunCallback<ToggleHudWidgetAction>())
+                    )
+                    Spacer(modifier = GlanceModifier.width(6.dp))
+                    WidgetModuleTile(
+                        label = "DỌN RAM NỀN",
+                        value = "RAM ${hw.ramPercent}%",
+                        valueColor = WidgetEmerald,
+                        modifier = GlanceModifier
+                            .defaultWeight()
+                            .clickable(actionRunCallback<BoostRamWidgetAction>())
+                    )
+                }
+                Spacer(modifier = GlanceModifier.height(6.dp))
+                if (topGames.isEmpty()) {
+                    WidgetModuleTile(
+                        label = "CHƯA CHỌN GAME",
+                        value = "Bấm để thêm game vào Game Hub",
+                        valueColor = WidgetMuted,
+                        modifier = GlanceModifier
+                            .fillMaxWidth()
+                            .clickable(actionStartActivity<MainActivity>())
+                    )
+                } else {
+                    Row(modifier = GlanceModifier.fillMaxWidth()) {
+                        topGames.forEachIndexed { idx, (pkg, name) ->
+                            if (idx > 0) Spacer(modifier = GlanceModifier.width(5.dp))
+                            WidgetModuleTile(
+                                label = "CHƠI + HUD",
+                                value = name.take(10),
+                                valueColor = WidgetAmber,
+                                modifier = GlanceModifier
+                                    .defaultWeight()
+                                    .clickable(
+                                        actionRunCallback<LaunchGameWidgetAction>(
+                                            actionParametersOf(GamePkgParamKey to pkg)
+                                        )
+                                    )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+class GameBoosterWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = GameBoosterWidget()
 }
