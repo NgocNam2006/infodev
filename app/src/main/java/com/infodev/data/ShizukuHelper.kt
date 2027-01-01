@@ -347,7 +347,7 @@ object ShizukuHelper {
     }
 
     fun readPrivateDns(): String {
-        val out = runElevatedCommand("echo M=\$(settings get global private_dns_mode); echo S=\$(settings get global private_dns_specifier)") ?: return "Mặc định (Cần Shizuku)"
+        val out = runElevatedCommand("echo M=\$(settings get global private_dns_mode); echo S=\$(settings get global private_dns_specifier)") ?: return "Cần Shizuku"
         var m = ""
         var s = ""
         out.lines().forEach {
@@ -355,9 +355,9 @@ object ShizukuHelper {
             if (it.startsWith("S=")) s = it.substringAfter("S=").trim()
         }
         return when (m) {
-            "hostname" -> if (s.isNotEmpty() && s != "null") s else "hostname"
+            "hostname" -> if (s.isNotEmpty() && s != "null") s else "Riêng tư"
             "off" -> "Tắt"
-            else -> "Tự động (Opportunistic)"
+            else -> "Tự động"
         }
     }
 

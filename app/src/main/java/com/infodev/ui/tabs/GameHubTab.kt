@@ -374,7 +374,7 @@ fun GameHubTab(state: DeviceDashboardState) {
         // 1. Auto Game Trigger, Per-Game Profile & Launcher
         item {
             BentoCard(
-                title = "Quản lý Game & Auto Trigger",
+                title = "Quản lý Game",
                 accent = EmeraldAccent,
                 badge = "${selectedGames.size} game"
             ) {
@@ -433,7 +433,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                     Text(game.name, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     val hzTxt = if (prof.refreshRateHz > 0) "${prof.refreshRateHz}Hz" else "Auto Hz"
                                     val dsTxt = "${(prof.downscaleRatio * 100).toInt()}%"
@@ -442,7 +442,9 @@ fun GameHubTab(state: DeviceDashboardState) {
                                         text = "$hzTxt • Render $dsTxt • ${prof.gameMode}$sizeTxt",
                                         color = CyanAccent,
                                         fontSize = 10.sp,
-                                        fontFamily = FontFamily.Monospace
+                                        fontFamily = FontFamily.Monospace,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -496,7 +498,7 @@ fun GameHubTab(state: DeviceDashboardState) {
         // 2. Tâm ngắm ảo & Chỉ số Game HUD
         item {
             BentoCard(
-                title = "Tâm ngắm ảo (Crosshair) & Chỉ số Game",
+                title = "Tâm ngắm & Chỉ số HUD",
                 accent = CyanAccent,
                 badge = if (hudCfg.crosshairEnabled) "BẬT" else "TẮT"
             ) {
@@ -570,11 +572,11 @@ fun GameHubTab(state: DeviceDashboardState) {
         item {
             val elevated = state.system.shizukuGranted
             BentoCard(
-                title = "Tối ưu Hệ thống, Cache & Ping Mạng",
+                title = "Tối ưu & Ping Mạng",
                 accent = CyanAccent,
-                badge = if (elevated) "SHIZUKU SẴN SÀNG" else "CẦN SHIZUKU"
+                badge = if (elevated) "Shizuku" else "Chưa cấp"
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = {
                             pingRunning = true
@@ -592,11 +594,12 @@ fun GameHubTab(state: DeviceDashboardState) {
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = BentoCardAlt, contentColor = CyanAccent),
                         shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Outlined.NetworkCheck, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (pingRunning) "Đang đo..." else "Đo Ping & Jitter", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(if (pingRunning) "Đang đo..." else "Đo Ping & Jitter", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                     Button(
                         onClick = {
@@ -614,11 +617,12 @@ fun GameHubTab(state: DeviceDashboardState) {
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = EmeraldAccent.copy(alpha = 0.2f), contentColor = EmeraldAccent),
                         shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Outlined.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Dọn RAM + Cache", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("Dọn RAM + Cache", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
 
@@ -640,9 +644,31 @@ fun GameHubTab(state: DeviceDashboardState) {
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Private DNS (Giảm lag phân giải tên miền)", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Text(currentDns, color = CyanAccent, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Private DNS (Giảm lag mạng)",
+                        color = TextSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    )
+                    Text(
+                        text = currentDns,
+                        color = CyanAccent,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -759,9 +785,9 @@ fun GameHubTab(state: DeviceDashboardState) {
         item {
             val isRootUnlocked = rootState.hasRoot
             BentoCard(
-                title = "Điều khiển Kernel & Sạc Bypass (Root Only)",
+                title = "Kernel & Bypass (Root)",
                 accent = if (isRootUnlocked) RoseAccent else AmberAccent,
-                badge = if (isRootUnlocked) "ĐÃ MỞ KHÓA ROOT" else "ĐÃ KHÓA 🔒"
+                badge = if (isRootUnlocked) "Root OK" else "Khóa 🔒"
             ) {
                 if (!isRootUnlocked) {
                     Row(
@@ -866,7 +892,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                     Text("ZRAM Swappiness", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(4.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(60 to "60 (Ít nén)", 100 to "100 (Cân bằng)", 160 to "160 (Đa nhiệm)").forEach { (sw, lbl) ->
+                        listOf(60 to "60 (Ít nén)", 100 to "100 (Vừa)", 160 to "160 (Nén)").forEach { (sw, lbl) ->
                             val active = isRootUnlocked && rootState.swappiness == sw
                             Box(
                                 modifier = Modifier
@@ -882,7 +908,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                     .padding(vertical = 7.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(lbl, color = if (active) VioletAccent else TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text(lbl, color = if (active) VioletAccent else TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                         }
                     }

@@ -123,7 +123,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class DrawerNavItem(val label: String, val icon: ImageVector)
+private data class DrawerNavItem(val label: String, val icon: ImageVector, val topBarTitle: String = label.substringBefore(" ("))
 
 @Composable
 fun MainScreen(vm: DeviceViewModel = viewModel()) {
@@ -158,10 +158,10 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
         DrawerNavItem("Cảm biến & Nhiệt độ", Icons.Outlined.Sensors),
         DrawerNavItem("Máy ảnh (${state.cameras.size})", Icons.Outlined.CameraAlt),
         DrawerNavItem("Ứng dụng (${state.appCounts.total})", Icons.Outlined.Apps),
-        DrawerNavItem("Kiểm tra & Cửa sổ nổi", Icons.Outlined.Build),
-        DrawerNavItem("Game Hub & Benchmark", Icons.Outlined.SportsEsports),
-        DrawerNavItem("Hệ thống & ROM", Icons.Outlined.SettingsSuggest),
-        DrawerNavItem("Copyright & Donate", Icons.Outlined.Copyright)
+        DrawerNavItem("Kiểm tra & Cửa sổ nổi", Icons.Outlined.Build, "Kiểm tra & HUD"),
+        DrawerNavItem("Game Hub & Benchmark", Icons.Outlined.SportsEsports, "Game Hub"),
+        DrawerNavItem("Hệ thống & ROM", Icons.Outlined.SettingsSuggest, "Hệ thống"),
+        DrawerNavItem("Copyright & Donate", Icons.Outlined.Copyright, "Bản quyền")
     )
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -301,7 +301,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = navItems.getOrNull(selectedTab)?.label?.substringBefore(" (") ?: "InfoDev",
+                                        text = navItems.getOrNull(selectedTab)?.topBarTitle ?: "InfoDev",
                                         color = TextPrimary,
                                         fontSize = 17.sp,
                                         fontWeight = FontWeight.ExtraBold,
@@ -316,11 +316,13 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                         border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                                     ) {
                                         Text(
-                                            text = "v0.4.2",
+                                            text = "v0.4.2.1",
                                             color = EmeraldAccent,
                                             fontSize = 10.sp,
                                             fontFamily = FontFamily.Monospace,
                                             fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false,
                                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                                         )
                                     }

@@ -123,7 +123,7 @@ fun BatteryTab(bat: BatteryInfo, currentHistory: List<Int>) {
 
         item {
             val healthBadge = if (bat.healthPercent > 0) "${bat.healthPercent}%" else bat.healthText
-            BentoCard(title = "Thông số & Sức khỏe pin", accent = EmeraldAccent, badge = healthBadge) {
+            BentoCard(title = "Sức khỏe pin", accent = EmeraldAccent, badge = healthBadge) {
                 TelemetryRow("Công nghệ", bat.technology)
                 TelemetryRow("Tình trạng", bat.healthText)
                 if (bat.healthPercent > 0) {

@@ -214,7 +214,7 @@ fun HardwareTestTab(currentBatPercent: Int = 0) {
         // Floating Overlay Monitor Pro
         item {
             BentoCard(
-                title = "Cửa sổ nổi Pro (Floating HUD)",
+                title = "Cửa sổ nổi Pro",
                 accent = CyanAccent,
                 badge = if (overlayRunning) "ĐANG BẬT" else "TẮT"
             ) {
@@ -352,7 +352,7 @@ fun HardwareTestTab(currentBatPercent: Int = 0) {
         // Game Session Profiler
         item {
             BentoCard(
-                title = "Ghi log phiên chơi game (Profiler)",
+                title = "Ghi log phiên game",
                 accent = VioletAccent,
                 badge = if (isRecording) "ĐANG GHI" else "${sessions.size} phiên"
             ) {
