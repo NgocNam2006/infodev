@@ -171,15 +171,94 @@ object ShizukuHelper {
         return if (digits.length >= 14) digits else null
     }
 
-    private const val GPU_LOAD_SCRIPT =
-        "for p in /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage /sys/class/misc/mali0/device/utilization /sys/module/ged/parameters/gpu_loading /sys/kernel/gpu/gpu_busy; do " +
-        "if [ -r \"\$p\" ]; then cat \"\$p\"; exit 0; fi; done; " +
-        "if [ -r /sys/class/kgsl/kgsl-3d0/gpubusy ]; then awk '{if(\$2>0) printf \"%d\", (\$1*100)/\$2}' /sys/class/kgsl/kgsl-3d0/gpubusy; fi"
+    data class OverlayMetrics(
+        val pageFlipCount: Long? = null,
+        val gpuLoadPercent: Int? = null
+    )
 
-    fun readGpuLoadPercent(): Int? {
-        // 1. Direct sysfs read first (works without Shizuku/Root on devices with readable sysfs)
+    private const val OVERLAY_METRICS_SCRIPT =
+        "echo FLIP=\$(service call SurfaceFlinger 1013 2>/dev/null | tr '\\n' ' '); " +
+        "G=''; " +
+        "for p in /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage /sys/class/kgsl/kgsl-3d0/devfreq/gpu_load /sys/class/misc/mali0/device/utilization /sys/module/ged/parameters/gpu_loading /sys/kernel/gpu/gpu_busy /sys/devices/platform/soc/*.qcom,kgsl-3d0/kgsl/kgsl-3d0/gpu_busy_percentage; do " +
+        "if [ -r \"\$p\" ]; then G=\$(cat \"\$p\" 2>/dev/null); [ -n \"\$G\" ] && break; fi; done; " +
+        "if [ -z \"\$G\" ] && [ -r /sys/class/kgsl/kgsl-3d0/gpubusy ]; then " +
+        "read B T < /sys/class/kgsl/kgsl-3d0/gpubusy 2>/dev/null; " +
+        "[ -n \"\$T\" ] && [ \"\$T\" -gt 0 ] 2>/dev/null && G=\$((B * 100 / T)); fi; " +
+        "if [ -z \"\$G\" ] && [ -r /sys/class/kgsl/kgsl-3d0/gpuclk ] && [ -r /sys/class/kgsl/kgsl-3d0/max_gpuclk ]; then " +
+        "C=\$(cat /sys/class/kgsl/kgsl-3d0/gpuclk 2>/dev/null); M=\$(cat /sys/class/kgsl/kgsl-3d0/max_gpuclk 2>/dev/null); " +
+        "[ -n \"\$M\" ] && [ \"\$M\" -gt 0 ] 2>/dev/null && G=\$((C * 100 / M)); fi; " +
+        "if [ -z \"\$G\" ] && [ -r /sys/class/kgsl/kgsl-3d0/clock_mhz ] && [ -r /sys/class/kgsl/kgsl-3d0/max_clock_mhz ]; then " +
+        "C=\$(cat /sys/class/kgsl/kgsl-3d0/clock_mhz 2>/dev/null); M=\$(cat /sys/class/kgsl/kgsl-3d0/max_clock_mhz 2>/dev/null); " +
+        "[ -n \"\$M\" ] && [ \"\$M\" -gt 0 ] 2>/dev/null && G=\$((C * 100 / M)); fi; " +
+        "if [ -z \"\$G\" ]; then for d in /sys/class/kgsl/kgsl-3d0/devfreq /sys/class/devfreq/*kgsl* /sys/class/devfreq/*gpu* /sys/class/devfreq/*mali*; do " +
+        "if [ -r \"\$d/cur_freq\" ] && [ -r \"\$d/max_freq\" ]; then " +
+        "C=\$(cat \"\$d/cur_freq\" 2>/dev/null); M=\$(cat \"\$d/max_freq\" 2>/dev/null); " +
+        "if [ -n \"\$M\" ] && [ \"\$M\" -gt 0 ] 2>/dev/null; then G=\$((C * 100 / M)); break; fi; fi; done; fi; " +
+        "echo GPU=\$G"
+
+    fun readOverlayMetrics(): OverlayMetrics {
+        // 1. Try direct sysfs GPU read first
+        val directGpu = readDirectGpuLoadPercent()
+
+        // 2. Elevated read via Shizuku or Root for SurfaceFlinger page-flip FPS + GPU sysfs
+        val out = when {
+            hasPermission() -> runCatching {
+                val method = Shizuku::class.java.getDeclaredMethod(
+                    "newProcess",
+                    Array<String>::class.java,
+                    Array<String>::class.java,
+                    String::class.java
+                ).apply { isAccessible = true }
+                val proc = method.invoke(null, arrayOf("sh", "-c", OVERLAY_METRICS_SCRIPT), null, null) as Process
+                val txt = proc.inputStream.bufferedReader().use { it.readText() }
+                proc.waitFor()
+                txt
+            }.getOrNull()
+            hasRootBinary() -> runCatching {
+                val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", OVERLAY_METRICS_SCRIPT))
+                val txt = proc.inputStream.bufferedReader().use { it.readText() }
+                proc.waitFor()
+                txt
+            }.getOrNull()
+            else -> null
+        }
+
+        if (out.isNullOrBlank()) {
+            return OverlayMetrics(pageFlipCount = null, gpuLoadPercent = directGpu)
+        }
+
+        var flipRaw = ""
+        var gpuRaw = ""
+        out.lines().forEach { line ->
+            when {
+                line.startsWith("FLIP=") -> flipRaw = line.substringAfter("FLIP=").trim()
+                line.startsWith("GPU=") -> gpuRaw = line.substringAfter("GPU=").trim()
+            }
+        }
+
+        val flipCount = parseSurfaceFlingerFlipCount(flipRaw)
+        val gpuPct = directGpu ?: Regex("\\d+").find(gpuRaw)?.value?.toIntOrNull()?.coerceIn(0, 100)
+        return OverlayMetrics(pageFlipCount = flipCount, gpuLoadPercent = gpuPct)
+    }
+
+    private fun parseSurfaceFlingerFlipCount(raw: String): Long? {
+        val parcelIdx = raw.indexOf("Parcel(")
+        if (parcelIdx < 0) return null
+        val sub = raw.substring(parcelIdx + 7)
+        val endIdx = sub.indexOf('\'').takeIf { it >= 0 } ?: sub.indexOf(')').takeIf { it >= 0 } ?: sub.length
+        val hexWords = Regex("\\b([0-9a-fA-F]{8})\\b")
+            .findAll(sub.substring(0, endIdx))
+            .map { it.groupValues[1] }
+            .toList()
+        if (hexWords.isEmpty()) return null
+        val target = if (hexWords.size >= 2 && hexWords[0] == "00000000") hexWords[1] else hexWords[0]
+        return target.toLongOrNull(16)
+    }
+
+    private fun readDirectGpuLoadPercent(): Int? {
         val directPaths = listOf(
             "/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage",
+            "/sys/class/kgsl/kgsl-3d0/devfreq/gpu_load",
             "/sys/class/misc/mali0/device/utilization",
             "/sys/module/ged/parameters/gpu_loading",
             "/sys/kernel/gpu/gpu_busy"
@@ -197,28 +276,11 @@ object ShizukuHelper {
                 if (total > 0L) return ((busy * 100L) / total).toInt().coerceIn(0, 100)
             }
         }
-        // 2. Elevated read via Shizuku or Root if available
-        val out = when {
-            hasPermission() -> runCatching {
-                val method = Shizuku::class.java.getDeclaredMethod(
-                    "newProcess",
-                    Array<String>::class.java,
-                    Array<String>::class.java,
-                    String::class.java
-                ).apply { isAccessible = true }
-                val proc = method.invoke(null, arrayOf("sh", "-c", GPU_LOAD_SCRIPT), null, null) as Process
-                val txt = proc.inputStream.bufferedReader().use { it.readText().trim() }
-                proc.waitFor()
-                txt
-            }.getOrNull()
-            hasRootBinary() -> runCatching {
-                val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", GPU_LOAD_SCRIPT))
-                val txt = proc.inputStream.bufferedReader().use { it.readText().trim() }
-                proc.waitFor()
-                txt
-            }.getOrNull()
-            else -> null
+        runCatching {
+            val cur = File("/sys/class/kgsl/kgsl-3d0/gpuclk").readText().trim().toLongOrNull() ?: 0L
+            val max = File("/sys/class/kgsl/kgsl-3d0/max_gpuclk").readText().trim().toLongOrNull() ?: 0L
+            if (max > 0L) return ((cur * 100L) / max).toInt().coerceIn(0, 100)
         }
-        return out?.let { Regex("\\d+").find(it)?.value?.toIntOrNull()?.coerceIn(0, 100) }
+        return null
     }
 }

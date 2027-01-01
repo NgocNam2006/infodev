@@ -38,18 +38,23 @@ class FloatingMonitorService : Service() {
     private var frameCount = 0
     private var lastFpsTimeNs = 0L
     @Volatile
-    private var currentFps = 0
+    private var choreographerFps = 0
+    @Volatile
+    private var choreographerActive = false
+    private var lastFlipCount: Long? = null
+    private var lastFlipTimeMs: Long = 0L
+    private var lastSfFps: Int? = null
 
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
-            if (!isRunning) return
+            if (!isRunning || !choreographerActive) return
             if (lastFpsTimeNs == 0L) {
                 lastFpsTimeNs = frameTimeNanos
             } else {
                 frameCount++
                 val diffNs = frameTimeNanos - lastFpsTimeNs
                 if (diffNs >= 500_000_000L) {
-                    currentFps = ((frameCount * 1_000_000_000L) / diffNs).toInt().coerceIn(0, 240)
+                    choreographerFps = ((frameCount * 1_000_000_000L) / diffNs).toInt().coerceIn(0, 240)
                     frameCount = 0
                     lastFpsTimeNs = frameTimeNanos
                 }
@@ -67,10 +72,42 @@ class FloatingMonitorService : Service() {
                 val zones = CameraSensorCollector.collectThermalZones(bat.temperatureC)
                 val cpuTemp = zones.firstOrNull { it.type.contains("CPU", true) }?.tempC ?: bat.temperatureC
                 val batTemp = bat.temperatureC
-                val gpuLoad = ShizukuHelper.readGpuLoadPercent()
+
+                val nowMs = System.currentTimeMillis()
+                val metrics = ShizukuHelper.readOverlayMetrics()
+                val flip = metrics.pageFlipCount
+                if (flip != null) {
+                    if (choreographerActive) {
+                        choreographerActive = false
+                        handler.post { Choreographer.getInstance().removeFrameCallback(frameCallback) }
+                    }
+                    val prevFlip = lastFlipCount
+                    val dtMs = nowMs - lastFlipTimeMs
+                    if (prevFlip != null && dtMs in 200L..5000L) {
+                        val delta = if (flip >= prevFlip) {
+                            flip - prevFlip
+                        } else {
+                            (0x1_0000_0000L - prevFlip) + flip
+                        }
+                        val sfFps = ((delta * 1000.0) / dtMs).toInt().coerceIn(0, 240)
+                        lastSfFps = sfFps
+                    }
+                    lastFlipCount = flip
+                    lastFlipTimeMs = nowMs
+                } else if (!choreographerActive) {
+                    choreographerActive = true
+                    handler.post { Choreographer.getInstance().postFrameCallback(frameCallback) }
+                }
+
+                val gpuLoad = metrics.gpuLoadPercent
                 val gpuText = if (gpuLoad != null) "${gpuLoad}%" else "N/A"
-                val fpsDisplay = if (currentFps > 0) currentFps else hw.screenRefreshRateHz.toInt()
-                val hud = "FPS $fpsDisplay • CPU ${hw.cpuLoadPercent}% (${String.format("%.0f°C", cpuTemp)}) • GPU $gpuText\n" +
+                val fpsText = when {
+                    lastSfFps != null -> "${lastSfFps}"
+                    flip != null -> "..."
+                    choreographerFps > 0 -> "$choreographerFps"
+                    else -> "${hw.screenRefreshRateHz.toInt()}"
+                }
+                val hud = "FPS $fpsText • CPU ${hw.cpuLoadPercent}% (${String.format("%.0f°C", cpuTemp)}) • GPU $gpuText\n" +
                     "RAM ${hw.ramPercent}% • PIN ${String.format("%.1f°C", batTemp)} • ${bat.currentMa}mA"
                 handler.post {
                     if (isRunning) {
@@ -169,13 +206,13 @@ class FloatingMonitorService : Service() {
         })
 
         windowManager?.addView(container, params)
-        Choreographer.getInstance().postFrameCallback(frameCallback)
         handler.post(updater)
     }
 
     override fun onDestroy() {
         super.onDestroy()
         isRunning = false
+        choreographerActive = false
         Choreographer.getInstance().removeFrameCallback(frameCallback)
         handler.removeCallbacks(updater)
         bgExecutor.shutdownNow()
