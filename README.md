@@ -1,4 +1,4 @@
-# InfoDev — Thông tin thiết bị (`v0.4.4.1`)
+# InfoDev — Thông tin thiết bị (`v0.4.4.2`)
 
 **InfoDev** (`com.infodev`) là ứng dụng Android Native viết bằng **Kotlin**, **Jetpack Compose (Material 3)** và **Jetpack Glance**, mang giao diện **Dark Bento Telemetry** hiện đại để theo dõi toàn diện phần cứng, hệ thống, ROM, cảm biến, nhiệt độ, pin, mạng, máy ảnh, ứng dụng, kiểm tra phần cứng và hỗ trợ **9 Widget màn hình chính dạng module**.
 
@@ -14,7 +14,8 @@
   5. **Mạng & SIM**: Wi-Fi (SSID, BSSID, tần số, kênh, chuẩn, DHCP, IPv4/IPv6) và Di động / Dual SIM.
   6. **Cảm biến & Nhiệt độ**: Toàn bộ cảm biến HAL + dữ liệu trực tiếp (`X/Y/Z`, `lux`, `°C`...) và **Thermal Zones** (`/sys/class/thermal/thermal_zone*`).
   7. **Máy ảnh**: Camera2 API + nhận diện **Quad-Bayer 4-in-1** (`50 MP`, `20 MP`...) tách rõ **Cảm biến gốc (Max Res)** và **Megapixel hiệu dụng**.
-  8. **Ứng dụng**: Danh sách ứng dụng đã cài, tìm kiếm theo tên/package, dung lượng APK và nút gạt **Hiện/Ẩn ứng dụng hệ thống**.
+  8. **Game Hub & Không gian trò chơi (Game Space)**: Tối ưu phân 3 tầng quyền rõ ràng (**Chuẩn** không cần Shizuku/Root: Độ sáng, Khóa sáng, Khóa xoay, DND, Tập trung 1 chạm, Ping 10 gói & Loss, Test I/O, Đo Touch Sampling Rate Hz; **Shizuku**: Boost ⚡, Mát máy, Fixed Perf, Wi-Fi Low-Latency, Tắt Blur, Render Downscale, Refresh Rate, ANGLE Driver, AOT; **Root 🔒**: Ultra Boost 🔥, CPU Governor, Trần xung, GPU Max Boost, I/O Scheduler, TCP BBR, Sạc Bypass), Hồ sơ từng game riêng và Tâm ngắm ảo / Floating HUD.
+  9. **Ứng dụng**: Danh sách ứng dụng đã cài, tìm kiếm theo tên/package, phân loại `GAME`, dung lượng APK và nút gạt **Hiện/Ẩn ứng dụng hệ thống**.
   9. **Kiểm tra & Cửa sổ nổi**: Test điểm chết màn hình, đa chạm (Multi-touch), rung, đèn pin, loa (880Hz), tiệm cận và **Cửa sổ nổi (Floating Monitor)** hiển thị `CPU % • °C • RAM % • mA`.
   10. **Hệ thống & ROM**: Nhận diện **ROM Stock** / **ROM Mod** (`hypervs`, `hyperur`, `projectryuu`, `xiaomi.eu`, `vsteam`...) kèm `(Base: <mã gốc>)`, kiểm tra Bootloader xuyên sâu (`cmdline`, `vbmeta`, `veritymode`, **Hardware Key Attestation TEE**) và **Serial Fastboot**.
   11. **Copyright & Donate**: Thông tin bản quyền, QR Donate MoMo (VietQR / Napas 247) và **GitHub OTA Updater** (đọc Markdown Changelog, tải APK và cài đặt trực tiếp).

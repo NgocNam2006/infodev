@@ -20,6 +20,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -27,6 +28,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import com.infodev.MainActivity
@@ -80,6 +82,15 @@ class GameSpaceOverlayService : Service() {
     private var rotationLocked = false
     private var touchBoostActive = false
     private var keepScreenOn = false
+    private var brightnessPercent = 60
+    private var showTouchTestPad = false
+    private var touchTestHz = 0
+    private var touchTestPeakHz = 0
+    private var touchPrevNs = 0L
+    private var inlinePingText = "10 gói + Loss %"
+    private var inlinePingRunning = false
+    private var inlineIoText = "Đo đọc MB/s"
+    private var inlineIoRunning = false
     private var shizukuReady = false
     private var rootVerified = false
     private var rootState = ShizukuHelper.RootControlState()
@@ -361,6 +372,10 @@ class GameSpaceOverlayService : Service() {
         if (!bgExecutor.isShutdown) {
             runCatching {
                 bgExecutor.execute {
+                    dndActive = ShizukuHelper.isDndActive(this@GameSpaceOverlayService)
+                    brightnessLocked = ShizukuHelper.isBrightnessManual(this@GameSpaceOverlayService)
+                    rotationLocked = ShizukuHelper.isRotationLocked(this@GameSpaceOverlayService)
+                    brightnessPercent = ShizukuHelper.readScreenBrightnessPercent(this@GameSpaceOverlayService)
                     shizukuReady = ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()
                     rootVerified = ShizukuHelper.hasVerifiedRootAccess(forceRecheck = true)
                     if (rootVerified) rootState = ShizukuHelper.readRootControlState()
@@ -468,12 +483,131 @@ class GameSpaceOverlayService : Service() {
     private fun renderActiveTabContent() {
         val container = tabContentContainer ?: return
         container.removeAllViews()
+        if (showTouchTestPad) {
+            buildTouchTestPad(container)
+            updateLiveStatsUi()
+            return
+        }
         when (activeTab) {
             0 -> buildToolsTab(container)
             1 -> buildOptimizeTab(container)
             2 -> buildGamesTab(container)
         }
         updateLiveStatsUi()
+    }
+
+    private fun buildTouchTestPad(root: LinearLayout) {
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(8))
+        }
+        header.addView(
+            TextView(this).apply {
+                text = "Đo Touch Sampling Rate [Chuẩn]"
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor("#00E5FF"))
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) }
+        )
+        header.addView(
+            TextView(this).apply {
+                text = "✕ Quay lại"
+                textSize = 11f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor("#F8FAFC"))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#334155"))
+                    cornerRadius = dpf(8f)
+                }
+                setPadding(dp(10), dp(5), dp(10), dp(5))
+                setOnClickListener {
+                    showTouchTestPad = false
+                    renderActiveTabContent()
+                }
+            }
+        )
+        root.addView(header)
+
+        val readout = TextView(this).apply {
+            text = "Hiện tại: $touchTestHz Hz  •  Đỉnh: $touchTestPeakHz Hz"
+            textSize = 13f
+            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextColor(Color.parseColor("#10B981"))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        root.addView(readout)
+
+        val pad = TextView(this).apply {
+            text = "Vuốt ngón tay liên tục trong vùng này\nđể đo tốc độ lấy mẫu cảm ứng thực tế (Hz)"
+            textSize = 11.5f
+            setTextColor(Color.parseColor("#94A3B8"))
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#990F172A"))
+                cornerRadius = dpf(16f)
+                setStroke(dp(1), Color.parseColor("#6600E5FF"))
+            }
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setOnTouchListener { v, event ->
+                v.parent?.requestDisallowInterceptTouchEvent(true)
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        touchPrevNs = event.eventTime * 1_000_000L
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val hCount = event.historySize
+                        for (h in 0 until hCount) {
+                            val tNs = event.getHistoricalEventTime(h) * 1_000_000L
+                            val dtNs = tNs - touchPrevNs
+                            if (dtNs in 1_000_000L..120_000_000L) {
+                                val inst = (1_000_000_000.0 / dtNs).toInt().coerceIn(30, 1000)
+                                touchTestHz = ((touchTestHz * 3) + inst) / 4
+                                if (touchTestHz > touchTestPeakHz) touchTestPeakHz = touchTestHz
+                            }
+                            touchPrevNs = tNs
+                        }
+                        val nowNs = event.eventTime * 1_000_000L
+                        val dtNs = nowNs - touchPrevNs
+                        if (dtNs in 1_000_000L..120_000_000L) {
+                            val inst = (1_000_000_000.0 / dtNs).toInt().coerceIn(30, 1000)
+                            touchTestHz = if (touchTestHz == 0) inst else ((touchTestHz * 3) + inst) / 4
+                            if (touchTestHz > touchTestPeakHz) touchTestPeakHz = touchTestHz
+                        }
+                        touchPrevNs = nowNs
+                        readout.text = "Hiện tại: $touchTestHz Hz  •  Đỉnh: $touchTestPeakHz Hz"
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        v.parent?.requestDisallowInterceptTouchEvent(false)
+                    }
+                }
+                true
+            }
+        }
+        root.addView(pad, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(220)).apply { bottomMargin = dp(8) })
+
+        val resetBtn = TextView(this).apply {
+            text = "Đặt lại đỉnh (Reset Peak)"
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#CBD5E1"))
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#1E293B"))
+                cornerRadius = dpf(10f)
+            }
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setOnClickListener {
+                touchTestHz = 0
+                touchTestPeakHz = 0
+                readout.text = "Hiện tại: 0 Hz  •  Đỉnh: 0 Hz"
+            }
+        }
+        root.addView(resetBtn)
     }
 
     private fun buildToolsTab(root: LinearLayout) {
@@ -749,33 +883,116 @@ class GameSpaceOverlayService : Service() {
         )
         root.addView(row2, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
 
-        // Bottom 4-Action Quick Bar
-        val bottomRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        bottomRow.addView(makeQuickAction("Khóa sáng\n[Chuẩn]", brightnessLocked) {
-            val next = !brightnessLocked
-            if (bgExecutor.isShutdown) return@makeQuickAction
-            bgExecutor.execute {
-                val res = ShizukuHelper.setBrightnessManualStandardOrElevated(this@GameSpaceOverlayService, next)
-                handler.post {
-                    when (res) {
-                        1 -> {
-                            brightnessLocked = next
-                            toast(if (next) "Đã khóa sáng thủ công" else "Đã bật sáng tự động")
-                            renderActiveTabContent()
-                        }
-                        -1 -> {
-                            closePanel(restoreHandle = true)
-                            toast("Vui lòng bật Sửa đổi cài đặt hệ thống cho InfoDev")
-                            runCatching {
-                                startActivity(
-                                    Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))
-                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
+        // Brightness Quick Bar [Chuẩn]
+        val brightCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#B3161E2E"))
+                cornerRadius = dpf(12f)
+                setStroke(1, Color.parseColor("#20FFFFFF"))
+            }
+            setPadding(dp(10), dp(7), dp(10), dp(6))
+        }
+        val brightTop = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val tvBrightVal = TextView(this).apply {
+            text = "Độ sáng: $brightnessPercent% [Chuẩn]"
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#F1F5F9"))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        brightTop.addView(tvBrightVal, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        brightTop.addView(TextView(this).apply {
+            text = if (brightnessLocked) "Khóa sáng ✓" else "Khóa sáng"
+            textSize = 10f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor(if (brightnessLocked) "#10B981" else "#94A3B8"))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor(if (brightnessLocked) "#14332B" else "#0F172A"))
+                cornerRadius = dpf(8f)
+                setStroke(1, Color.parseColor(if (brightnessLocked) "#8010B981" else "#26FFFFFF"))
+            }
+            setPadding(dp(7), dp(3), dp(7), dp(3))
+            maxLines = 1
+            setOnClickListener {
+                val next = !brightnessLocked
+                if (bgExecutor.isShutdown) return@setOnClickListener
+                bgExecutor.execute {
+                    val res = ShizukuHelper.setBrightnessManualStandardOrElevated(this@GameSpaceOverlayService, next)
+                    handler.post {
+                        when (res) {
+                            1 -> {
+                                brightnessLocked = next
+                                toast(if (next) "Đã khóa sáng thủ công" else "Đã bật sáng tự động")
+                                renderActiveTabContent()
+                            }
+                            -1 -> {
+                                closePanel(restoreHandle = true)
+                                toast("Vui lòng bật Sửa đổi cài đặt hệ thống cho InfoDev")
+                                runCatching {
+                                    startActivity(
+                                        Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
+        })
+        brightCard.addView(brightTop)
+
+        val seek = SeekBar(this).apply {
+            max = 100
+            progress = brightnessPercent.coerceIn(5, 100)
+            progressDrawable.setColorFilter(Color.parseColor("#00E5FF"), android.graphics.PorterDuff.Mode.SRC_IN)
+            thumb.setColorFilter(Color.parseColor("#00E5FF"), android.graphics.PorterDuff.Mode.SRC_IN)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    val pct = progress.coerceIn(5, 100)
+                    brightnessPercent = pct
+                    tvBrightVal.text = "Độ sáng: $pct% [Chuẩn]"
+                }
+
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    val pct = brightnessPercent.coerceIn(5, 100)
+                    if (bgExecutor.isShutdown) return
+                    bgExecutor.execute {
+                        val res = ShizukuHelper.setScreenBrightnessPercentStandardOrElevated(this@GameSpaceOverlayService, pct)
+                        handler.post {
+                            if (res == 1) {
+                                brightnessLocked = true
+                            } else if (res == -1) {
+                                closePanel(restoreHandle = true)
+                                toast("Vui lòng bật Sửa đổi cài đặt hệ thống cho InfoDev")
+                                runCatching {
+                                    startActivity(
+                                        Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            })
+        }
+        brightCard.addView(seek, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+        root.addView(brightCard, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
+
+        // Bottom 4-Action Quick Bar
+        val bottomRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        bottomRow.addView(makeQuickAction("Đo Touch Hz\n[Chuẩn]", false) {
+            showTouchTestPad = true
+            renderActiveTabContent()
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
 
         bottomRow.addView(makeQuickAction("Chụp MH\n[Shizuku]", false) {
@@ -817,6 +1034,167 @@ class GameSpaceOverlayService : Service() {
     }
 
     private fun buildOptimizeTab(root: LinearLayout) {
+        // Section 0: Standard Android Optimizations (NO Shizuku / Root required)
+        root.addView(makeSectionHeader("TỐI ƯU CHUẨN (KHÔNG SHIZUKU)", "Sẵn sàng ✓", "#10B981"))
+
+        val stdRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        stdRow1.addView(
+            makeToolTile(
+                "Tập trung 1 chạm",
+                "DND + Khóa sáng + Xoay",
+                dndActive && brightnessLocked && rotationLocked,
+                "Chuẩn"
+            ) {
+                if (bgExecutor.isShutdown) return@makeToolTile
+                bgExecutor.execute {
+                    val r1 = ShizukuHelper.setDndStandardOrElevated(this@GameSpaceOverlayService, true)
+                    val r2 = ShizukuHelper.setBrightnessManualStandardOrElevated(this@GameSpaceOverlayService, true)
+                    val r3 = ShizukuHelper.setLockRotationStandardOrElevated(this@GameSpaceOverlayService, true)
+                    handler.post {
+                        if (r1 == 1) dndActive = true
+                        if (r2 == 1) brightnessLocked = true
+                        if (r3 == 1) rotationLocked = true
+                        if (r1 == -1) {
+                            closePanel(restoreHandle = true)
+                            toast("Vui lòng cấp quyền Không làm phiền (DND) cho InfoDev")
+                            runCatching {
+                                startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }
+                        } else if (r2 == -1 || r3 == -1) {
+                            closePanel(restoreHandle = true)
+                            toast("Vui lòng bật Sửa đổi cài đặt hệ thống cho InfoDev")
+                            runCatching {
+                                startActivity(
+                                    Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        } else {
+                            toast("Đã bật Tập trung: DND + Khóa sáng + Khóa xoay!")
+                            renderActiveTabContent()
+                        }
+                    }
+                }
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+        )
+        stdRow1.addView(
+            makeToolTile("Khóa xoay MH", if (rotationLocked) "Đang khóa xoay" else "Cố định hướng", rotationLocked, "Chuẩn") {
+                val next = !rotationLocked
+                if (bgExecutor.isShutdown) return@makeToolTile
+                bgExecutor.execute {
+                    val res = ShizukuHelper.setLockRotationStandardOrElevated(this@GameSpaceOverlayService, next)
+                    handler.post {
+                        when (res) {
+                            1 -> {
+                                rotationLocked = next
+                                toast(if (next) "Đã khóa xoay màn hình" else "Đã mở tự động xoay")
+                                renderActiveTabContent()
+                            }
+                            -1 -> {
+                                closePanel(restoreHandle = true)
+                                toast("Vui lòng bật Sửa đổi cài đặt hệ thống cho InfoDev")
+                                runCatching {
+                                    startActivity(
+                                        Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        root.addView(stdRow1, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
+
+        val stdRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        stdRow2.addView(
+            makeToolTile(
+                "Ping & Loss",
+                if (inlinePingRunning) "Đang đo 10 gói..." else inlinePingText,
+                false,
+                "Chuẩn"
+            ) {
+                if (inlinePingRunning || bgExecutor.isShutdown) return@makeToolTile
+                inlinePingRunning = true
+                renderActiveTabContent()
+                bgExecutor.execute {
+                    val p = ShizukuHelper.measureTcpPing("1.1.1.1", "Cloudflare", 53, 10)
+                    handler.post {
+                        inlinePingRunning = false
+                        inlinePingText = if (p.avgMs >= 0) "${p.avgMs}ms • Loss ${p.lossPercent}%" else "Timeout (100% loss)"
+                        renderActiveTabContent()
+                    }
+                }
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+        )
+        stdRow2.addView(
+            makeToolTile(
+                "Tốc độ Đọc I/O",
+                if (inlineIoRunning) "Đang test I/O..." else inlineIoText,
+                false,
+                "Chuẩn"
+            ) {
+                if (inlineIoRunning || bgExecutor.isShutdown) return@makeToolTile
+                inlineIoRunning = true
+                renderActiveTabContent()
+                bgExecutor.execute {
+                    val mbps = ShizukuHelper.measureStorageReadMbps(this@GameSpaceOverlayService)
+                    handler.post {
+                        inlineIoRunning = false
+                        inlineIoText = String.format("%.0f MB/s", mbps)
+                        renderActiveTabContent()
+                    }
+                }
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        root.addView(stdRow2, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
+
+        val stdRow3 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        stdRow3.addView(
+            makeToolTile(
+                "Đo Touch Rate",
+                if (touchTestPeakHz > 0) "Đỉnh: $touchTestPeakHz Hz" else "Chạm để test Hz",
+                false,
+                "Chuẩn"
+            ) {
+                showTouchTestPad = true
+                renderActiveTabContent()
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+        )
+        stdRow3.addView(
+            makeToolTile("Khóa sáng", if (brightnessLocked) "Sáng thủ công ✓" else "Tắt tự động sáng", brightnessLocked, "Chuẩn") {
+                val next = !brightnessLocked
+                if (bgExecutor.isShutdown) return@makeToolTile
+                bgExecutor.execute {
+                    val res = ShizukuHelper.setBrightnessManualStandardOrElevated(this@GameSpaceOverlayService, next)
+                    handler.post {
+                        if (res == 1) {
+                            brightnessLocked = next
+                            toast(if (next) "Đã khóa sáng thủ công" else "Đã bật sáng tự động")
+                            renderActiveTabContent()
+                        } else if (res == -1) {
+                            closePanel(restoreHandle = true)
+                            toast("Vui lòng bật Sửa đổi cài đặt hệ thống cho InfoDev")
+                            runCatching {
+                                startActivity(
+                                    Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        root.addView(stdRow3, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+
         // Section 1: Shizuku Comprehensive Optimizations
         root.addView(makeSectionHeader("TỐI ƯU QUA SHIZUKU", if (shizukuReady) "Sẵn sàng ✓" else "Cần Shizuku", "#00E5FF"))
 
@@ -912,30 +1290,17 @@ class GameSpaceOverlayService : Service() {
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
         )
         rowD.addView(
-            makeToolTile("Khóa xoay MH", if (rotationLocked) "Đang khóa xoay" else "Giữ cố định hướng", rotationLocked, "Chuẩn") {
-                val next = !rotationLocked
-                if (bgExecutor.isShutdown) return@makeToolTile
-                bgExecutor.execute {
-                    val res = ShizukuHelper.setLockRotationStandardOrElevated(this@GameSpaceOverlayService, next)
-                    handler.post {
-                        when (res) {
-                            1 -> {
-                                rotationLocked = next
-                                toast(if (next) "Đã khóa xoay màn hình" else "Đã mở tự động xoay")
-                                renderActiveTabContent()
-                            }
-                            -1 -> {
-                                closePanel(restoreHandle = true)
-                                toast("Vui lòng bật Sửa đổi cài đặt hệ thống cho InfoDev")
-                                runCatching {
-                                    startActivity(
-                                        Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }
-                            }
-                        }
-                    }
+            makeToolTile("Kịch bản Mát máy", "60Hz + Tắt Blur + DND", false, "Shizuku") {
+                runShizukuAction("Đã kích hoạt kịch bản Mát máy!") {
+                    ShizukuHelper.setPeakRefreshRate(60)
+                    ShizukuHelper.setFixedPerformanceMode(false)
+                    ShizukuHelper.setDisableWindowBlurs(true)
+                    ShizukuHelper.setDndStandardOrElevated(this@GameSpaceOverlayService, true)
+                    ShizukuHelper.trimBackgroundApps()
+                    blurDisabled = true
+                    fixedPerfActive = false
+                    dndActive = true
+                    handler.post { renderActiveTabContent() }
                 }
             },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)

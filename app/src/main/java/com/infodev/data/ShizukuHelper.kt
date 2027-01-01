@@ -358,6 +358,57 @@ object ShizukuHelper {
         return -1
     }
 
+    fun readScreenBrightnessPercent(context: Context): Int {
+        val raw = runCatching {
+            Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+        }.getOrDefault(128)
+        return ((raw.coerceIn(10, 255) * 100) / 255).coerceIn(5, 100)
+    }
+
+    fun setScreenBrightnessPercentStandardOrElevated(context: Context, percent: Int): Int {
+        val value255 = ((percent.coerceIn(5, 100) * 255) / 100).coerceIn(10, 255)
+        if (hasPermission() || hasVerifiedRootAccess()) {
+            runElevatedCommand(
+                "settings put system screen_brightness_mode 0; " +
+                "settings put system screen_brightness $value255"
+            )
+            return 1
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.System.canWrite(context)) {
+            runCatching {
+                Settings.System.putInt(
+                    context.contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                )
+                Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, value255)
+            }
+            return 1
+        }
+        return -1
+    }
+
+    fun isDndActive(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            val filter = nm?.currentInterruptionFilter ?: NotificationManager.INTERRUPTION_FILTER_ALL
+            return filter != NotificationManager.INTERRUPTION_FILTER_ALL
+        }
+        return false
+    }
+
+    fun isBrightnessManual(context: Context): Boolean {
+        return runCatching {
+            Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, 1) == 0
+        }.getOrDefault(false)
+    }
+
+    fun isRotationLocked(context: Context): Boolean {
+        return runCatching {
+            Settings.System.getInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 1) == 0
+        }.getOrDefault(false)
+    }
+
     fun setBackgroundRestricted(packages: List<String>, restrict: Boolean): Int {
         if (!hasPermission() && !hasRootBinary()) return 0
         val appOpsMode = if (restrict) "ignore" else "allow"

@@ -5,8 +5,10 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,7 +60,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -66,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.infodev.data.AppStorageBreakdown
 import com.infodev.data.FloatingHudPrefs
 import com.infodev.data.GameCardExporter
@@ -120,6 +125,18 @@ fun GameHubTab(state: DeviceDashboardState) {
     var ioRunning by remember { mutableStateOf(false) }
     var rootState by remember { mutableStateOf(ShizukuHelper.RootControlState(hasRoot = false)) }
     var gameSpaceRunning by remember { mutableStateOf(GameSpaceOverlayService.isRunning) }
+
+    var stdDndActive by remember { mutableStateOf(ShizukuHelper.isDndActive(context)) }
+    var stdBrightManual by remember { mutableStateOf(ShizukuHelper.isBrightnessManual(context)) }
+    var stdRotLocked by remember { mutableStateOf(ShizukuHelper.isRotationLocked(context)) }
+    var stdBrightPercent by remember { mutableIntStateOf(ShizukuHelper.readScreenBrightnessPercent(context)) }
+    var showTouchRateDialog by remember { mutableStateOf(false) }
+
+    var shizBlurDisabled by remember { mutableStateOf(false) }
+    var shizFixedPerf by remember { mutableStateOf(false) }
+    var shizWifiLl by remember { mutableStateOf(false) }
+    var shizSyncPaused by remember { mutableStateOf(false) }
+    var shizTouchBoost by remember { mutableStateOf(false) }
 
     fun refreshElevatedInfo() {
         Thread {
@@ -262,6 +279,93 @@ fun GameHubTab(state: DeviceDashboardState) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Xong (${suiteCfg.gamePackages.size} game)", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+
+    if (showTouchRateDialog) {
+        var touchPoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
+        var touchHz by remember { mutableIntStateOf(0) }
+        var peakTouchHz by remember { mutableIntStateOf(0) }
+        Dialog(
+            onDismissRequest = { showTouchRateDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(ObsidianBg)
+                    .pointerInput(Unit) {
+                        var windowStartNs = 0L
+                        var eventCount = 0
+                        awaitEachGesture {
+                            while (true) {
+                                val ev = awaitPointerEvent()
+                                touchPoints = ev.changes.filter { it.pressed }.map { it.position }
+                                if (touchPoints.isNotEmpty()) {
+                                    val nowNs = System.nanoTime()
+                                    if (windowStartNs == 0L) {
+                                        windowStartNs = nowNs
+                                        eventCount = 1
+                                    } else {
+                                        eventCount++
+                                        val diffNs = nowNs - windowStartNs
+                                        if (diffNs >= 400_000_000L) {
+                                            val hz = ((eventCount * 1_000_000_000L) / diffNs).toInt().coerceIn(0, 1000)
+                                            touchHz = hz
+                                            if (hz > peakTouchHz) peakTouchHz = hz
+                                            windowStartNs = nowNs
+                                            eventCount = 0
+                                        }
+                                    }
+                                } else {
+                                    windowStartNs = 0L
+                                    eventCount = 0
+                                }
+                            }
+                        }
+                    }
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    touchPoints.forEach { pt ->
+                        drawCircle(color = CyanAccent.copy(alpha = 0.25f), radius = 90f, center = pt)
+                        drawCircle(color = CyanAccent, radius = 32f, center = pt)
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Touch Sampling Rate",
+                            color = CyanAccent,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Hiện tại: $touchHz Hz • Đỉnh: $peakTouchHz Hz",
+                            color = EmeraldAccent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Text(
+                            text = "Vuốt liên tục để đo tần số lấy mẫu cảm ứng (Chuẩn).",
+                            color = TextSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Button(
+                        onClick = { showTouchRateDialog = false },
+                        colors = ButtonDefaults.buttonColors(containerColor = BentoCardAlt, contentColor = TextPrimary)
+                    ) {
+                        Text("Đóng")
+                    }
                 }
             }
         }
@@ -705,8 +809,150 @@ fun GameHubTab(state: DeviceDashboardState) {
             BentoCard(
                 title = "Tối ưu & Ping Mạng",
                 accent = CyanAccent,
-                badge = if (elevated) "Shizuku" else "Chưa cấp"
+                badge = if (elevated) "Shizuku" else "Chuẩn ✓"
             ) {
+                Text(
+                    text = "Tối ưu Chuẩn (Không cần Shizuku / Root)",
+                    color = EmeraldAccent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        Triple("DND", stdDndActive) {
+                            val next = !stdDndActive
+                            Thread {
+                                val res = ShizukuHelper.setDndStandardOrElevated(context, next)
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    when (res) {
+                                        1 -> {
+                                            stdDndActive = next
+                                            Toast.makeText(context, if (next) "Đã bật DND" else "Đã tắt DND", Toast.LENGTH_SHORT).show()
+                                        }
+                                        -1 -> {
+                                            Toast.makeText(context, "Vui lòng cấp quyền DND cho InfoDev", Toast.LENGTH_LONG).show()
+                                            runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
+                                        }
+                                    }
+                                }
+                            }.start()
+                        },
+                        Triple("Khóa sáng", stdBrightManual) {
+                            val next = !stdBrightManual
+                            Thread {
+                                val res = ShizukuHelper.setBrightnessManualStandardOrElevated(context, next)
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    when (res) {
+                                        1 -> {
+                                            stdBrightManual = next
+                                            Toast.makeText(context, if (next) "Đã khóa sáng thủ công" else "Đã bật sáng tự động", Toast.LENGTH_SHORT).show()
+                                        }
+                                        -1 -> {
+                                            Toast.makeText(context, "Vui lòng cấp quyền Sửa đổi cài đặt hệ thống", Toast.LENGTH_LONG).show()
+                                            runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}"))) }
+                                        }
+                                    }
+                                }
+                            }.start()
+                        },
+                        Triple("Khóa xoay", stdRotLocked) {
+                            val next = !stdRotLocked
+                            Thread {
+                                val res = ShizukuHelper.setLockRotationStandardOrElevated(context, next)
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    when (res) {
+                                        1 -> {
+                                            stdRotLocked = next
+                                            Toast.makeText(context, if (next) "Đã khóa xoay màn hình" else "Đã mở tự xoay", Toast.LENGTH_SHORT).show()
+                                        }
+                                        -1 -> {
+                                            Toast.makeText(context, "Vui lòng cấp quyền Sửa đổi cài đặt hệ thống", Toast.LENGTH_LONG).show()
+                                            runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}"))) }
+                                        }
+                                    }
+                                }
+                            }.start()
+                        }
+                    ).forEach { (label, active, onTap) ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (active) EmeraldAccent.copy(alpha = 0.22f) else BentoCardAlt)
+                                .clickable { onTap() }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (active) EmeraldAccent else TextPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(CyanAccent.copy(alpha = 0.16f))
+                            .clickable { showTouchRateDialog = true }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Touch Hz",
+                            color = CyanAccent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Độ sáng màn hình [Chuẩn]",
+                        color = TextSecondary,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    )
+                    Text(
+                        text = "$stdBrightPercent%",
+                        color = CyanAccent,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+                Slider(
+                    value = stdBrightPercent.toFloat(),
+                    onValueChange = { stdBrightPercent = it.toInt().coerceIn(5, 100) },
+                    onValueChangeFinished = {
+                        val target = stdBrightPercent
+                        Thread {
+                            val res = ShizukuHelper.setScreenBrightnessPercentStandardOrElevated(context, target)
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                if (res == 1) {
+                                    stdBrightManual = true
+                                } else if (res == -1) {
+                                    Toast.makeText(context, "Vui lòng cấp quyền Sửa đổi cài đặt hệ thống", Toast.LENGTH_LONG).show()
+                                    runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}"))) }
+                                }
+                            }
+                        }.start()
+                    },
+                    valueRange = 5f..100f,
+                    colors = SliderDefaults.colors(thumbColor = CyanAccent, activeTrackColor = CyanAccent)
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = {
@@ -987,8 +1233,101 @@ fun GameHubTab(state: DeviceDashboardState) {
                                 .padding(vertical = 7.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("Khôi phục 1x", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Khôi phục 1x", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("Công tắc nhanh Shizuku", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            Triple("Tắt Blur", shizBlurDisabled) {
+                                val next = !shizBlurDisabled
+                                Thread {
+                                    if (ShizukuHelper.setDisableWindowBlurs(next)) {
+                                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                            shizBlurDisabled = next
+                                            Toast.makeText(context, if (next) "Đã tắt Window Blur" else "Đã bật Blur", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }.start()
+                            },
+                            Triple("Fixed Perf", shizFixedPerf) {
+                                val next = !shizFixedPerf
+                                Thread {
+                                    if (ShizukuHelper.setFixedPerformanceMode(next)) {
+                                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                            shizFixedPerf = next
+                                            Toast.makeText(context, if (next) "Đã bật Fixed Perf" else "Đã tắt Fixed Perf", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }.start()
+                            },
+                            Triple("Wi-Fi LL", shizWifiLl) {
+                                val next = !shizWifiLl
+                                Thread {
+                                    if (ShizukuHelper.setWifiLowLatency(next)) {
+                                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                            shizWifiLl = next
+                                            Toast.makeText(context, if (next) "Đã bật Wi-Fi Low-Latency" else "Đã tắt Wi-Fi LL", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }.start()
+                            }
+                        ).forEach { (lbl, active, onTap) ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (active) CyanAccent.copy(alpha = 0.22f) else BentoCardAlt)
+                                    .clickable { onTap() }
+                                    .padding(vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(lbl, color = if (active) CyanAccent else TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            Triple("Tạm dừng Sync", shizSyncPaused) {
+                                val next = !shizSyncPaused
+                                Thread {
+                                    if (ShizukuHelper.setAutoSyncEnabled(!next)) {
+                                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                            shizSyncPaused = next
+                                            Toast.makeText(context, if (next) "Đã tạm dừng Sync" else "Đã bật Auto-Sync", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }.start()
+                            },
+                            Triple("Chạm & Chống vuốt", shizTouchBoost) {
+                                val next = !shizTouchBoost
+                                Thread {
+                                    if (ShizukuHelper.setTouchAndEdgeProtection(next)) {
+                                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                            shizTouchBoost = next
+                                            Toast.makeText(context, if (next) "Đã bật Touch Boost" else "Đã khôi phục chạm", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }.start()
+                            }
+                        ).forEach { (lbl, active, onTap) ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (active) CyanAccent.copy(alpha = 0.22f) else BentoCardAlt)
+                                    .clickable { onTap() }
+                                    .padding(vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(lbl, color = if (active) CyanAccent else TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+                    }
                     }
                 }
             }

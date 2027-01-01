@@ -55,30 +55,28 @@ jobs:
       - name: Build Signed Release APK
         run: |
           gradle assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.4.4.1.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.4.4.2.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v0.4.4.1-apk
-          path: InfoDev-v0.4.4.1.apk
+          name: InfoDev-v0.4.4.2-apk
+          path: InfoDev-v0.4.4.2.apk
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v0.4.4.1"
+          name: "InfoDev v0.4.4.2"
           body: |
-            ### InfoDev v0.4.4.1
-            1. **Chế độ mới trong Không gian trò chơi: `Ultra 🔥` (Root Only 🔒)**:
-               - Phân chia 3 mức hiệu năng rõ ràng: `Cân bằng` • `Boost ⚡ [Shizuku]` • `Ultra 🔒 [Root]`.
-               - Khi chưa Root, nút **`Ultra 🔒`** bị khóa chặt và hiển thị cảnh báo; khi xác thực có Root (`su uid=0`), **Ultra Boost** kích hoạt đồng bộ Max CPU Governor (`performance`), 100% trần xung, GPU Max Boost, I/O `none`, TCP `BBR`, Drop PageCache, Fixed Perf Mode, Wi-Fi Low-Latency, Tắt Blur và `120Hz`.
-            2. **Tính năng tối ưu chạy KHÔNG cần Shizuku / Root**:
-               - **Không làm phiền (DND)**: hỗ trợ chạy bằng quyền Android chuẩn (`NotificationManager` / `ACCESS_NOTIFICATION_POLICY`) ngoài Shizuku.
-               - **Khóa sáng thủ công & Khóa xoay màn hình**: hỗ trợ chạy bằng quyền Android chuẩn (`WRITE_SETTINGS`).
-               - **Tự nhận diện Game (`CATEGORY_GAME`)**: lọc sẵn game trong danh sách chọn của Game Hub kèm badge `GAME`.
-               - **Đo Touch Sampling Rate (Hz)**: hiển thị trực tiếp tốc độ lấy mẫu cảm ứng hiện tại và đỉnh (`Hz`) trong bài test Đa điểm màn hình.
-          files: InfoDev-v0.4.4.1.apk
+            ### InfoDev v0.4.4.2
+            1. **Bổ sung đầy đủ các tính năng Chuẩn (Không cần Shizuku / Root) đồng bộ cả ở Game Hub và Không gian trò chơi**:
+               - **Thanh kéo Độ sáng màn hình nhanh + Khóa sáng thủ công** (`WRITE_SETTINGS`) ngay trong tab Công cụ của Không gian trò chơi và Game Hub.
+               - **Bảng đo Touch Sampling Rate (Hz) & Đỉnh Peak** trực tiếp ngay bên trong Không gian trò chơi (`Đo Touch Hz [Chuẩn]`) và hộp thoại **Touch Hz** ngay trong Game Hub.
+               - **Sắp xếp lại tab Tối ưu trong Không gian trò chơi thành 3 tầng rõ ràng**: `TỐI ƯU CHUẨN (KHÔNG SHIZUKU)` (**Tập trung 1 chạm** DND + Khóa sáng + Khóa xoay, **Khóa xoay**, **Ping & Loss 10 gói**, **Tốc độ Đọc I/O**, **Đo Touch Rate**, **Khóa sáng**), `TỐI ƯU QUA SHIZUKU` (thêm **Kịch bản Mát máy ⚡**), và `KERNEL & PHẦN CỨNG` (`Root 🔒`).
+            2. **Bổ sung công tắc Shizuku trực tiếp trong Game Hub**:
+               - Tắt Window Blur, Fixed Performance Mode, Wi-Fi Low-Latency, Tạm dừng Sync, Chạm & Chống vuốt cạnh.
+          files: InfoDev-v0.4.4.2.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
