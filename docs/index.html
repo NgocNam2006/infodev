@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>InfoDev — Thông tin thiết bị Android</title>
-  <meta name="description" content="InfoDev (com.infodev) — Ứng dụng theo dõi phần cứng, hệ thống, kiểm tra ROM Mod/Stock, Bootloader chuyên sâu, Thermal Zones, Cảm biến và 6 Widget màn hình chính." />
+  <meta name="description" content="InfoDev (com.infodev) — Ứng dụng theo dõi phần cứng, hệ thống, kiểm tra ROM Mod/Stock, Bootloader TEE, Game Hub & Không gian trò chơi 3 tầng (Chuẩn/Shizuku/Root), Cảm biến, Thermal Zones và 9 Widget màn hình chính." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
@@ -46,7 +46,7 @@
         </div>
         <h1>Giám sát thiết bị Android<br /><span class="gradient-text">chuẩn xác &amp; chuyên sâu</span></h1>
         <p class="hero-desc">
-          <strong>InfoDev</strong> (<code>com.infodev</code>) là ứng dụng Android Native viết bằng Kotlin, Jetpack Compose &amp; Glance, mang giao diện <strong>Dark Bento Telemetry</strong> với khả năng kiểm tra ROM Stock/Mod, Bootloader + TEE Key Attestation, Serial Fastboot (Shizuku/Root), giám sát <code>0.75s</code>, kiểm tra phần cứng &amp; 9 Widget màn hình chính.
+          <strong>InfoDev</strong> (<code>com.infodev</code>) là ứng dụng Android Native viết bằng Kotlin, Jetpack Compose &amp; Glance, mang giao diện <strong>Dark Bento Telemetry</strong> với 12 tab chuyên sâu: kiểm tra ROM Stock/Mod, Bootloader + TEE Key Attestation, Baseband/Kernel/IMEI/SN/Ngày kích hoạt, <strong>Game Hub &amp; Không gian trò chơi</strong> (3 tầng quyền Chuẩn • Shizuku • Root 🔒), giám sát <code>0.75s</code> &amp; 9 Widget màn hình chính.
         </p>
 
         <div class="hero-actions">
@@ -82,7 +82,7 @@
         <div class="phone-frame">
           <div class="phone-header">
             <div>
-              <div class="phone-title">InfoDev <span class="badge-mono" id="mockup-ver">v0.2.0</span></div>
+              <div class="phone-title">InfoDev <span class="badge-mono" id="mockup-ver">v0.4.4.2</span></div>
               <div class="phone-sub">Snapdragon • Android</div>
             </div>
             <div class="live-badge"><span class="pulse-dot"></span> LIVE</div>
@@ -152,14 +152,14 @@
 
         <article class="bento-feature">
           <div class="feature-dot rose-bg"></div>
-          <h3>Pin &amp; Mạng thời gian thực</h3>
-          <p>Biểu đồ sóng dòng điện (mA), điện áp (V), công suất (W), chi tiết Wi-Fi/DHCP/IPv4/IPv6 và trạng thái Dual SIM.</p>
+          <h3>Game Hub &amp; Không gian trò chơi</h3>
+          <p>Hỗ trợ Overlay cạnh trái (tự bật/tắt theo game), đo Touch Hz, Ping 10 gói &amp; Loss %, Test I/O, Độ sáng/DND/Khóa xoay (<strong>Chuẩn</strong>), <code>Boost ⚡</code>/Private DNS/Downscale (<strong>Shizuku</strong>) và <code>Ultra Boost 🔥</code> (khóa cứng cho <strong>Root 🔒</strong>).</p>
         </article>
 
         <article class="bento-feature">
           <div class="feature-dot cyan-bg"></div>
-          <h3>Kiểm tra Phần cứng &amp; OTA</h3>
-          <p>Test điểm chết màn hình, đa chạm, rung, đèn pin, loa, tiệm cận, bật <strong>Cửa sổ nổi (Floating Monitor)</strong>, xuất báo cáo Markdown và cập nhật <strong>GitHub OTA</strong> ngay trong app.</p>
+          <h3>Cửa sổ nổi HUD, Ứng dụng &amp; OTA</h3>
+          <p>Cửa sổ nổi hiển thị FPS thực (SurfaceFlinger), CPU %, °C CPU/Pin, RAM %, mA; quản lý danh sách App/Game (<code>CATEGORY_GAME</code>), test phần cứng, xuất báo cáo &amp; cập nhật <strong>GitHub OTA</strong> ngay trong app.</p>
         </article>
       </div>
     </section>
@@ -247,16 +247,17 @@
     <!-- Security, Copyright & Disclaimer Section -->
     <section id="security" class="section container">
       <div class="section-head">
-        <span class="eyebrow">SECURITY • COPYRIGHT • DISCLAIMER</span>
-        <h2>Bảo mật, Bản quyền &amp; Miễn trừ trách nhiệm</h2>
+        <span class="eyebrow">SECURITY • COPYRIGHT • MIT LICENSE • DISCLAIMER</span>
+        <h2>Bảo mật, Bản quyền &amp; Miễn trừ trách nhiệm pháp lý</h2>
+        <p class="section-sub">Áp dụng thống nhất cho <strong>Ứng dụng Android InfoDev (<code>com.infodev</code>)</strong>, <strong>Mã nguồn GitHub</strong> và <strong>Website giới thiệu (<code>ngocnam2006.github.io/infodev</code>)</strong>.</p>
       </div>
 
       <div class="bento-grid">
         <article class="bento-feature">
           <div class="feature-dot emerald-bg"></div>
-          <h3>Chính sách Bảo mật</h3>
+          <h3>Chính sách Bảo mật (Zero Telemetry)</h3>
           <p>
-            <strong>InfoDev</strong> hoạt động cục bộ (Zero Telemetry), không thu thập dữ liệu cá nhân. Quyền Shizuku/Root chỉ dùng để đọc <code>ro.boot.serialno</code> ở chế độ chỉ đọc; Key Attestation tự xóa khóa tạm sau khi kiểm tra. APK ký keystore qua GitHub Secrets.
+            Cả ứng dụng lẫn website đều không thu thập dữ liệu cá nhân, không gắn tracker/cookie theo dõi. <code>IMEI 1/2</code> &amp; <code>S/N</code> được che mặc định. Quyền Chuẩn/Shizuku/Root chỉ kích hoạt theo thao tác tự nguyện; APK được ký keystore qua GitHub Secrets.
           </p>
           <p style="margin-top: 10px;">
             <a href="https://github.com/NgocNam2006/infodev/blob/main/SECURITY.md" target="_blank" rel="noopener" class="inline-link">Xem chi tiết SECURITY.md →</a>
@@ -265,12 +266,14 @@
 
         <article class="bento-feature">
           <div class="feature-dot cyan-bg"></div>
-          <h3>Bản quyền (MIT License)</h3>
+          <h3>Bản quyền &amp; MIT License (© 2026–2027)</h3>
           <p>
-            © 2026 <strong>Hồ Ngọc Nam (NgocNam2006)</strong>. Mã nguồn phát hành theo <strong>MIT License</strong>. Các nhãn hiệu bên thứ ba (Android, Snapdragon, Dimensity, Xiaomi, HyperOS, MoMo, VietQR, Shizuku...) thuộc quyền sở hữu của các đơn vị tương ứng.
+            © 2026–2027 <strong>Hồ Ngọc Nam (NgocNam2006)</strong>. Phát hành theo <strong>MIT License</strong>, áp dụng cho toàn bộ mã nguồn ứng dụng, Widgets, tài liệu và mã nguồn Website. Mọi nhãn hiệu bên thứ ba (Android, Snapdragon, Dimensity, Xiaomi, HyperOS, MoMo, Shizuku...) thuộc chủ sở hữu tương ứng.
           </p>
           <p style="margin-top: 10px;">
-            <a href="https://github.com/NgocNam2006/infodev/blob/main/LICENSE" target="_blank" rel="noopener" class="inline-link">Xem chi tiết LICENSE →</a>
+            <a href="LICENSE.txt" target="_blank" rel="noopener" class="inline-link">Xem LICENSE (Web)</a>
+            &nbsp;•&nbsp;
+            <a href="https://github.com/NgocNam2006/infodev/blob/main/LICENSE" target="_blank" rel="noopener" class="inline-link">GitHub LICENSE →</a>
           </p>
         </article>
 
@@ -278,13 +281,52 @@
           <div class="feature-dot amber-bg"></div>
           <h3>Miễn trừ trách nhiệm pháp lý</h3>
           <p>
-            Phần mềm cung cấp nguyên trạng ("AS IS"). Thông số phụ thuộc vào API/HAL của OEM; tác giả không chịu trách nhiệm pháp lý đối với rủi ro phát sinh từ việc người dùng tự ý root, mở khóa Bootloader hoặc cài ROM bên thứ ba.
+            Phần mềm và nội dung web được cung cấp nguyên trạng (<code>"AS IS"</code>). Thông số phần cứng, ROM, Bootloader TEE phụ thuộc API/HAL của OEM. Mọi rủi ro khi tự ý Root (<code>su uid=0</code>), mở khóa Bootloader, bật Ultra Boost hoặc cài ROM bên thứ ba do người dùng tự chịu trách nhiệm.
           </p>
           <p style="margin-top: 10px;">
             <a href="https://github.com/NgocNam2006/infodev/blob/main/DISCLAIMER.md" target="_blank" rel="noopener" class="inline-link">Xem chi tiết DISCLAIMER.md →</a>
           </p>
         </article>
       </div>
+
+      <details class="legal-box">
+        <summary>Xem toàn văn Bản quyền, Miễn trừ trách nhiệm pháp lý &amp; Giấy phép MIT (Áp dụng cho App &amp; Web)</summary>
+        <div class="legal-content">
+          <h4>1. Sở hữu trí tuệ &amp; Nhãn hiệu bên thứ ba</h4>
+          <p><strong>InfoDev — Thông tin thiết bị</strong> (<code>com.infodev</code>) và trang web chính thức tại <code>https://ngocnam2006.github.io/infodev</code> thuộc bản quyền © 2026–2027 <strong>Hồ Ngọc Nam (NgocNam2006)</strong>. Các nhãn hiệu như <em>Android, Google Play, Qualcomm, Snapdragon, Adreno, MediaTek, Dimensity, Mali, Immortalis, Samsung, Exynos, Xiaomi, Redmi, HyperOS, MIUI, ColorOS, OriginOS, MoMo, VietQR, Napas 247, Shizuku, GitHub</em> thuộc quyền sở hữu của các đơn vị tương ứng và chỉ dùng để mô tả thông số kỹ thuật hoặc tích hợp hệ thống.</p>
+
+          <h4>2. Miễn trừ trách nhiệm về thông số &amp; Phân quyền 3 tầng</h4>
+          <ul>
+            <li><strong>Cung cấp nguyên trạng ("AS IS"):</strong> Không bảo đảm tuyệt đối về tính chính xác trên mọi thiết bị hay ROM Mod có cơ chế giả lập (Keybox/Spoof/SELinux).</li>
+            <li><strong>Quyền Chuẩn &amp; Shizuku:</strong> Chế độ DND, Độ sáng/Khóa xoay (<code>WRITE_SETTINGS</code>), Game Space Overlay (<code>SYSTEM_ALERT_WINDOW</code>) và tinh chỉnh ADB Shizuku chỉ chạy khi người dùng tự cấp phép.</li>
+            <li><strong>Quyền Root (<code>su uid=0</code>):</strong> Toàn bộ mục <em>Kernel &amp; Phần cứng</em> và chế độ <em>Ultra Boost</em> bị khóa cứng mặc định nếu chưa có Root hợp lệ. Tác giả không chịu trách nhiệm đối với hư hỏng phần cứng, hao pin, quá nhiệt hoặc mất dữ liệu phát sinh từ việc người dùng tự root/mở khóa bootloader/cài ROM ngoài.</li>
+            <li><strong>Donate &amp; Phân phối APK:</strong> Chỉ tải APK chính thức từ repo <code>NgocNam2006/infodev</code> hoặc website này. Mọi khoản ủng hộ qua MoMo / VietQR là tự nguyện, phi thương mại.</li>
+          </ul>
+
+          <h4>3. Toàn văn Giấy phép MIT (MIT License — App &amp; Web)</h4>
+          <pre class="license-pre">MIT License
+
+Copyright (c) 2026-2027 Hồ Ngọc Nam (NgocNam2006)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+        </div>
+      </details>
     </section>
 
     <!-- Dynamic Releases Section -->
@@ -304,12 +346,12 @@
   <footer class="footer container">
     <div class="footer-inner">
       <div>
-        <strong>InfoDev</strong> — © 2026 Hồ Ngọc Nam (<a href="https://github.com/NgocNam2006" target="_blank" rel="noopener">NgocNam2006</a>)
+        <strong>InfoDev</strong> — © 2026–2027 Hồ Ngọc Nam (<a href="https://github.com/NgocNam2006" target="_blank" rel="noopener">NgocNam2006</a>) • MIT License (App &amp; Web)
       </div>
       <div class="footer-links">
         <a href="https://github.com/NgocNam2006/infodev/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a>
         <a href="https://github.com/NgocNam2006/infodev/blob/main/DISCLAIMER.md" target="_blank" rel="noopener">Disclaimer</a>
-        <a href="https://github.com/NgocNam2006/infodev/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+        <a href="LICENSE.txt" target="_blank" rel="noopener">MIT License</a>
         <a href="https://github.com/NgocNam2006/infodev/releases" target="_blank" rel="noopener">Releases</a>
         <a href="https://github.com/NgocNam2006/infodev" target="_blank" rel="noopener">Source Code</a>
       </div>

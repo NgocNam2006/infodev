@@ -1,26 +1,36 @@
 # Bản quyền & Miễn trừ trách nhiệm pháp lý (Copyright & Legal Disclaimer)
 
+*Áp dụng thống nhất cho **Ứng dụng Android InfoDev (`com.infodev`)**, **Mã nguồn GitHub (`NgocNam2006/infodev`)** và **Trang web giới thiệu chính thức (`https://ngocnam2006.github.io/infodev`)**.*
+
+---
+
 ## 1. Bản quyền & Sở hữu trí tuệ (Copyright)
 
 - **Phần mềm**: **InfoDev — Thông tin thiết bị** (`com.infodev`)
-- **Tác giả**: **Hồ Ngọc Nam (NgocNam2006)**
-- **Giấy phép mã nguồn mở**: Phát hành theo **MIT License** — xem toàn văn tại [LICENSE](LICENSE).
-- **Nhãn hiệu bên thứ ba**: Các tên thương hiệu và nhãn hiệu được nhắc tới trong ứng dụng hoặc tài liệu (bao gồm *Android, Google Play, Qualcomm, Snapdragon, Adreno, MediaTek, Dimensity, Mali, Samsung, Exynos, Xiaomi, Redmi, HyperOS, MIUI, MoMo, VietQR, Napas 247, Shizuku...*) đều thuộc quyền sở hữu của các chủ sở hữu hợp pháp tương ứng. Việc hiển thị tên nhằm mục đích mô tả thông số kỹ thuật thiết bị của người dùng và không hàm ý bất kỳ sự tài trợ hay liên kết chính thức nào.
+- **Trang web chính thức**: [ngocnam2006.github.io/infodev](https://ngocnam2006.github.io/infodev) (`docs/`)
+- **Tác giả & Chủ sở hữu bản quyền**: **Hồ Ngọc Nam (NgocNam2006)** — `© 2026–2027`
+- **Giấy phép mã nguồn mở**: Phát hành theo **MIT License** — xem toàn văn tại [LICENSE](LICENSE). Giấy phép MIT áp dụng cho mã nguồn ứng dụng Android, Jetpack Glance Widgets, tài liệu đi kèm và toàn bộ mã nguồn HTML/CSS/JS của website giới thiệu.
+- **Nhãn hiệu bên thứ ba**: Mọi tên thương hiệu, vi xử lý, hệ điều hành, giao diện và dịch vụ được hiển thị trên ứng dụng hoặc trang web (bao gồm *Android, Google Play, Jetpack Compose, Qualcomm, Snapdragon, Adreno, MediaTek, Dimensity, Mali, Immortalis, Samsung, Exynos, Xiaomi, Redmi, HyperOS, MIUI, ColorOS, OriginOS, MoMo, VietQR, Napas 247, Shizuku, GitHub...*) đều thuộc quyền sở hữu hợp pháp của các chủ sở hữu tương ứng. Việc hiển thị chỉ phục vụ mục đích mô tả thông số phần cứng hoặc tương thích kỹ thuật, **không** hàm ý liên kết chính thức hay được tài trợ bởi các hãng trên.
 
 ---
 
 ## 2. Miễn trừ trách nhiệm pháp lý (Legal Disclaimer)
 
 1. **Cung cấp nguyên trạng ("AS IS")**:
-   Phần mềm được cung cấp theo nguyên trạng, **không có bất kỳ bảo đảm nào** (rõ ràng hay ngụ ý), bao gồm nhưng không giới hạn ở tính thương mại, sự phù hợp cho một mục đích cụ thể hoặc độ chính xác tuyệt đối trên mọi thiết bị.
+   Ứng dụng InfoDev, mã nguồn và website giới thiệu được cung cấp theo nguyên trạng, **không kèm theo bất kỳ bảo đảm nào** (rõ ràng hay ngụ ý), bao gồm nhưng không giới hạn ở tính thương mại, sự phù hợp cho một mục đích cụ thể hoặc độ chính xác tuyệt đối trên mọi thiết bị và cấu hình ROM.
 
-2. **Độ chính xác của thông số kỹ thuật**:
-   - Mọi thông số về CPU, GPU, RAM, Lưu trữ, Pin, Mạng, Máy ảnh, Cảm biến, Nhiệt độ (`Thermal Zones`), loại ROM (`ROM Stock` / `ROM Mod`), trạng thái Bootloader (`Hardware Key Attestation` / `cmdline`) và `Serial fastboot` đều được thu thập từ các API hệ thống Android, thuộc tính phần mềm và HAL của nhà sản xuất (OEM).
-   - Một số nhà sản xuất hoặc ROM tùy chỉnh (ROM Mod, Keybox/Spoof, hạn chế Camera2 HAL cho ứng dụng bên thứ 3) có thể ẩn, giới hạn hoặc thay đổi giá trị trả về; kết quả hiển thị mang tính **tham khảo kỹ thuật** và đối chiếu chéo.
+2. **Độ chính xác của thông số kỹ thuật & Định danh**:
+   - Các thông số phần cứng (CPU, GPU, % GPU, FPS thực qua SurfaceFlinger, RAM, Lưu trữ, Pin, Mạng, Máy ảnh `Camera2`/`Quad-Bayer`, Cảm biến, Nhiệt độ `Thermal Zones`), phần mềm (`ROM Stock` / `ROM Mod` / `Base`), trạng thái Bootloader (`cmdline`, `vbmeta`, `Hardware Key Attestation TEE`), và thông tin định danh (`Baseband`, `Kernel`, `Hardware version`, `Ngày kích hoạt`, `Serial fastboot`, `IMEI 1/2`, `S/N`) đều được truy vấn trực tiếp từ Android API, HAL phần cứng và thuộc tính hệ thống của nhà sản xuất (OEM).
+   - Trên một số thiết bị hoặc bản ROM tùy chỉnh (ROM Mod, Keybox/Spoof, hạn chế SELinux/Camera2 HAL đối với ứng dụng bên thứ ba), hệ thống có thể ẩn, làm tròn hoặc thay đổi giá trị trả về. Mọi kết quả chỉ mang tính **tham khảo kỹ thuật** và đối chiếu chéo.
 
-3. **Quyền nâng cao (Shizuku, Root, Overlay, OTA)**:
-   - Việc cấp quyền **Shizuku**, **Root (`su`)**, **Hiển thị trên ứng dụng khác (`SYSTEM_ALERT_WINDOW`)** hoặc **Cài đặt gói cập nhật (`REQUEST_INSTALL_PACKAGES`)** hoàn toàn là quyết định tự nguyện của người dùng.
-   - Ứng dụng không tự ý can thiệp ghi vào phân vùng hệ thống. Tác giả **không chịu trách nhiệm pháp lý** đối với bất kỳ tổn thất dữ liệu, hư hỏng phần mềm/phần cứng hoặc rủi ro nào phát sinh từ việc người dùng tự ý mở khóa Bootloader, root thiết bị hoặc cài đặt ROM bên thứ ba.
+3. **Phân quyền Chuẩn, Shizuku (ADB), Root (`su`) & Game Space**:
+   - **Quyền Android Chuẩn**: Các quyền như `SYSTEM_ALERT_WINDOW` (Cửa sổ nổi HUD / Không gian trò chơi), `PACKAGE_USAGE_STATS` (nhận diện game đang mở), `ACCESS_NOTIFICATION_POLICY` (Không làm phiền - DND), `WRITE_SETTINGS` (Độ sáng, Khóa sáng, Khóa xoay) chỉ hoạt động khi người dùng tự nguyện cấp phép trong Cài đặt hệ thống.
+   - **Quyền Shizuku (`ADB shell`)**: Chỉ kích hoạt khi người dùng tự kết nối Shizuku để đọc sâu thông số (`Serial fastboot`, `SurfaceFlinger FPS`, `% CPU /stat`) hoặc áp dụng các tinh chỉnh Game Hub / Game Space hợp lệ của Android (như `Private DNS`, `Peak Refresh Rate`, `Window Blur`, `Fixed Performance`, `Wi-Fi Low-Latency`, `Render Downscale`, biên dịch AOT). Người dùng có thể tắt hoặc đưa về mặc định bất cứ lúc nào.
+   - **Quyền Root (`su uid=0`) — Mặc định bị khóa**: Các tính năng can thiệp sâu Kernel/Phần cứng (`Ultra Boost`, `CPU Governor`, trần xung CPU, `GPU Max Boost`, `I/O Scheduler`, `TCP Congestion BBR`, `PageCache`, `Bypass Charging`) được **khóa cứng** và chỉ mở khi thiết bị đã xác thực Root (`su uid=0`). Tác giả **không chịu bất kỳ trách nhiệm pháp lý nào** đối với tình trạng quá nhiệt, hao pin, mất bảo hành, mất dữ liệu, xung đột phần mềm hoặc hư hỏng phát sinh từ việc người dùng tự ý kích hoạt Root, mở khóa Bootloader, cài đặt ROM bên thứ ba hoặc thay đổi thông số phần cứng.
 
-4. **Ủng hộ phát triển (Donate)**:
-   Mọi khoản ủng hộ qua MoMo / VietQR là hoàn toàn tự nguyện nhằm hỗ trợ chi phí duy trì và phát triển dự án mã nguồn mở, không ràng buộc nghĩa vụ thương mại hay bảo hành dịch vụ.
+4. **Website, Tải xuống & Cập nhật OTA**:
+   - Website tĩnh `ngocnam2006.github.io/infodev` không lưu trữ cookie theo dõi hay thu thập dữ liệu người dùng; dữ liệu phát hành APK và tính năng OTA trong ứng dụng kết nối trực tiếp tới GitHub API chính thức của dự án (`NgocNam2006/infodev`).
+   - Vui lòng chỉ tải tệp cài đặt `.apk` từ trang **GitHub Releases chính thức** của `NgocNam2006/infodev` hoặc website `ngocnam2006.github.io/infodev`. Tác giả không chịu trách nhiệm đối với các bản chỉnh sửa lại (repack/mod) từ nguồn bên thứ ba.
+
+5. **Ủng hộ phát triển (Donate)**:
+   Mọi khoản đóng góp thông qua MoMo / VietQR / Napas 247 đều hoàn toàn tự nguyện nhằm hỗ trợ chi phí duy trì và phát triển dự án mã nguồn mở, không tạo ra quan hệ mua bán thương mại hay cam kết bảo hành dịch vụ.
