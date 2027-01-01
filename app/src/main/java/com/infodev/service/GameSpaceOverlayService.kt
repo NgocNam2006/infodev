@@ -8,6 +8,7 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -321,6 +322,16 @@ class GameSpaceOverlayService : Service() {
         handler.post(poller)
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (isPanelOpen && isRunning) {
+            closePanel(restoreHandle = false, immediate = true)
+            handler.post {
+                if (isRunning) openPanel()
+            }
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         isRunning = false
@@ -414,6 +425,16 @@ class GameSpaceOverlayService : Service() {
         }
     }
 
+    private fun isPointInsideView(rawX: Float, rawY: Float, view: View?): Boolean {
+        val v = view ?: return false
+        if (v.visibility != View.VISIBLE || v.width <= 0 || v.height <= 0) return false
+        val loc = IntArray(2)
+        v.getLocationOnScreen(loc)
+        val x = rawX.toInt()
+        val y = rawY.toInt()
+        return x >= loc[0] && x <= loc[0] + v.width && y >= loc[1] && y <= loc[1] + v.height
+    }
+
     private fun openPanel() {
         if (isPanelOpen || isClosing || !isRunning) return
         isPanelOpen = true
@@ -422,35 +443,28 @@ class GameSpaceOverlayService : Service() {
         handlePulseAnimator = null
         handleView?.visibility = View.GONE
 
-        val panelRoot = FrameLayout(this).apply {
-            alpha = 0f
-            setOnTouchListener { _, event ->
-                if (event.action == MotionEvent.ACTION_OUTSIDE) {
-                    closePanel(restoreHandle = true)
-                    true
-                } else {
-                    false
-                }
-            }
-        }
-
         val dm = resources.displayMetrics
         val isLandscape = dm.widthPixels > dm.heightPixels
+        val dockWidth = if (isLandscape) dp(48) else dp(42)
+        val dockGap = if (isLandscape) dp(8) else dp(6)
+        val cardPadH = if (isLandscape) dp(14) else dp(11)
         val panelWidth = if (isLandscape) {
-            minOf(dp(348), (dm.widthPixels * 0.45f).toInt())
+            minOf(dp(344), (dm.widthPixels * 0.44f).toInt())
         } else {
-            minOf(dp(296), (dm.widthPixels * 0.72f).toInt())
+            minOf(dp(262), (dm.widthPixels * 0.62f).toInt())
         }
         val panelMaxHeight = if (isLandscape) {
-            minOf(dp(440), (dm.heightPixels * 0.84f).toInt())
+            minOf(dp(430), (dm.heightPixels * 0.82f).toInt())
         } else {
-            minOf(dp(540), (dm.heightPixels * 0.78f).toInt())
+            minOf(dp(500), (dm.heightPixels * 0.72f).toInt())
         }
+
+        val dockContainer = buildQuickDock(compact = !isLandscape)
+        dockContainerRef = dockContainer
 
         val outerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            isClickable = true
             translationX = -dpf(18f)
             scaleX = 0.94f
             scaleY = 0.94f
@@ -458,16 +472,33 @@ class GameSpaceOverlayService : Service() {
         }
         outerRowRef = outerRow
 
-        // Sleek Translucent Quick Dock on left
-        val dockContainer = buildQuickDock()
-        dockContainerRef = dockContainer
-        outerRow.addView(dockContainer, LinearLayout.LayoutParams(dp(48), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            marginEnd = dp(8)
+        outerRow.addView(dockContainer, LinearLayout.LayoutParams(dockWidth, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            marginEnd = dockGap
         })
 
         // Container stack for Glassmorphic Main Card + Light-Sweep Border FX Layer
-        val cardStack = FrameLayout(this).apply {
-            isClickable = true
+        val cardStack = FrameLayout(this)
+
+        val panelRoot = object : FrameLayout(this) {
+            override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_OUTSIDE -> {
+                        closePanel(restoreHandle = true)
+                        return true
+                    }
+                    MotionEvent.ACTION_DOWN -> {
+                        val hitDock = isPointInsideView(ev.rawX, ev.rawY, dockContainerRef)
+                        val hitCard = isPointInsideView(ev.rawX, ev.rawY, panelCard)
+                        if (!hitDock && !hitCard) {
+                            closePanel(restoreHandle = true)
+                            return true
+                        }
+                    }
+                }
+                return super.dispatchTouchEvent(ev)
+            }
+        }.apply {
+            alpha = 0f
         }
 
         val card = LinearLayout(this).apply {
@@ -479,14 +510,15 @@ class GameSpaceOverlayService : Service() {
                 cornerRadius = dpf(22f)
                 setStroke(dp(1), Color.parseColor("#4D00E5FF"))
             }
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(cardPadH, dp(11), cardPadH, dp(11))
             isClickable = true
         }
         panelCard = card
 
-        // Stylized Tab Bar with active glowing underline indicator
+        // Stylized Tab Bar with active glowing underline indicator + explicit Close X pill
         val tabBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#66090D16"))
                 cornerRadius = dpf(12f)
@@ -512,29 +544,50 @@ class GameSpaceOverlayService : Service() {
             }
             val tv = TextView(this).apply {
                 text = title
-                textSize = 12.5f
+                textSize = if (isLandscape) 12.5f else 11.5f
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 gravity = Gravity.CENTER
-                setPadding(dp(4), dp(6), dp(4), dp(4))
+                setPadding(dp(3), dp(6), dp(3), dp(4))
             }
             val bar = View(this)
             tabButtons.add(tv)
             tabIndicators.add(bar)
             tabCol.addView(tv)
-            tabCol.addView(bar, LinearLayout.LayoutParams(dp(22), dp(2)).apply { bottomMargin = dp(2) })
+            tabCol.addView(bar, LinearLayout.LayoutParams(dp(20), dp(2)).apply { bottomMargin = dp(2) })
             tabBar.addView(tabCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }
+        tabBar.addView(TextView(this).apply {
+            text = "✕"
+            textSize = 11.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#94A3B8"))
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#331E293B"))
+                cornerRadius = dpf(8f)
+            }
+            setOnClickListener {
+                triggerHaptic(0)
+                closePanel(restoreHandle = true)
+            }
+        }, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginStart = dp(2); marginEnd = dp(2) })
         card.addView(tabBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
-        val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false }
+        val maxScrollH = (panelMaxHeight - dp(68)).coerceAtLeast(dp(180))
+        val scroll = object : ScrollView(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val capped = MeasureSpec.makeMeasureSpec(maxScrollH, MeasureSpec.AT_MOST)
+                super.onMeasure(widthMeasureSpec, capped)
+            }
+        }.apply { isVerticalScrollBarEnabled = false }
         val contentCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(8), 0, dp(2))
         }
         tabContentContainer = contentCol
         scroll.addView(contentCol)
-        card.addView(scroll, LinearLayout.LayoutParams(panelWidth, (panelMaxHeight - dp(72)).coerceAtLeast(dp(180))))
+        card.addView(scroll, LinearLayout.LayoutParams(panelWidth, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         cardStack.addView(card, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT))
         val borderSweep = BorderSweepFxView(this).apply {
@@ -567,9 +620,9 @@ class GameSpaceOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            x = dp(10)
+            x = if (isLandscape) dp(10) else dp(6)
             y = 0
-            dimAmount = 0.42f
+            dimAmount = 0.36f
         }
         backdropView = panelRoot
         runCatching { windowManager?.addView(panelRoot, panelParams) }
@@ -674,10 +727,12 @@ class GameSpaceOverlayService : Service() {
             .start()
     }
 
-    private fun buildQuickDock(): LinearLayout {
+    private fun buildQuickDock(compact: Boolean = false): LinearLayout {
         val suite = GameSuitePrefs.load(this)
         val pm = packageManager
         val games = suite.gamePackages.take(4)
+        val boxSz = if (compact) dp(32) else dp(36)
+        val iconSz = if (compact) dp(26) else dp(30)
 
         val dock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -686,10 +741,10 @@ class GameSpaceOverlayService : Service() {
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(Color.parseColor("#EB131C2E"), Color.parseColor("#EB0A0F1A"))
             ).apply {
-                cornerRadius = dpf(20f)
+                cornerRadius = dpf(if (compact) 16f else 20f)
                 setStroke(1, Color.parseColor("#3800E5FF"))
             }
-            setPadding(dp(6), dp(8), dp(6), dp(8))
+            setPadding(if (compact) dp(4) else dp(6), dp(7), if (compact) dp(4) else dp(6), dp(7))
         }
 
         games.forEach { pkg ->
@@ -698,33 +753,33 @@ class GameSpaceOverlayService : Service() {
                 val frame = FrameLayout(this).apply {
                     background = GradientDrawable().apply {
                         setColor(Color.parseColor("#22FFFFFF"))
-                        cornerRadius = dpf(11f)
+                        cornerRadius = dpf(10f)
                     }
                     setPadding(dp(3), dp(3), dp(3), dp(3))
                     setOnClickListener { launchGameWithProfile(pkg) }
                 }
                 val iv = ImageView(this).apply { setImageDrawable(icon) }
-                frame.addView(iv, FrameLayout.LayoutParams(dp(30), dp(30)))
-                dock.addView(frame, LinearLayout.LayoutParams(dp(36), dp(36)).apply { bottomMargin = dp(7) })
+                frame.addView(iv, FrameLayout.LayoutParams(iconSz, iconSz))
+                dock.addView(frame, LinearLayout.LayoutParams(boxSz, boxSz).apply { bottomMargin = if (compact) dp(5) else dp(7) })
             }
         }
 
         val homeBtn = TextView(this).apply {
             text = "⌂"
-            textSize = 16f
+            textSize = if (compact) 14.5f else 16f
             setTextColor(Color.parseColor("#00E5FF"))
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#2600E5FF"))
-                cornerRadius = dpf(11f)
+                cornerRadius = dpf(10f)
                 setStroke(1, Color.parseColor("#4D00E5FF"))
             }
             setOnClickListener {
-                closePanel(restoreHandle = true)
+                closePanel(restoreHandle = true, immediate = true)
                 startActivity(Intent(this@GameSpaceOverlayService, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         }
-        dock.addView(homeBtn, LinearLayout.LayoutParams(dp(36), dp(36)))
+        dock.addView(homeBtn, LinearLayout.LayoutParams(boxSz, boxSz))
         return dock
     }
 

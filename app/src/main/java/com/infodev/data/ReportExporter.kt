@@ -13,7 +13,7 @@ object ReportExporter {
         val net = state.network
 
         return buildString {
-            appendLine("# Báo cáo thiết bị — InfoDev v0.4.4.6")
+            appendLine("# Báo cáo thiết bị — InfoDev v0.4.4.7")
             appendLine()
             appendLine("## 1. Thiết bị & ROM")
             appendLine("- **Tên máy**: ${sys.deviceDisplayName} (`${sys.model}`)")
