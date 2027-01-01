@@ -1029,4 +1029,76 @@ object ShizukuHelper {
         }
         return null
     }
+
+    fun readBrightnessModeAndValue(context: Context): Pair<Int, Int> {
+        val mode = runCatching {
+            Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, 1)
+        }.getOrDefault(1)
+        val val255 = runCatching {
+            Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+        }.getOrDefault(128)
+        return mode to val255
+    }
+
+    fun restoreBrightnessExactStandardOrElevated(context: Context, mode: Int, value255: Int): Boolean {
+        val safeVal = value255.coerceIn(10, 255)
+        val safeMode = if (mode == 0) 0 else 1
+        if (hasPermission() || hasVerifiedRootAccess()) {
+            runElevatedCommand(
+                "settings put system screen_brightness $safeVal; " +
+                "settings put system screen_brightness_mode $safeMode"
+            )
+            return true
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.System.canWrite(context)) {
+            runCatching {
+                Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, safeVal)
+                Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, safeMode)
+            }
+            return true
+        }
+        return false
+    }
+
+    fun readElevatedSettingsSnapshot(): Map<String, String> {
+        if (!hasPermission() && !hasVerifiedRootAccess()) return emptyMap()
+        val script =
+            "echo peak_refresh_rate=\$(settings get system peak_refresh_rate 2>/dev/null); " +
+            "echo min_refresh_rate=\$(settings get system min_refresh_rate 2>/dev/null); " +
+            "echo disable_window_blurs=\$(settings get global disable_window_blurs 2>/dev/null); " +
+            "echo wifi_scan_always_enabled=\$(settings get global wifi_scan_always_enabled 2>/dev/null); " +
+            "echo pointer_speed=\$(settings get system pointer_speed 2>/dev/null); " +
+            "echo back_left=\$(settings get secure back_gesture_inset_scale_left 2>/dev/null); " +
+            "echo back_right=\$(settings get secure back_gesture_inset_scale_right 2>/dev/null); " +
+            "echo anim_win=\$(settings get global window_animation_scale 2>/dev/null); " +
+            "echo anim_trans=\$(settings get global transition_animation_scale 2>/dev/null); " +
+            "echo anim_dur=\$(settings get global animator_duration_scale 2>/dev/null); " +
+            "echo dns_mode=\$(settings get global private_dns_mode 2>/dev/null); " +
+            "echo dns_spec=\$(settings get global private_dns_specifier 2>/dev/null); " +
+            "echo angle_pkgs=\$(settings get global angle_gl_driver_selection_pkgs 2>/dev/null); " +
+            "echo angle_vals=\$(settings get global angle_gl_driver_selection_values 2>/dev/null)"
+        val out = runElevatedCommand(script) ?: return emptyMap()
+        val map = mutableMapOf<String, String>()
+        out.lines().forEach { line ->
+            val idx = line.indexOf('=')
+            if (idx > 0) {
+                map[line.substring(0, idx).trim()] = line.substring(idx + 1).trim()
+            }
+        }
+        return map
+    }
+
+    fun restoreSettingValue(namespace: String, key: String, rawValue: String?) {
+        if (!hasPermission() && !hasVerifiedRootAccess()) return
+        val ns = when (namespace) {
+            "system", "global", "secure" -> namespace
+            else -> return
+        }
+        if (rawValue.isNullOrBlank() || rawValue == "null") {
+            runElevatedCommand("settings delete $ns $key >/dev/null 2>&1")
+        } else {
+            val safe = rawValue.replace("'", "")
+            runElevatedCommand("settings put $ns $key '$safe' >/dev/null 2>&1")
+        }
+    }
 }

@@ -2,6 +2,8 @@ package com.infodev.service
 
 import android.animation.ValueAnimator
 import android.app.Service
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
@@ -39,6 +41,7 @@ import com.infodev.data.CameraSensorCollector
 import com.infodev.data.FloatingHudPrefs
 import com.infodev.data.GameProfileManager
 import com.infodev.data.GameSessionManager
+import com.infodev.data.GameSpaceRestoreManager
 import com.infodev.data.GameSuitePrefs
 import com.infodev.data.HardwareCollector
 import com.infodev.data.ShizukuHelper
@@ -121,6 +124,38 @@ class GameSpaceOverlayService : Service() {
     private var modeSweepAnimator: ValueAnimator? = null
     private var modePulseAnimator: ValueAnimator? = null
     private var currentGlowPhase = 0f
+    private var activeBoostedGamePkg: String? = null
+    private var boostExitMissCount = 0
+
+    private fun isIgnoredSysPkg(pkg: String): Boolean {
+        return pkg == "com.android.systemui" ||
+            pkg == "android" ||
+            pkg.contains("permissioncontroller", ignoreCase = true)
+    }
+
+    private fun isLauncherOrHomePkg(pkg: String): Boolean {
+        return pkg.contains("launcher", ignoreCase = true) ||
+            pkg.contains("home", ignoreCase = true) ||
+            pkg.contains("trebuchet", ignoreCase = true)
+    }
+
+    private fun queryUsageForegroundPkg(): String? {
+        if (!AutoGameWatcherService.hasUsageAccess(this)) return null
+        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
+        val now = System.currentTimeMillis()
+        val events = usm.queryEvents(now - 8_000L, now)
+        val ev = UsageEvents.Event()
+        var lastPkg: String? = null
+        while (events.hasNextEvent()) {
+            events.getNextEvent(ev)
+            if (ev.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND ||
+                (Build.VERSION.SDK_INT >= 29 && ev.eventType == UsageEvents.Event.ACTIVITY_RESUMED)
+            ) {
+                lastPkg = ev.packageName
+            }
+        }
+        return lastPkg
+    }
 
     private val poller = object : Runnable {
         override fun run() {
@@ -163,12 +198,62 @@ class GameSpaceOverlayService : Service() {
                     currentBatTemp = bat.temperatureC
                     currentCpuTemp = cpuT
 
-                    val pkg = metrics.foregroundPackage
-                    if (!pkg.isNullOrEmpty() && pkg != packageName) {
-                        currentPkg = pkg
-                        currentGameTitle = runCatching {
-                            packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
-                        }.getOrDefault(pkg)
+                    val pkg = metrics.foregroundPackage ?: queryUsageForegroundPkg()
+                    if (!pkg.isNullOrEmpty() && !isIgnoredSysPkg(pkg)) {
+                        if (pkg != packageName && !isLauncherOrHomePkg(pkg)) {
+                            currentPkg = pkg
+                            currentGameTitle = runCatching {
+                                packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+                            }.getOrDefault(pkg)
+                        }
+
+                        val hasCustomTweaks = perfModeLevel > 0 || GameSpaceRestoreManager.hasPendingChanges(this@GameSpaceOverlayService)
+                        if (hasCustomTweaks) {
+                            if (pkg != packageName && !isLauncherOrHomePkg(pkg)) {
+                                if (activeBoostedGamePkg == null || activeBoostedGamePkg == pkg) {
+                                    activeBoostedGamePkg = pkg
+                                    boostExitMissCount = 0
+                                } else {
+                                    boostExitMissCount++
+                                }
+                            } else if (activeBoostedGamePkg != null) {
+                                boostExitMissCount++
+                            }
+
+                            val exitedToLauncherOrSelf = pkg == packageName || isLauncherOrHomePkg(pkg)
+                            if (activeBoostedGamePkg != null && (exitedToLauncherOrSelf || boostExitMissCount >= 2)) {
+                                val wasBoostOrUltra = perfModeLevel > 0
+                                val restored = GameSpaceRestoreManager.restoreAll(this@GameSpaceOverlayService)
+                                GameProfileManager.restoreAfterGame(this@GameSpaceOverlayService)
+                                activeBoostedGamePkg = null
+                                boostExitMissCount = 0
+                                dndActive = ShizukuHelper.isDndActive(this@GameSpaceOverlayService)
+                                brightnessLocked = ShizukuHelper.isBrightnessManual(this@GameSpaceOverlayService)
+                                rotationLocked = ShizukuHelper.isRotationLocked(this@GameSpaceOverlayService)
+                                brightnessPercent = ShizukuHelper.readScreenBrightnessPercent(this@GameSpaceOverlayService)
+                                blurDisabled = false
+                                fixedPerfActive = false
+                                wifiLowLatActive = false
+                                syncPaused = false
+                                touchBoostActive = false
+                                handler.post {
+                                    if (isRunning) {
+                                        if (wasBoostOrUltra || restored) {
+                                            toast("Đã thoát game — Khôi phục cài đặt về ban đầu")
+                                        }
+                                        if (isPanelOpen) {
+                                            if (wasBoostOrUltra) triggerModeTransition(0)
+                                            renderActiveTabContent()
+                                        } else {
+                                            perfModeLevel = 0
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            activeBoostedGamePkg = null
+                            boostExitMissCount = 0
+                        }
                     }
 
                     shizukuReady = ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()
@@ -214,6 +299,10 @@ class GameSpaceOverlayService : Service() {
         closePanel(restoreHandle = false)
         handleView?.let { runCatching { windowManager?.removeView(it) } }
         handleView = null
+        val appCtx = applicationContext
+        Thread {
+            GameSpaceRestoreManager.restoreAll(appCtx)
+        }.start()
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -762,16 +851,22 @@ class GameSpaceOverlayService : Service() {
                 triggerModeTransition(0)
                 if (bgExecutor.isShutdown) return@setOnClickListener
                 bgExecutor.execute {
-                    if (shizukuReady) {
-                        if (currentPkg.isNotEmpty()) ShizukuHelper.setGameMode(currentPkg, "standard")
-                        ShizukuHelper.setFixedPerformanceMode(false)
-                        ShizukuHelper.setPeakRefreshRate(0)
-                    }
-                    if (rootVerified) {
-                        ShizukuHelper.setRootCpuGovernor("schedutil")
-                        ShizukuHelper.setRootGpuBoost(false)
-                    }
-                    handler.post { toast("Đã chuyển chế độ Cân bằng") }
+                    GameSpaceRestoreManager.restoreAll(this@GameSpaceOverlayService)
+                    GameProfileManager.restoreAfterGame(this@GameSpaceOverlayService)
+                    activeBoostedGamePkg = null
+                    boostExitMissCount = 0
+                    dndActive = ShizukuHelper.isDndActive(this@GameSpaceOverlayService)
+                    brightnessLocked = ShizukuHelper.isBrightnessManual(this@GameSpaceOverlayService)
+                    rotationLocked = ShizukuHelper.isRotationLocked(this@GameSpaceOverlayService)
+                    brightnessPercent = ShizukuHelper.readScreenBrightnessPercent(this@GameSpaceOverlayService)
+                    blurDisabled = false
+                    fixedPerfActive = false
+                    wifiLowLatActive = false
+                    syncPaused = false
+                    touchBoostActive = false
+                    if (shizukuReady) lastDns = ShizukuHelper.readPrivateDns()
+                    if (rootVerified) rootState = ShizukuHelper.readRootControlState()
+                    handler.post { toast("Đã chuyển Cân bằng & khôi phục cài đặt gốc") }
                 }
             }
         }
@@ -790,12 +885,25 @@ class GameSpaceOverlayService : Service() {
                 }
                 triggerModeTransition(1)
                 runShizukuAction("Boost [Shizuku]: Performance + 120Hz + Wi-Fi LL!") {
-                    if (currentPkg.isNotEmpty()) ShizukuHelper.setGameMode(currentPkg, "performance")
+                    val targetPkg = currentPkg.takeIf { it.isNotEmpty() && !isLauncherOrHomePkg(it) && it != packageName }
+                    GameSpaceRestoreManager.markChanged(
+                        this@GameSpaceOverlayService,
+                        "changedFixedPerf",
+                        "changedWifiLl",
+                        "changedBlurs",
+                        "changedRefreshRate",
+                        gamePkg = targetPkg
+                    )
+                    if (targetPkg != null) activeBoostedGamePkg = targetPkg
+                    if (targetPkg != null) ShizukuHelper.setGameMode(targetPkg, "performance")
                     ShizukuHelper.setFixedPerformanceMode(true)
                     ShizukuHelper.setWifiLowLatency(true)
                     ShizukuHelper.setDisableWindowBlurs(true)
                     ShizukuHelper.setPeakRefreshRate(120)
                     ShizukuHelper.trimBackgroundApps()
+                    fixedPerfActive = true
+                    wifiLowLatActive = true
+                    blurDisabled = true
                 }
             }
         }
@@ -814,7 +922,21 @@ class GameSpaceOverlayService : Service() {
                 }
                 triggerModeTransition(2)
                 runRootAction {
-                    if (currentPkg.isNotEmpty()) ShizukuHelper.setGameMode(currentPkg, "performance")
+                    val targetPkg = currentPkg.takeIf { it.isNotEmpty() && !isLauncherOrHomePkg(it) && it != packageName }
+                    GameSpaceRestoreManager.markChanged(
+                        this@GameSpaceOverlayService,
+                        "changedFixedPerf",
+                        "changedWifiLl",
+                        "changedBlurs",
+                        "changedRefreshRate",
+                        "changedRootCpu",
+                        "changedRootGpu",
+                        "changedRootIo",
+                        "changedRootTcp",
+                        gamePkg = targetPkg
+                    )
+                    if (targetPkg != null) activeBoostedGamePkg = targetPkg
+                    if (targetPkg != null) ShizukuHelper.setGameMode(targetPkg, "performance")
                     ShizukuHelper.setFixedPerformanceMode(true)
                     ShizukuHelper.setWifiLowLatency(true)
                     ShizukuHelper.setDisableWindowBlurs(true)
@@ -826,6 +948,9 @@ class GameSpaceOverlayService : Service() {
                     ShizukuHelper.setRootIoScheduler("none")
                     ShizukuHelper.setRootTcpCongestion("bbr")
                     ShizukuHelper.setRootDropCaches()
+                    fixedPerfActive = true
+                    wifiLowLatActive = true
+                    blurDisabled = true
                     "Ultra Boost [Root]: Max CPU/GPU + BBR + 120Hz!"
                 }
             }
@@ -892,7 +1017,9 @@ class GameSpaceOverlayService : Service() {
                 val next = !dndActive
                 if (bgExecutor.isShutdown) return@makeToolTile
                 bgExecutor.execute {
+                    GameSpaceRestoreManager.ensureBaselineCaptured(this@GameSpaceOverlayService)
                     val res = ShizukuHelper.setDndStandardOrElevated(this@GameSpaceOverlayService, next)
+                    if (res == 1) GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedDnd")
                     handler.post {
                         when (res) {
                             1 -> {
@@ -955,7 +1082,9 @@ class GameSpaceOverlayService : Service() {
                 val next = !brightnessLocked
                 if (bgExecutor.isShutdown) return@setOnClickListener
                 bgExecutor.execute {
+                    GameSpaceRestoreManager.ensureBaselineCaptured(this@GameSpaceOverlayService)
                     val res = ShizukuHelper.setBrightnessManualStandardOrElevated(this@GameSpaceOverlayService, next)
+                    if (res == 1) GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedBright")
                     handler.post {
                         when (res) {
                             1 -> {
@@ -999,7 +1128,9 @@ class GameSpaceOverlayService : Service() {
                     val pct = brightnessPercent.coerceIn(5, 100)
                     if (bgExecutor.isShutdown) return
                     bgExecutor.execute {
+                        GameSpaceRestoreManager.ensureBaselineCaptured(this@GameSpaceOverlayService)
                         val res = ShizukuHelper.setScreenBrightnessPercentStandardOrElevated(this@GameSpaceOverlayService, pct)
+                        if (res == 1) GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedBright")
                         handler.post {
                             if (res == 1) {
                                 brightnessLocked = true
@@ -1080,9 +1211,13 @@ class GameSpaceOverlayService : Service() {
             ) {
                 if (bgExecutor.isShutdown) return@makeToolTile
                 bgExecutor.execute {
+                    GameSpaceRestoreManager.ensureBaselineCaptured(this@GameSpaceOverlayService)
                     val r1 = ShizukuHelper.setDndStandardOrElevated(this@GameSpaceOverlayService, true)
                     val r2 = ShizukuHelper.setBrightnessManualStandardOrElevated(this@GameSpaceOverlayService, true)
                     val r3 = ShizukuHelper.setLockRotationStandardOrElevated(this@GameSpaceOverlayService, true)
+                    if (r1 == 1) GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedDnd")
+                    if (r2 == 1) GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedBright")
+                    if (r3 == 1) GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedRot")
                     handler.post {
                         if (r1 == 1) dndActive = true
                         if (r2 == 1) brightnessLocked = true
@@ -1116,7 +1251,9 @@ class GameSpaceOverlayService : Service() {
                 val next = !rotationLocked
                 if (bgExecutor.isShutdown) return@makeToolTile
                 bgExecutor.execute {
+                    GameSpaceRestoreManager.ensureBaselineCaptured(this@GameSpaceOverlayService)
                     val res = ShizukuHelper.setLockRotationStandardOrElevated(this@GameSpaceOverlayService, next)
+                    if (res == 1) GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedRot")
                     handler.post {
                         when (res) {
                             1 -> {
@@ -1205,7 +1342,9 @@ class GameSpaceOverlayService : Service() {
                 val next = !brightnessLocked
                 if (bgExecutor.isShutdown) return@makeToolTile
                 bgExecutor.execute {
+                    GameSpaceRestoreManager.ensureBaselineCaptured(this@GameSpaceOverlayService)
                     val res = ShizukuHelper.setBrightnessManualStandardOrElevated(this@GameSpaceOverlayService, next)
+                    if (res == 1) GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedBright")
                     handler.post {
                         if (res == 1) {
                             brightnessLocked = next
@@ -1245,6 +1384,7 @@ class GameSpaceOverlayService : Service() {
             makeToolTile("DNS 1.1.1.1", "Hiện tại: $lastDns", lastDns.contains("one.one", true), "Shizuku") {
                 val toCf = !lastDns.contains("one.one", true)
                 runShizukuAction(if (toCf) "Đã đặt DNS 1.1.1.1" else "Đã đặt DNS Tự động") {
+                    GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedDns")
                     if (toCf) ShizukuHelper.setPrivateDns("hostname", "one.one.one.one")
                     else ShizukuHelper.setPrivateDns("opportunistic")
                     lastDns = ShizukuHelper.readPrivateDns()
@@ -1260,6 +1400,7 @@ class GameSpaceOverlayService : Service() {
             makeToolTile("Fixed Perf Mode", if (fixedPerfActive) "Đang bật" else "Giữ xung cao", fixedPerfActive, "Shizuku") {
                 val next = !fixedPerfActive
                 runShizukuAction(if (next) "Đã bật Fixed Performance Mode" else "Đã tắt Fixed Perf Mode") {
+                    GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedFixedPerf")
                     if (ShizukuHelper.setFixedPerformanceMode(next)) {
                         fixedPerfActive = next
                         handler.post { renderActiveTabContent() }
@@ -1272,6 +1413,7 @@ class GameSpaceOverlayService : Service() {
             makeToolTile("Wi-Fi Low Latency", if (wifiLowLatActive) "Đang bật" else "Giảm jitter ping", wifiLowLatActive, "Shizuku") {
                 val next = !wifiLowLatActive
                 runShizukuAction(if (next) "Đã bật Wi-Fi Low-Latency" else "Đã tắt Wi-Fi Low-Latency") {
+                    GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedWifiLl")
                     if (ShizukuHelper.setWifiLowLatency(next)) {
                         wifiLowLatActive = next
                         handler.post { renderActiveTabContent() }
@@ -1287,6 +1429,7 @@ class GameSpaceOverlayService : Service() {
             makeToolTile("Tắt Blur nền UI", if (blurDisabled) "Đang tắt Blur" else "Nhẹ GPU hơn", blurDisabled, "Shizuku") {
                 val next = !blurDisabled
                 runShizukuAction(if (next) "Đã tắt Window Blur" else "Đã bật lại Window Blur") {
+                    GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedBlurs")
                     if (ShizukuHelper.setDisableWindowBlurs(next)) {
                         blurDisabled = next
                         handler.post { renderActiveTabContent() }
@@ -1299,6 +1442,7 @@ class GameSpaceOverlayService : Service() {
             makeToolTile("Tạm dừng Sync", if (syncPaused) "Đang tạm dừng" else "Chặn đồng bộ", syncPaused, "Shizuku") {
                 val next = !syncPaused
                 runShizukuAction(if (next) "Đã tạm dừng Auto-Sync" else "Đã bật lại Auto-Sync") {
+                    GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedAutoSync")
                     if (ShizukuHelper.setAutoSyncEnabled(!next)) {
                         syncPaused = next
                         handler.post { renderActiveTabContent() }
@@ -1314,6 +1458,7 @@ class GameSpaceOverlayService : Service() {
             makeToolTile("Chạm & Chống vuốt", if (touchBoostActive) "Đang bật" else "Giảm vuốt nhầm", touchBoostActive, "Shizuku") {
                 val next = !touchBoostActive
                 runShizukuAction(if (next) "Đã bật Touch Boost & Chống vuốt cạnh" else "Đã khôi phục mặc định") {
+                    GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedTouch")
                     if (ShizukuHelper.setTouchAndEdgeProtection(next)) {
                         touchBoostActive = next
                         handler.post { renderActiveTabContent() }
@@ -1325,6 +1470,13 @@ class GameSpaceOverlayService : Service() {
         rowD.addView(
             makeToolTile("Kịch bản Mát máy", "60Hz + Tắt Blur + DND", false, "Shizuku") {
                 runShizukuAction("Đã kích hoạt kịch bản Mát máy!") {
+                    GameSpaceRestoreManager.markChanged(
+                        this@GameSpaceOverlayService,
+                        "changedRefreshRate",
+                        "changedFixedPerf",
+                        "changedBlurs",
+                        "changedDnd"
+                    )
                     ShizukuHelper.setPeakRefreshRate(60)
                     ShizukuHelper.setFixedPerformanceMode(false)
                     ShizukuHelper.setDisableWindowBlurs(true)
@@ -1347,6 +1499,7 @@ class GameSpaceOverlayService : Service() {
             dsRow.addView(makeQuickAction(lbl, false) {
                 if (currentPkg.isEmpty()) toast("Chưa xác định được game đang chạy")
                 else runShizukuAction("Render $lbl cho $currentGameTitle") {
+                    GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, gamePkg = currentPkg)
                     ShizukuHelper.applyGameGraphicsConfig(currentPkg, ratio)
                 }
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { if (idx < 3) marginEnd = dp(4) })
@@ -1358,7 +1511,10 @@ class GameSpaceOverlayService : Service() {
         val hzRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(60 to "60Hz", 90 to "90Hz", 120 to "120Hz", 0 to "Auto").forEachIndexed { idx, (hz, lbl) ->
             hzRow.addView(makeQuickAction(lbl, false) {
-                runShizukuAction("Tần số quét: $lbl") { ShizukuHelper.setPeakRefreshRate(hz) }
+                runShizukuAction("Tần số quét: $lbl") {
+                    GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedRefreshRate")
+                    ShizukuHelper.setPeakRefreshRate(hz)
+                }
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { if (idx < 3) marginEnd = dp(4) })
         }
         root.addView(hzRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
@@ -1366,7 +1522,10 @@ class GameSpaceOverlayService : Service() {
         val drvRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         drvRow.addView(makeQuickAction("Driver ANGLE", false) {
             if (currentPkg.isEmpty()) toast("Chưa nhận diện game")
-            else runShizukuAction("Đã đặt ANGLE Driver cho $currentGameTitle") { ShizukuHelper.setGameDriverMode(currentPkg, "angle") }
+            else runShizukuAction("Đã đặt ANGLE Driver cho $currentGameTitle") {
+                GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedDriver")
+                ShizukuHelper.setGameDriverMode(currentPkg, "angle")
+            }
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
         drvRow.addView(makeQuickAction("Driver Gốc", false) {
             if (currentPkg.isEmpty()) toast("Chưa nhận diện game")
@@ -1409,6 +1568,7 @@ class GameSpaceOverlayService : Service() {
         rootRow1.addView(
             makeToolTile("CPU Perf Gov", if (rootVerified && rootState.governor.equals("performance", true)) "Performance" else "Schedutil/Perf", rootVerified && rootState.governor.equals("performance", true), "Root 🔒") {
                 runRootAction {
+                    GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedRootCpu")
                     val nextGov = if (rootState.governor.equals("performance", true)) "schedutil" else "performance"
                     ShizukuHelper.setRootCpuGovernor(nextGov)
                     "CPU Governor: $nextGov"
@@ -1419,6 +1579,7 @@ class GameSpaceOverlayService : Service() {
         rootRow1.addView(
             makeToolTile("Trần xung 85%", if (rootVerified && rootState.maxFreqPercent <= 88) "Đang giới hạn" else "Giảm nóng máy", rootVerified && rootState.maxFreqPercent <= 88, "Root 🔒") {
                 runRootAction {
+                    GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedRootCpu")
                     val target = if (rootState.maxFreqPercent <= 88) 100 else 85
                     ShizukuHelper.setRootMaxFreqPercent(target)
                     "Trần xung CPU: $target%"
@@ -1432,6 +1593,7 @@ class GameSpaceOverlayService : Service() {
         rootRow2.addView(
             makeToolTile("GPU Max Boost", if (rootVerified && rootState.gpuBoostActive) "Đang khóa xung GPU" else "Chống tụt xung GPU", rootVerified && rootState.gpuBoostActive, "Root 🔒") {
                 runRootAction {
+                    GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedRootGpu")
                     val next = !rootState.gpuBoostActive
                     ShizukuHelper.setRootGpuBoost(next)
                     if (next) "Đã bật GPU Max Boost" else "Đã tắt GPU Boost"
@@ -1454,6 +1616,7 @@ class GameSpaceOverlayService : Service() {
         rootRow3.addView(
             makeToolTile("I/O Kyber/None", "Hiện tại: ${rootState.ioScheduler}", rootVerified && rootState.ioScheduler == "none", "Root 🔒") {
                 runRootAction {
+                    GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedRootIo")
                     val next = if (rootState.ioScheduler == "none") "kyber" else "none"
                     ShizukuHelper.setRootIoScheduler(next)
                     "I/O Scheduler: $next"
@@ -1464,6 +1627,7 @@ class GameSpaceOverlayService : Service() {
         rootRow3.addView(
             makeToolTile("TCP BBR Lag", "Hiện tại: ${rootState.tcpCongestion}", rootVerified && rootState.tcpCongestion == "bbr", "Root 🔒") {
                 runRootAction {
+                    GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedRootTcp")
                     val next = if (rootState.tcpCongestion == "bbr") "cubic" else "bbr"
                     val ok = ShizukuHelper.setRootTcpCongestion(next)
                     if (ok) "TCP Congestion: $next" else "Kernel không hỗ trợ $next"
@@ -1487,6 +1651,7 @@ class GameSpaceOverlayService : Service() {
                 "Root 🔒"
             ) {
                 runRootAction {
+                    GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedRootBypass")
                     val next = !rootState.bypassActive
                     val ok = ShizukuHelper.setRootBypassCharging(next)
                     if (ok) (if (next) "Đã bật Sạc nhánh" else "Đã tắt Sạc nhánh") else "Kernel không hỗ trợ"

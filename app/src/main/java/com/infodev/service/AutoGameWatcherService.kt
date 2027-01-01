@@ -15,6 +15,7 @@ import android.provider.Settings
 import com.infodev.data.BatteryNetworkCollector
 import com.infodev.data.GameProfileManager
 import com.infodev.data.GameSessionManager
+import com.infodev.data.GameSpaceRestoreManager
 import com.infodev.data.GameSuitePrefs
 import com.infodev.data.ShizukuHelper
 import java.util.concurrent.Executors
@@ -115,6 +116,7 @@ class AutoGameWatcherService : Service() {
                                 pendingLaunchedPkg = null
                                 nonGameMissCount = 0
                                 GameProfileManager.restoreAfterGame(this@AutoGameWatcherService)
+                                GameSpaceRestoreManager.restoreAll(this@AutoGameWatcherService)
                                 if (GameSessionManager.isRecording) {
                                     GameSessionManager.stopAndSave(this@AutoGameWatcherService)
                                 }
