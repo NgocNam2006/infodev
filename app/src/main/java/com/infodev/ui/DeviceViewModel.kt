@@ -109,7 +109,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
                     fastbootSerial = ids?.fastbootSerial ?: "N/A",
                     imei1 = ids?.imei1 ?: "N/A",
                     imei2 = ids?.imei2 ?: "N/A",
-                    deviceSn = ids?.serialNumber ?: "N/A",
+                    deviceSn = ids?.serialNumber ?: if (shizukuGranted || serialReady) "Không thể lấy được thông tin" else "N/A",
                     activationDate = resolvedActivation
                 )
                 val battery = BatteryNetworkCollector.collectBattery(ctx)

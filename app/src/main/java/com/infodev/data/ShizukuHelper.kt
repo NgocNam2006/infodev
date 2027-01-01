@@ -80,14 +80,7 @@ object ShizukuHelper {
         "SN=\$(getprop ro.serialno); " +
         "PSN=\$(getprop ro.ril.oem.psn); " +
         "[ -z \"\$PSN\" ] && PSN=\$(getprop ro.ril.oem.sno); " +
-        "[ -z \"\$PSN\" ] && PSN=\$(getprop ro.ril.oem.sn); " +
-        "[ -z \"\$PSN\" ] && PSN=\$(getprop ro.vendor.oem.psn); " +
-        "[ -z \"\$PSN\" ] && PSN=\$(getprop ro.boot.psn); " +
-        "[ -z \"\$PSN\" ] && PSN=\$(getprop persist.radio.psn); " +
         "[ -z \"\$PSN\" ] && PSN=\$(getprop persist.radio.sno); " +
-        "[ -z \"\$PSN\" ] && PSN=\$(getprop ro.ril.factory_sn); " +
-        "[ -z \"\$PSN\" ] && PSN=\$(getprop gsm.serial); " +
-        "[ -z \"\$PSN\" ] && PSN=\$(getprop | grep -iE 'oem\\.psn|ril\\.oem\\.sn|\\.psn\\]' | head -n1 | sed -n 's/.*: \\[\\(.*\\)\\]/\\1/p'); " +
         "ACT=\$(getprop persist.sys.activate_date); " +
         "[ -z \"\$ACT\" ] && ACT=\$(getprop persist.sys.miui.activate_date); " +
         "[ -z \"\$ACT\" ] && ACT=\$(getprop persist.sys.miui_activate_time); " +
@@ -161,7 +154,7 @@ object ShizukuHelper {
             fastbootSerial = fb ?: sn,
             imei1 = imei1,
             imei2 = imei2,
-            serialNumber = psn ?: sn ?: fb,
+            serialNumber = psn,
             activationDate = act
         )
     }

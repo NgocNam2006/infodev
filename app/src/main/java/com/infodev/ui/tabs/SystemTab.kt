@@ -301,12 +301,14 @@ private fun SensitiveIdRow(
     shizukuGranted: Boolean,
     context: Context
 ) {
-    val isAvailable = value != "N/A" && value.isNotBlank()
+    val isUnavailable = value == "N/A" || value.isBlank() || value.startsWith("Không thể")
+    val isAvailable = !isUnavailable
     val displayText = when {
         !revealed -> "•••••••••••••••"
         isAvailable -> value
+        value.startsWith("Không thể") -> value
         !shizukuGranted -> "N/A (Bấm cấp Shizuku / Root)"
-        else -> "N/A"
+        else -> "Không thể lấy được thông tin"
     }
     val textColor = when {
         !revealed -> TextSecondary
