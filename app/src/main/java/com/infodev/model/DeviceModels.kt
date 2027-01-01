@@ -125,7 +125,12 @@ data class SystemInfo(
     val bootloaderDetails: String = "",
     val verifiedBootState: String = "",
     val fastbootSerial: String = "N/A",
-    val shizukuGranted: Boolean = false
+    val shizukuGranted: Boolean = false,
+    val hardwareVersion: String = "",
+    val activationDate: String = "",
+    val imei1: String = "N/A",
+    val imei2: String = "N/A",
+    val deviceSn: String = "N/A"
 )
 
 data class BatteryInfo(

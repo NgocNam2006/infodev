@@ -89,6 +89,14 @@ object SystemCollector {
             "$mfg $marketName"
         }
 
+        val hwVer = listOf(
+            getSystemProperty("ro.boot.hwversion"),
+            getSystemProperty("ro.build.hardware.version"),
+            getSystemProperty("ro.boot.hwlevel")
+        ).filter { it.isNotBlank() }.distinct().joinToString(" • ").ifEmpty { Build.HARDWARE }
+
+        val activationDate = readActivationDate(context)
+
         return SystemInfo(
             deviceDisplayName = fullDisplayName,
             model = Build.MODEL,
@@ -132,8 +140,29 @@ object SystemCollector {
             romVersion = romInfo.version,
             romBuildTags = "${Build.TAGS ?: "unknown"} • ${Build.TYPE}",
             bootloaderDetails = deepBootloader.details,
-            verifiedBootState = deepBootloader.verifiedState
+            verifiedBootState = deepBootloader.verifiedState,
+            hardwareVersion = hwVer,
+            activationDate = activationDate
         )
+    }
+
+    private fun readActivationDate(context: Context): String {
+        val propDate = listOf(
+            getSystemProperty("persist.sys.activate_date"),
+            getSystemProperty("ro.boot.activate_date"),
+            getSystemProperty("ro.vendor.mi.activate_date"),
+            getSystemProperty("persist.radio.activate_date")
+        ).firstOrNull { it.isNotBlank() }
+        if (!propDate.isNullOrBlank()) return propDate
+
+        return try {
+            val sdf = SimpleDateFormat("dd/MM/yyyy", Locale("vi", "VN"))
+            val pkgTime = context.packageManager.getPackageInfo("android", 0).firstInstallTime
+            val validTime = if (pkgTime > 1_000_000_000_000L) pkgTime else Build.TIME
+            sdf.format(Date(validTime))
+        } catch (_: Exception) {
+            "Không xác định"
+        }
     }
 
     private data class BootloaderCheck(val status: String, val verifiedState: String, val details: String)

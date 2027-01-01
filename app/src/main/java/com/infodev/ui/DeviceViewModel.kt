@@ -12,6 +12,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.infodev.data.BatteryNetworkCollector
 import com.infodev.data.CameraSensorCollector
+import com.infodev.data.ElevatedDeviceIds
 import com.infodev.data.HardwareCollector
 import com.infodev.data.ShizukuHelper
 import com.infodev.data.SystemCollector
@@ -35,12 +36,12 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
     private val sensorManager = application.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val liveValues = ConcurrentHashMap<Int, List<Float>>()
     @Volatile
-    private var cachedFastbootSerial: String? = null
+    private var cachedIds: ElevatedDeviceIds? = null
 
     private val shizukuPermListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
         if (requestCode == ShizukuHelper.SHIZUKU_REQ_CODE && grantResult == PackageManager.PERMISSION_GRANTED) {
             viewModelScope.launch(Dispatchers.IO) {
-                cachedFastbootSerial = ShizukuHelper.readFastbootSerial()
+                cachedIds = ShizukuHelper.readElevatedIds()
             }
         }
     }
@@ -94,14 +95,18 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
             while (isActive) {
                 val hardware = HardwareCollector.collect(ctx)
                 val shizukuGranted = ShizukuHelper.hasPermission()
-                if ((shizukuGranted || ShizukuHelper.hasRootBinary()) && cachedFastbootSerial == null) {
-                    cachedFastbootSerial = ShizukuHelper.readFastbootSerial()
+                if ((shizukuGranted || ShizukuHelper.hasRootBinary()) && cachedIds == null) {
+                    cachedIds = ShizukuHelper.readElevatedIds()
                 }
-                val serialReady = !cachedFastbootSerial.isNullOrBlank()
+                val ids = cachedIds
+                val serialReady = !ids?.fastbootSerial.isNullOrBlank()
                 val rawSystem = SystemCollector.collect(ctx)
                 val system = rawSystem.copy(
                     shizukuGranted = shizukuGranted || serialReady,
-                    fastbootSerial = if (serialReady) cachedFastbootSerial!! else "N/A"
+                    fastbootSerial = ids?.fastbootSerial ?: "N/A",
+                    imei1 = ids?.imei1 ?: "N/A",
+                    imei2 = ids?.imei2 ?: "N/A",
+                    deviceSn = ids?.serialNumber ?: "N/A"
                 )
                 val battery = BatteryNetworkCollector.collectBattery(ctx)
                 val network = BatteryNetworkCollector.collectNetwork(ctx)

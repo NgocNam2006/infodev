@@ -55,24 +55,25 @@ jobs:
       - name: Build Signed Release APK
         run: |
           gradle assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.3.2.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.3.3.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v0.3.2-apk
-          path: InfoDev-v0.3.2.apk
+          name: InfoDev-v0.3.3-apk
+          path: InfoDev-v0.3.3.apk
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v0.3.2"
+          name: "InfoDev v0.3.3"
           body: |
-            ### InfoDev v0.3.2
-            - **Thêm ô Serial Fastboot** ngay dưới ô Mã máy trên màn hình Tổng quan và trong mục Hệ thống
-            - **Tích hợp Shizuku SDK & hỗ trợ Root (`su`)**: Mặc định hiển thị `N/A (Bấm cấp Shizuku / Root)` khi chưa có quyền; sau khi cấp quyền sẽ tự động đọc và hiển thị chính xác `ro.boot.serialno` / `ro.serialno`
-          files: InfoDev-v0.3.2.apk
+            ### InfoDev v0.3.3
+            - Bổ sung thông tin thiết bị: Phiên bản dải tần cơ sở (Baseband), Phiên bản Kernel, Phiên bản phần cứng, Ngày kích hoạt thiết bị.
+            - Bổ sung **IMEI 1**, **IMEI 2** và **S/N** (mặc định ẩn, có nút Hiện/Ẩn và Sao chép).
+            - Hỗ trợ cấp quyền Shizuku hoặc Root (`su`) để đọc đầy đủ Serial Fastboot, IMEI 1, IMEI 2 và S/N.
+          files: InfoDev-v0.3.3.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

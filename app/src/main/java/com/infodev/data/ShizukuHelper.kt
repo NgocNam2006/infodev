@@ -6,17 +6,16 @@ import android.widget.Toast
 import rikka.shizuku.Shizuku
 import java.io.File
 
+data class ElevatedDeviceIds(
+    val fastbootSerial: String? = null,
+    val imei1: String? = null,
+    val imei2: String? = null,
+    val serialNumber: String? = null
+)
+
 object ShizukuHelper {
 
     const val SHIZUKU_REQ_CODE = 1001
-
-    fun isShizukuRunning(): Boolean {
-        return try {
-            Shizuku.pingBinder()
-        } catch (_: Exception) {
-            false
-        }
-    }
 
     fun hasPermission(): Boolean {
         return try {
@@ -30,7 +29,7 @@ object ShizukuHelper {
         return listOf("/system/bin/su", "/system/xbin/su", "/sbin/su", "/debug_ramdisk/su").any { File(it).exists() }
     }
 
-    fun requestPermission(context: Context, onRootSerial: ((String?) -> Unit)? = null) {
+    fun requestPermission(context: Context, onRootIds: ((ElevatedDeviceIds) -> Unit)? = null) {
         try {
             if (Shizuku.pingBinder()) {
                 if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
@@ -40,11 +39,11 @@ object ShizukuHelper {
             }
             if (hasRootBinary()) {
                 Thread {
-                    val serial = readFastbootSerialViaRoot()
+                    val ids = readElevatedIdsViaRoot()
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
-                        if (serial != null) {
-                            onRootSerial?.invoke(serial)
-                            Toast.makeText(context, "Đã đọc Serial qua Root: $serial", Toast.LENGTH_SHORT).show()
+                        if (ids.fastbootSerial != null || ids.imei1 != null) {
+                            onRootIds?.invoke(ids)
+                            Toast.makeText(context, "Đã đọc thông tin qua quyền Root", Toast.LENGTH_SHORT).show()
                         } else {
                             Toast.makeText(context, "Không thể lấy quyền Root hoặc Shizuku", Toast.LENGTH_SHORT).show()
                         }
@@ -64,18 +63,26 @@ object ShizukuHelper {
         }
     }
 
-    fun readFastbootSerial(): String? {
+    fun readElevatedIds(): ElevatedDeviceIds? {
         if (hasPermission()) {
-            val viaShizuku = readFastbootSerialViaShizuku()
-            if (!viaShizuku.isNullOrBlank()) return viaShizuku
+            val viaShizuku = readElevatedIdsViaShizuku()
+            if (viaShizuku != null) return viaShizuku
         }
         if (hasRootBinary()) {
-            return readFastbootSerialViaRoot()
+            return readElevatedIdsViaRoot()
         }
         return null
     }
 
-    private fun readFastbootSerialViaShizuku(): String? {
+    private const val SHELL_SCRIPT =
+        "echo FB=\$(getprop ro.boot.serialno); " +
+        "echo SN=\$(getprop ro.serialno); " +
+        "echo P1=\$(getprop ro.ril.miui.imei0); " +
+        "echo P2=\$(getprop ro.ril.miui.imei1); " +
+        "echo S1=\$(service call iphonesubinfo 3 i32 0 2>/dev/null | tr '\\n' ' '); " +
+        "echo S2=\$(service call iphonesubinfo 3 i32 1 2>/dev/null | tr '\\n' ' ')"
+
+    private fun readElevatedIdsViaShizuku(): ElevatedDeviceIds? {
         return try {
             val method = Shizuku::class.java.getDeclaredMethod(
                 "newProcess",
@@ -84,25 +91,60 @@ object ShizukuHelper {
                 String::class.java
             ).apply { isAccessible = true }
 
-            val cmd = arrayOf("sh", "-c", "getprop ro.boot.serialno; getprop ro.serialno")
-            val process = method.invoke(null, cmd, null, null) as Process
+            val process = method.invoke(null, arrayOf("sh", "-c", SHELL_SCRIPT), null, null) as Process
             val out = process.inputStream.bufferedReader().use { it.readText() }
             process.waitFor()
-            out.lines().map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.equals("unknown", true) }
+            parseShellOutput(out)
         } catch (_: Exception) {
             null
         }
     }
 
-    fun readFastbootSerialViaRoot(): String? {
+    private fun readElevatedIdsViaRoot(): ElevatedDeviceIds {
         return try {
-            val process = Runtime.getRuntime().exec(arrayOf("su", "-c", "getprop ro.boot.serialno; getprop ro.serialno"))
+            val process = Runtime.getRuntime().exec(arrayOf("su", "-c", SHELL_SCRIPT))
             val out = process.inputStream.bufferedReader().use { it.readText() }
             val exit = process.waitFor()
-            if (exit != 0) return null
-            out.lines().map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.equals("unknown", true) }
+            if (exit != 0) return ElevatedDeviceIds()
+            parseShellOutput(out)
         } catch (_: Exception) {
-            null
+            ElevatedDeviceIds()
         }
+    }
+
+    private fun parseShellOutput(out: String): ElevatedDeviceIds {
+        val map = mutableMapOf<String, String>()
+        out.lines().forEach { line ->
+            val idx = line.indexOf('=')
+            if (idx > 0) {
+                map[line.substring(0, idx).trim()] = line.substring(idx + 1).trim()
+            }
+        }
+        val fb = map["FB"]?.takeIf { it.isNotEmpty() && !it.equals("unknown", true) }
+        val sn = map["SN"]?.takeIf { it.isNotEmpty() && !it.equals("unknown", true) } ?: fb
+
+        val p1 = map["P1"]?.takeIf { it.length >= 14 }
+        val p2 = map["P2"]?.takeIf { it.length >= 14 }
+        val imei1 = p1 ?: parseServiceCallImei(map["S1"].orEmpty())
+        val imei2 = p2 ?: parseServiceCallImei(map["S2"].orEmpty())
+
+        return ElevatedDeviceIds(
+            fastbootSerial = fb ?: sn,
+            imei1 = imei1,
+            imei2 = imei2,
+            serialNumber = sn ?: fb
+        )
+    }
+
+    private fun parseServiceCallImei(raw: String): String? {
+        if (!raw.contains("Parcel(")) return null
+        val sb = StringBuilder()
+        Regex("'([^']*)'").findAll(raw).forEach { match ->
+            for (ch in match.groupValues[1]) {
+                if (ch in '0'..'9') sb.append(ch)
+            }
+        }
+        val digits = sb.toString()
+        return if (digits.length >= 14) digits else null
     }
 }

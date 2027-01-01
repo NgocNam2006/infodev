@@ -22,9 +22,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +59,7 @@ import com.infodev.ui.theme.VioletAccent
 @Composable
 fun SystemTab(sys: SystemInfo) {
     val context = LocalContext.current
+    var showSensitiveIds by remember { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(14.dp),
@@ -142,9 +149,78 @@ fun SystemTab(sys: SystemInfo) {
                 InfoPairRow("Bo mạch", sys.board, "SKU", sys.sku)
                 InfoPairRow("Nhà sản xuất", sys.manufacturer, "Thương hiệu", sys.brand)
                 Spacer(modifier = Modifier.height(6.dp))
-                Text("Baseband", color = TextSecondary, fontSize = 12.sp)
+                TelemetryRow("Phiên bản phần cứng", sys.hardwareVersion, CyanAccent)
+                TelemetryRow("Ngày kích hoạt thiết bị", sys.activationDate, EmeraldAccent)
+                Spacer(modifier = Modifier.height(6.dp))
+                Text("Phiên bản dải tần cơ sở (Baseband)", color = TextSecondary, fontSize = 12.sp)
                 Spacer(modifier = Modifier.height(4.dp))
                 MonospaceBox(sys.baseband)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text("Phiên bản Kernel", color = TextSecondary, fontSize = 12.sp)
+                Spacer(modifier = Modifier.height(4.dp))
+                MonospaceBox(sys.kernelVersion)
+            }
+        }
+
+        item {
+            BentoCard(title = "Định danh thiết bị (IMEI & S/N)", accent = VioletAccent) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (showSensitiveIds) "Đang hiển thị thông tin nhạy cảm" else "Mặc định ẩn để bảo mật",
+                        color = TextSecondary,
+                        fontSize = 12.sp
+                    )
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(BentoCardAlt)
+                            .clickable { showSensitiveIds = !showSensitiveIds }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (showSensitiveIds) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                            contentDescription = if (showSensitiveIds) "Ẩn" else "Hiện",
+                            tint = CyanAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (showSensitiveIds) "Ẩn" else "Hiện",
+                            color = CyanAccent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                SensitiveIdRow(
+                    label = "IMEI 1",
+                    value = sys.imei1,
+                    revealed = showSensitiveIds,
+                    shizukuGranted = sys.shizukuGranted,
+                    context = context
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                SensitiveIdRow(
+                    label = "IMEI 2",
+                    value = sys.imei2,
+                    revealed = showSensitiveIds,
+                    shizukuGranted = sys.shizukuGranted,
+                    context = context
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                SensitiveIdRow(
+                    label = "S/N (Serial Number)",
+                    value = sys.deviceSn,
+                    revealed = showSensitiveIds,
+                    shizukuGranted = sys.shizukuGranted,
+                    context = context
+                )
             }
         }
 
@@ -197,6 +273,67 @@ fun SystemTab(sys: SystemInfo) {
                 TelemetryRow("Phiên bản DRM", sys.widevineVersion)
                 TelemetryRow("HDCP tối đa", sys.widevineHdcp)
             }
+        }
+    }
+}
+
+@Composable
+private fun SensitiveIdRow(
+    label: String,
+    value: String,
+    revealed: Boolean,
+    shizukuGranted: Boolean,
+    context: Context
+) {
+    val isAvailable = value != "N/A" && value.isNotBlank()
+    val displayText = when {
+        !revealed -> "•••••••••••••••"
+        isAvailable -> value
+        !shizukuGranted -> "N/A (Bấm cấp Shizuku / Root)"
+        else -> "N/A"
+    }
+    val textColor = when {
+        !revealed -> TextSecondary
+        isAvailable -> CyanAccent
+        !shizukuGranted -> AmberAccent
+        else -> TextSecondary
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(BentoCardAlt)
+            .clickable {
+                if (!isAvailable && !shizukuGranted) {
+                    ShizukuHelper.requestPermission(context)
+                } else if (isAvailable) {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText(label, value))
+                    Toast.makeText(context, "Đã sao chép $label", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, color = TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = displayText,
+                color = textColor,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace
+            )
+        }
+        if (isAvailable) {
+            Icon(
+                imageVector = Icons.Outlined.ContentCopy,
+                contentDescription = "Sao chép $label",
+                tint = CyanAccent,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }
