@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.view.Choreographer
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -31,6 +32,28 @@ class FloatingMonitorService : Service() {
     private var rootView: LinearLayout? = null
     private var infoText: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
+    private var frameCount = 0
+    private var lastFpsTimeNs = 0L
+    @Volatile
+    private var currentFps = 0
+
+    private val frameCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!isRunning) return
+            if (lastFpsTimeNs == 0L) {
+                lastFpsTimeNs = frameTimeNanos
+            } else {
+                frameCount++
+                val diffNs = frameTimeNanos - lastFpsTimeNs
+                if (diffNs >= 500_000_000L) {
+                    currentFps = ((frameCount * 1_000_000_000L) / diffNs).toInt().coerceIn(0, 240)
+                    frameCount = 0
+                    lastFpsTimeNs = frameTimeNanos
+                }
+            }
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
 
     private val updater = object : Runnable {
         override fun run() {
@@ -38,7 +61,8 @@ class FloatingMonitorService : Service() {
             val bat = BatteryNetworkCollector.collectBattery(this@FloatingMonitorService)
             val zones = CameraSensorCollector.collectThermalZones(bat.temperatureC)
             val cpuTemp = zones.firstOrNull { it.type.contains("CPU", true) }?.tempC ?: bat.temperatureC
-            infoText?.text = "CPU ${hw.cpuLoadPercent}% • ${String.format("%.0f°C", cpuTemp)} • RAM ${hw.ramPercent}% • ${bat.currentMa}mA"
+            val fpsDisplay = if (currentFps > 0) currentFps else hw.screenRefreshRateHz.toInt()
+            infoText?.text = "FPS $fpsDisplay • CPU ${hw.cpuLoadPercent}% • ${String.format("%.0f°C", cpuTemp)} • RAM ${hw.ramPercent}% • ${bat.currentMa}mA"
             handler.postDelayed(this, 750L)
         }
     }
@@ -130,12 +154,14 @@ class FloatingMonitorService : Service() {
         })
 
         windowManager?.addView(container, params)
+        Choreographer.getInstance().postFrameCallback(frameCallback)
         handler.post(updater)
     }
 
     override fun onDestroy() {
         super.onDestroy()
         isRunning = false
+        Choreographer.getInstance().removeFrameCallback(frameCallback)
         handler.removeCallbacks(updater)
         rootView?.let { windowManager?.removeView(it) }
     }

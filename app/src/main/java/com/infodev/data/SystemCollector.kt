@@ -259,13 +259,24 @@ object SystemCollector {
             val cert = ks.getCertificateChain(alias)?.firstOrNull() as? X509Certificate
             val extBytes = cert?.getExtensionValue("1.3.6.1.4.1.11129.2.1.17")
             ks.deleteEntry(alias)
-            if (extBytes == null || extBytes.size < 10) return null
-            // RootOfTrust sequence contains: verifiedBootKey (OCTET STRING), deviceLocked (BOOLEAN: 0x01 0x01 0xFF or 0x00)
-            for (i in 0 until extBytes.size - 3) {
-                if (extBytes[i] == 0x01.toByte() && extBytes[i + 1] == 0x01.toByte()) {
-                    val v = extBytes[i + 2].toInt() and 0xFF
-                    if (v == 0x00) return false
-                    if (v == 0xFF) return true
+            if (extBytes == null || extBytes.size < 16) return null
+            // Locate ASN.1 context-specific tag [704] (RootOfTrust): 0xBF 0x85 0x40
+            // Inside RootOfTrust SEQUENCE: verifiedBootKey (OCTET STRING), deviceLocked (BOOLEAN 0x01 0x01 0x00/0xFF), verifiedBootState (ENUMERATED 0x0A 0x01 <state>)
+            for (i in 0 until extBytes.size - 10) {
+                if (extBytes[i] == 0xBF.toByte() && extBytes[i + 1] == 0x85.toByte() && extBytes[i + 2] == 0x40.toByte()) {
+                    val searchEnd = (i + 96).coerceAtMost(extBytes.size - 6)
+                    for (j in (i + 3) until searchEnd) {
+                        if (extBytes[j] == 0x01.toByte() && extBytes[j + 1] == 0x01.toByte() &&
+                            extBytes[j + 3] == 0x0A.toByte() && extBytes[j + 4] == 0x01.toByte()
+                        ) {
+                            val lockedVal = extBytes[j + 2].toInt() and 0xFF
+                            val bootState = extBytes[j + 5].toInt() and 0xFF
+                            // bootState: 0=Verified (Locked), 1=SelfSigned, 2=Unverified (Unlocked), 3=Failed
+                            if (lockedVal == 0x00 || bootState == 0x02 || bootState == 0x03) return false
+                            if (lockedVal == 0xFF && bootState == 0x00) return true
+                        }
+                    }
+                    break
                 }
             }
             null
@@ -286,7 +297,9 @@ object SystemCollector {
         val pixelOsVer = getSystemProperty("ro.pixelos.version")
         val customVer = getSystemProperty("ro.modversion")
         val oneUiVer = getSystemProperty("ro.build.version.oneui")
-        val oplusVer = getSystemProperty("ro.build.version.oplusrom")
+        val oplusVer = getSystemProperty("ro.build.version.oplusrom").ifEmpty { getSystemProperty("ro.build.version.opporom") }
+        val vivoVer = getSystemProperty("ro.vivo.os.build.display.id").ifEmpty { getSystemProperty("ro.vivo.os.version") }
+        val magicVer = getSystemProperty("ro.build.version.magic").ifEmpty { getSystemProperty("ro.build.version.emui") }
         val buildHost = getSystemProperty("ro.build.host")
         val custVariant = getSystemProperty("ro.miui.cust_variant")
         val hwc = getSystemProperty("ro.boot.hwc")
@@ -294,18 +307,27 @@ object SystemCollector {
         val codeSource = listOf(hyperOsVer, incremental, Build.DISPLAY, Build.FINGERPRINT).firstOrNull { it.isNotEmpty() } ?: Build.DISPLAY
 
         // 1. Custom / Mod ROM checks (hypervs, hyperur, projectryuu, xiaomi.eu, vsteam, etc. -> "ROM Mod")
-        val isHyperOsMismatch = hyperOsVer.isNotEmpty() && incremental.isNotEmpty() && hyperOsVer != incremental
-        val isNonStandardHyperOsCode = hyperOsVer.isNotEmpty() && !Regex(".*\\.[A-Z]{4}(CN|MI|EU|IN|RU|ID|TW|TR|JP|KR)XM$").matches(hyperOsVer)
+        // Official Xiaomi HyperOS / MIUI code format: OS4.0.4.0.XOLCNXM or V14.0.5.0.TLCMIXM (3-char android+device + 2-char region + 2-char carrier)
+        val officialXiaomiRegex = Regex("^(OS|V)\\d+(\\.\\d+){2,3}\\.[A-Z]{3}(CN|MI|EU|IN|RU|ID|TW|TR|JP|KR|DC|KD|LM|SB)[A-Z]{2}$")
+        val officialXiaomiDevRegex = Regex("^(OS|V)\\d+(\\.\\d+){2,4}\\.(DEV|BETA)$")
+        val isOfficialHyperOsCode = hyperOsVer.isNotEmpty() &&
+            (officialXiaomiRegex.matches(hyperOsVer) || officialXiaomiDevRegex.matches(hyperOsVer))
+        val isNonStandardHyperOsCode = hyperOsVer.isNotEmpty() && !isOfficialHyperOsCode
+        val isHyperOsMismatch = hyperOsVer.isNotEmpty() && incremental.isNotEmpty() &&
+            hyperOsVer != incremental && !isOfficialHyperOsCode
+
         val modKeywords = listOf(
             "hypervs", "hyperur", "projectryuu", "ryuu", "vsteam",
-            "xiaomi.eu", "eliterom", "pulse", "hypertn"
+            "xiaomi.eu", "miui.eu", "hyperos.eu", "eliterom", "miuipulse",
+            "hypertn", "miuipro", "lineageos", "crdroid", "evolutionx",
+            "pixelexperience", "derpfest", "cherishos"
         )
         val allBuildText = listOf(hyperOsVer, incremental, Build.DISPLAY, Build.FINGERPRINT, buildHost, custVariant, customVer).joinToString(" ")
         val hasModKeyword = modKeywords.any { allBuildText.contains(it, ignoreCase = true) } ||
             Regex(".*\\.VS\\d+.*", RegexOption.IGNORE_CASE).matches(hyperOsVer)
         val hasCustomProp = lineageVer.isNotEmpty() || crDroidVer.isNotEmpty() ||
             evoVer.isNotEmpty() || pixelOsVer.isNotEmpty() || customVer.isNotEmpty()
-        val isNonOfficialBuild = Build.TAGS?.contains("test-keys", true) == true || Build.TYPE != "user"
+        val isNonOfficialBuild = Build.TAGS?.contains("test-keys", true) == true
 
         val isModRom = hasCustomProp || hasModKeyword || isHyperOsMismatch || isNonStandardHyperOsCode || isNonOfficialBuild
 
@@ -348,6 +370,8 @@ object SystemCollector {
             miuiVer.isNotEmpty() -> "MIUI"
             oneUiVer.isNotEmpty() -> "One UI"
             oplusVer.isNotEmpty() -> "ColorOS / OxygenOS"
+            vivoVer.isNotEmpty() -> "OriginOS / FuntouchOS"
+            magicVer.isNotEmpty() -> "MagicOS / EMUI"
             else -> "Stock Android"
         }
 
@@ -356,6 +380,8 @@ object SystemCollector {
             miuiVer.isNotEmpty() -> "$skin $miuiVer ($incremental)"
             oneUiVer.isNotEmpty() -> "$skin ($incremental)"
             oplusVer.isNotEmpty() -> "$skin $oplusVer ($incremental)"
+            vivoVer.isNotEmpty() -> "$skin $vivoVer"
+            magicVer.isNotEmpty() -> "$skin $magicVer"
             else -> Build.DISPLAY.ifEmpty { incremental }
         }
 
