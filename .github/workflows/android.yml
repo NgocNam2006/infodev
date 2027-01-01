@@ -55,25 +55,24 @@ jobs:
       - name: Build Signed Release APK
         run: |
           gradle assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.3.3.6.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v0.3.3.7.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v0.3.3.6-apk
-          path: InfoDev-v0.3.3.6.apk
+          name: InfoDev-v0.3.3.7-apk
+          path: InfoDev-v0.3.3.7.apk
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v0.3.3.6"
+          name: "InfoDev v0.3.3.7"
           body: |
-            ### InfoDev v0.3.3.6
-            - **Sửa lỗi `% GPU` hiện `N/A` trên máy chỉ có Shizuku (chưa Root)**:
-              1. Giữ nguyên ưu tiên 1 đọc node sysfs phần cứng (`kgsl-3d0`, `mali`, `ged`, `devfreq`) khi máy có Root hoặc ROM cho phép.
-              2. Bổ sung ưu tiên 2 tính `% GPU` ước lượng từ thời gian dựng frame GPU qua Shizuku: đọc histogram `gpuToCpu` / `presentToPresent` từ `dumpsys SurfaceFlinger --timestats -dump` và fallback sang `dumpsys gfxinfo <package> framestats` (`GpuCompleted - IssueDrawCommandsStart`).
-          files: InfoDev-v0.3.3.6.apk
+            ### InfoDev v0.3.3.7
+            - **Mở rộng dò `% GPU` qua các dịch vụ hệ thống `dumpsys`** (`joyose`, `miui.powerkeeper`, `powerkeeper`, `thermalservice`, `hardware_properties`, `miui.perf`, `perfservice`) và sửa điều kiện lọc histogram `gpuToCpu` để fallback sang `gfxinfo` hoạt động chính xác.
+            - **Tự động ẩn mục `GPU`** trên cửa sổ nổi nếu thiết bị/SELinux chặn không thể đọc được (không còn hiển thị `GPU N/A`).
+          files: InfoDev-v0.3.3.7.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

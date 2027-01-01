@@ -79,8 +79,8 @@ class FloatingMonitorService : Service() {
                 }
 
                 val gpuLoad = metrics.gpuLoadPercent
-                val gpuText = if (gpuLoad != null) "${gpuLoad}%" else "N/A"
-                val hud = "$fpsLabel • CPU ${hw.cpuLoadPercent}% (${String.format("%.0f°C", cpuTemp)}) • GPU $gpuText\n" +
+                val gpuPart = if (gpuLoad != null) " • GPU ${gpuLoad}%" else ""
+                val hud = "$fpsLabel • CPU ${hw.cpuLoadPercent}% (${String.format("%.0f°C", cpuTemp)})$gpuPart\n" +
                     "RAM ${hw.ramPercent}% • PIN ${String.format("%.1f°C", batTemp)} • ${bat.currentMa}mA"
                 handler.post {
                     if (isRunning) {

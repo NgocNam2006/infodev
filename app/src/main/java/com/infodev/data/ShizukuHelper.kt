@@ -231,12 +231,20 @@ object ShizukuHelper {
         "  TS_DUMP=\$(dumpsys SurfaceFlinger --timestats -dump 2>/dev/null); " +
         "  dumpsys SurfaceFlinger --timestats -clear >/dev/null 2>&1; " +
         "  TS_FPS=\$(printf '%s\\n' \"\$TS_DUMP\" | grep -m1 'averageFPS' | tr -d ' '); " +
-        "  TS_GPU=\$(printf '%s\\n' \"\$TS_DUMP\" | grep -A 2 -m1 'gpuToCpu histogram' | tail -n 2 | tr '\\n' ' '); " +
-        "  TS_PTP=\$(printf '%s\\n' \"\$TS_DUMP\" | grep -A 2 -m1 'presentToPresent histogram' | tail -n 2 | tr '\\n' ' '); " +
+        "  TS_GPU=\$(printf '%s\\n' \"\$TS_DUMP\" | grep -A 2 -m1 'gpuToCpu histogram' | grep -oE '[0-9]+ms=[0-9]+' | tr '\\n' ' '); " +
+        "  TS_PTP=\$(printf '%s\\n' \"\$TS_DUMP\" | grep -A 2 -m1 'presentToPresent histogram' | grep -oE '[0-9]+ms=[0-9]+' | tr '\\n' ' '); " +
         "  echo TSFPS=\$TS_FPS; " +
         "  echo TSGPU=\$TS_GPU; " +
         "  echo TSPTP=\$TS_PTP; " +
-        "  if [ -z \"\$G\" ] && [ -z \"\$TS_GPU\" ] && [ -n \"\$PKG\" ]; then " +
+        "  if [ -z \"\$G\" ]; then " +
+        "    DS_GPU=''; " +
+        "    for svc in joyose miui.powerkeeper powerkeeper thermalservice hardware_properties miui.perf perfservice; do " +
+        "      DS_GPU=\$(dumpsys \"\$svc\" 2>/dev/null | grep -iE 'gpu[_ ]?(load|busy|util|usage|percent)[[:space:]]*[:=][[:space:]]*[0-9]+' | head -n1); " +
+        "      [ -n \"\$DS_GPU\" ] && break; " +
+        "    done; " +
+        "    echo DSGPU=\$DS_GPU; " +
+        "  fi; " +
+        "  if [ -z \"\$G\" ] && [ -z \"\$TS_GPU\" ] && [ -z \"\$DS_GPU\" ] && [ -n \"\$PKG\" ]; then " +
         "    echo '---GFX_START---'; " +
         "    dumpsys gfxinfo \"\$PKG\" framestats 2>/dev/null | grep -A 15 -- '---PROFILEDATA---'; " +
         "    echo '---GFX_END---'; " +
@@ -283,6 +291,7 @@ object ShizukuHelper {
         var tsRaw = ""
         var tsGpuRaw = ""
         var tsPtpRaw = ""
+        var dsGpuRaw = ""
         var kfpsRaw = ""
         var gpuRaw = ""
 
@@ -298,6 +307,7 @@ object ShizukuHelper {
                 line.startsWith("TSFPS=") -> tsRaw = line.substringAfter("TSFPS=").trim()
                 line.startsWith("TSGPU=") -> tsGpuRaw = line.substringAfter("TSGPU=").trim()
                 line.startsWith("TSPTP=") -> tsPtpRaw = line.substringAfter("TSPTP=").trim()
+                line.startsWith("DSGPU=") -> dsGpuRaw = line.substringAfter("DSGPU=").trim()
                 line.startsWith("KFPS=") -> kfpsRaw = line.substringAfter("KFPS=").trim()
                 line.startsWith("GPU=") -> gpuRaw = line.substringAfter("GPU=").trim()
             }
@@ -314,7 +324,10 @@ object ShizukuHelper {
 
         val effectiveFps = latencyFps ?: timestatsFps ?: kernelFps
         val hardwareGpuPct = directGpu ?: Regex("\\d+").find(gpuRaw)?.value?.toIntOrNull()?.coerceIn(0, 100)
+        val dumpsysGpuPct = Regex("gpu[_ ]?(?:load|busy|util|usage|percent)\\s*[:=]\\s*(\\d{1,3})", RegexOption.IGNORE_CASE)
+            .find(dsGpuRaw)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 100)
         val estimatedGpuPct = hardwareGpuPct
+            ?: dumpsysGpuPct
             ?: estimateGpuPercentFromTimestats(tsGpuRaw, tsPtpRaw, effectiveFps)
             ?: estimateGpuPercentFromGfxInfo(gfxLines, effectiveFps)
 
