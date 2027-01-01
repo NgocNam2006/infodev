@@ -1328,7 +1328,6 @@ fun GameHubTab(state: DeviceDashboardState) {
                             }
                         }
                     }
-                    }
                 }
             }
         }
