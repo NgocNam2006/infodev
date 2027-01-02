@@ -70,9 +70,9 @@ jobs:
           prerelease: false
           name: "InfoDev v1.0.1"
           body: |
-            ### 🎮 InfoDev v1.0.1 — Game Space Redesign & Custom Card Backgrounds
-            1. **Giao diện Game Space mới (Ngăn nắp & Chuyên nghiệp)**:
-               - Thanh **GAME SPACE** header kèm nút Tìm kiếm (`🔍`), Bật/Tắt nhanh Sidebar và dock Icon tròn góc (`[⊞]` + icon từng game + `[+]`).
+            ### 🎮 InfoDev v1.0.1 — Game Hub Redesign & Custom Card Backgrounds
+            1. **Giao diện Game Hub mới (Ngăn nắp & Chuyên nghiệp)**:
+               - Thanh **GAME HUB** header kèm nút Tìm kiếm (`🔍`), Bật/Tắt nhanh Sidebar và dock Icon tròn góc (`[⊞]` + icon từng game + `[+]`).
                - Sắp xếp toàn bộ công cụ thành 4 mục rõ ràng: **`Trò chơi` • `HUD & Space` • `Tối ưu` • `Nhật ký`**.
                - Thẻ game banner rộng bo góc, hiển thị trực quan thông số (`Hz • % Render • Mode`), dung lượng, nút **`Khởi chạy`**, nút **`Nền`** và **`Hồ sơ`**.
             2. **Nền thẻ Game thông minh (Logo Web / Upload ảnh tùy chỉnh)**:

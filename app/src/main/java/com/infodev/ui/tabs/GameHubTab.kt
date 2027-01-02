@@ -746,7 +746,7 @@ fun GameHubTab(state: DeviceDashboardState) {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "GAME SPACE",
+                        text = "GAME HUB",
                         color = TextPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.ExtraBold,
