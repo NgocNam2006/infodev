@@ -82,9 +82,17 @@ class DiagnosticsAndBatteryLabTest {
             livePowerW = 55.0,
             batteryPercent = 40
         )
+        assertEquals("Củ sạc (Nguồn AC)", pps.plugLabel)
         assertEquals("Sạc siêu nhanh", pps.protocolName)
         assertEquals("USB-PD / PPS", pps.subProtocol)
         assertEquals(66.0, pps.negotiatedMaxWattW, 0.1)
+
+        val usb = BatteryLabManager.classifyChargerProtocol("usb", "", 5.0, 500, 2.5, 50)
+        assertEquals("Cổng USB (Máy tính / Hub)", usb.plugLabel)
+        val wireless = BatteryLabManager.classifyChargerProtocol("wireless", "", 0.0, 0, 10.0, 50)
+        assertEquals("Sạc không dây", wireless.plugLabel)
+        val dock = BatteryLabManager.classifyChargerProtocol("dock", "", 0.0, 0, 5.0, 50)
+        assertEquals("Đế sạc (Dock)", dock.plugLabel)
 
         val slow = BatteryLabManager.classifyChargerProtocol(
             plugType = "ac",
@@ -94,7 +102,7 @@ class DiagnosticsAndBatteryLabTest {
             livePowerW = 5.0,
             batteryPercent = 35
         )
-        assertTrue(slow.cableVerdict.startsWith("Cảnh báo"))
+        assertTrue(slow.cableVerdict.startsWith("Cảnh báo: Hỗ trợ"))
     }
 
     @Test

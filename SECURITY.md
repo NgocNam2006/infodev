@@ -6,8 +6,8 @@
 
 | Phiên bản | Trạng thái hỗ trợ |
 | :--- | :--- |
-| `v1.3.x` | Đang hỗ trợ đầy đủ & khuyến nghị (bản mới nhất: `v1.3.4.2`) |
-| `v1.0.x – v1.2.x` | Hỗ trợ giới hạn — Khuyến nghị cập nhật OTA lên `v1.3.4.2` |
+| `v1.3.x` | Đang hỗ trợ đầy đủ & khuyến nghị (bản mới nhất: `v1.3.4.3`) |
+| `v1.0.x – v1.2.x` | Hỗ trợ giới hạn — Khuyến nghị cập nhật OTA lên `v1.3.4.3` |
 | `< v1.0.0` | Ngừng hỗ trợ |
 
 ---

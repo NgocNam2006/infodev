@@ -252,7 +252,7 @@ fun BatteryTab(
                 }
                 if (chargerDetails.negotiatedMaxWattW > 0.0) {
                     TelemetryRow(
-                        "Đàm phán",
+                        "Mức sạc hỗ trợ",
                         String.format("%.1f V • %d mA (%.0f W)", chargerDetails.negotiatedMaxVoltageV, chargerDetails.negotiatedMaxCurrentMa, chargerDetails.negotiatedMaxWattW),
                         VioletAccent
                     )

@@ -304,7 +304,7 @@ object GameArtCache {
                     connectTimeout = 6000
                     readTimeout = 7000
                     instanceFollowRedirects = false
-                    setRequestProperty("User-Agent", "InfoDev/1.3.4.2")
+                    setRequestProperty("User-Agent", "InfoDev/1.3.4.3")
                 }
                 val code = c.responseCode
                 if (code in listOf(301, 302, 303, 307, 308)) {

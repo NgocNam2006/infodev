@@ -141,8 +141,8 @@ object BatteryLabManager {
         }
 
         val plugLabel = when (plugType) {
-            "ac" -> "Bộ sạc AC (Tường)"
-            "usb" -> "Cổng USB (PC / Hub)"
+            "ac" -> "Củ sạc (Nguồn AC)"
+            "usb" -> "Cổng USB (Máy tính / Hub)"
             "wireless" -> "Sạc không dây"
             "dock" -> "Đế sạc (Dock)"
             else -> plugType
@@ -199,7 +199,7 @@ object BatteryLabManager {
 
         val verdict = when {
             maxW >= 18.0 && absW < 8.0 && batteryPercent < 80 ->
-                "Cảnh báo: Đàm phán ${String.format("%.0fW", maxW)} nhưng thực nạp ${String.format("%.1fW", absW)} — kiểm tra cáp/nhiệt độ"
+                "Cảnh báo: Hỗ trợ ${String.format("%.0fW", maxW)} nhưng thực nạp ${String.format("%.1fW", absW)} — kiểm tra cáp/nhiệt độ"
             absW >= 40.0 -> "Cáp & củ sạc hoạt động tối ưu"
             absW >= 20.0 -> "Cáp & củ sạc đạt chuẩn sạc nhanh tốt"
             absW >= 10.0 -> "Ổn định (Sạc tiêu chuẩn)"
