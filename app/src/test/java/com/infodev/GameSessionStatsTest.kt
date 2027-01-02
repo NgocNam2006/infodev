@@ -2,6 +2,7 @@ package com.infodev
 
 import com.infodev.data.GameSessionRecord
 import com.infodev.data.PerGameProfile
+import com.infodev.data.ShizukuHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -47,5 +48,16 @@ class GameSessionStatsTest {
         assertEquals(52, rec.onePercentLowFps)
         assertEquals(94, rec.stabilityScore)
         assertEquals("TFT", rec.gameName)
+    }
+
+    @Test
+    fun rootControlState_defaultsAreSafeAndUnlockedOnlyWithRoot() {
+        val st = ShizukuHelper.RootControlState()
+        assertFalse(st.hasRoot)
+        assertFalse(st.minFreqBoostActive)
+        assertEquals(128, st.readAheadKb)
+        assertFalse(st.ioStatsDisabled)
+        assertFalse(st.vmGamingActive)
+        assertFalse(st.tcpLowLatencyActive)
     }
 }

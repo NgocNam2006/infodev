@@ -64,6 +64,11 @@ object GameSpaceRestoreManager {
                 obj.put("origIo", rs.ioScheduler)
                 obj.put("origTcp", rs.tcpCongestion)
                 obj.put("origBypass", rs.bypassActive)
+                obj.put("origMinFreq", rs.minFreqBoostActive)
+                obj.put("origReadAhead", rs.readAheadKb)
+                obj.put("origIoStats", rs.ioStatsDisabled)
+                obj.put("origVmGaming", rs.vmGamingActive)
+                obj.put("origTcpLl", rs.tcpLowLatencyActive)
             }
 
             saveJson(context, obj)
@@ -107,11 +112,22 @@ object GameSpaceRestoreManager {
                 obj.optBoolean("changedAnim") ||
                 obj.optBoolean("changedDns") ||
                 obj.optBoolean("changedDriver") ||
+                obj.optBoolean("changedFreezer") ||
+                obj.optBoolean("changedBleScan") ||
+                obj.optBoolean("changedHaptics") ||
+                obj.optBoolean("changedHwOverlays") ||
+                obj.optBoolean("changedBgLimit") ||
+                obj.optBoolean("changedPowerThrottle") ||
                 obj.optBoolean("changedRootCpu") ||
                 obj.optBoolean("changedRootGpu") ||
                 obj.optBoolean("changedRootIo") ||
                 obj.optBoolean("changedRootTcp") ||
                 obj.optBoolean("changedRootBypass") ||
+                obj.optBoolean("changedRootMinFreq") ||
+                obj.optBoolean("changedRootReadAhead") ||
+                obj.optBoolean("changedRootIoStats") ||
+                obj.optBoolean("changedRootVm") ||
+                obj.optBoolean("changedRootTcpLl") ||
                 (obj.optJSONArray("dirtyPkgs")?.length() ?: 0) > 0
             )
         }
@@ -198,6 +214,32 @@ object GameSpaceRestoreManager {
                 ShizukuHelper.restoreSettingValue("global", "angle_gl_driver_selection_values", snap.optString("angle_vals", "null"))
                 restoredAny = true
             }
+            if (obj.optBoolean("changedFreezer", false)) {
+                ShizukuHelper.restoreSettingValue("global", "cached_apps_freezer", snap.optString("cached_apps_freezer", "null"))
+                restoredAny = true
+            }
+            if (obj.optBoolean("changedBleScan", false)) {
+                ShizukuHelper.restoreSettingValue("global", "ble_scan_always_enabled", snap.optString("ble_scan_always_enabled", "1"))
+                restoredAny = true
+            }
+            if (obj.optBoolean("changedHaptics", false)) {
+                ShizukuHelper.restoreSettingValue("system", "haptic_feedback_enabled", snap.optString("haptic_feedback_enabled", "1"))
+                ShizukuHelper.restoreSettingValue("system", "sound_effects_enabled", snap.optString("sound_effects_enabled", "1"))
+                restoredAny = true
+            }
+            if (obj.optBoolean("changedHwOverlays", false)) {
+                ShizukuHelper.setDisableHwOverlays(false)
+                restoredAny = true
+            }
+            if (obj.optBoolean("changedBgLimit", false)) {
+                ShizukuHelper.restoreSettingValue("global", "activity_manager_constants", snap.optString("activity_manager_constants", "null"))
+                restoredAny = true
+            }
+            if (obj.optBoolean("changedPowerThrottle", false)) {
+                ShizukuHelper.restoreSettingValue("global", "adaptive_battery_management_enabled", snap.optString("adaptive_battery_management_enabled", "1"))
+                ShizukuHelper.restoreSettingValue("global", "low_power", snap.optString("low_power", "0"))
+                restoredAny = true
+            }
 
             val dirtyPkgs = obj.optJSONArray("dirtyPkgs")
             if (dirtyPkgs != null) {
@@ -241,6 +283,26 @@ object GameSpaceRestoreManager {
             }
             if (obj.optBoolean("changedRootBypass", false)) {
                 ShizukuHelper.setRootBypassCharging(obj.optBoolean("origBypass", false))
+                restoredAny = true
+            }
+            if (obj.optBoolean("changedRootMinFreq", false)) {
+                ShizukuHelper.setRootMinFreqBoost(obj.optBoolean("origMinFreq", false))
+                restoredAny = true
+            }
+            if (obj.optBoolean("changedRootReadAhead", false)) {
+                ShizukuHelper.setRootIoReadAhead(obj.optInt("origReadAhead", 128))
+                restoredAny = true
+            }
+            if (obj.optBoolean("changedRootIoStats", false)) {
+                ShizukuHelper.setRootIoNoStats(obj.optBoolean("origIoStats", false))
+                restoredAny = true
+            }
+            if (obj.optBoolean("changedRootVm", false)) {
+                ShizukuHelper.setRootVmGamingTune(obj.optBoolean("origVmGaming", false))
+                restoredAny = true
+            }
+            if (obj.optBoolean("changedRootTcpLl", false)) {
+                ShizukuHelper.setRootTcpLowLatency(obj.optBoolean("origTcpLl", false))
                 restoredAny = true
             }
         }

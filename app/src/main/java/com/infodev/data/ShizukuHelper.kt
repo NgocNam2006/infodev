@@ -604,6 +604,46 @@ object ShizukuHelper {
         return PingResult(host, label, avg, jitter, minV, maxV, lossPct)
     }
 
+    // --- Group 3B: 6 Advanced Shizuku Performance Optimizations (v1.2.1) ---
+    fun setCachedAppsFreezer(enable: Boolean): Boolean {
+        val v = if (enable) "enabled" else "default"
+        return runElevatedCommand("settings put global cached_apps_freezer $v && echo OK")?.contains("OK") == true
+    }
+
+    fun setBleScanDisabled(disable: Boolean): Boolean {
+        val v = if (disable) "0" else "1"
+        return runElevatedCommand("settings put global ble_scan_always_enabled $v && echo OK")?.contains("OK") == true
+    }
+
+    fun setHapticsAndTouchSoundDisabled(disable: Boolean): Boolean {
+        val v = if (disable) "0" else "1"
+        return runElevatedCommand("settings put system haptic_feedback_enabled $v && settings put system sound_effects_enabled $v && echo OK")?.contains("OK") == true
+    }
+
+    fun setDisableHwOverlays(disable: Boolean): Boolean {
+        val v = if (disable) "1" else "0"
+        return runElevatedCommand("service call SurfaceFlinger 1008 i32 $v >/dev/null 2>&1 && echo OK")?.contains("OK") == true
+    }
+
+    fun setBgProcessLimit(limit: Int?): Boolean {
+        val cmd = if (limit != null) {
+            val safe = limit.coerceIn(2, 32)
+            "settings put global activity_manager_constants max_cached_processes=$safe && am kill-all && echo OK"
+        } else {
+            "settings delete global activity_manager_constants >/dev/null 2>&1; echo OK"
+        }
+        return runElevatedCommand(cmd)?.contains("OK") == true
+    }
+
+    fun setDisablePowerThrottle(disable: Boolean): Boolean {
+        val cmd = if (disable) {
+            "settings put global low_power 0; settings put global adaptive_battery_management_enabled 0; cmd power set-adaptive-power-saver-enabled false >/dev/null 2>&1; echo OK"
+        } else {
+            "settings put global adaptive_battery_management_enabled 1; cmd power set-adaptive-power-saver-enabled true >/dev/null 2>&1; echo OK"
+        }
+        return runElevatedCommand(cmd)?.contains("OK") == true
+    }
+
     // --- Group 4: Root-Only Advanced Controls (STRICTLY LOCKED unless hasVerifiedRootAccess() == true) ---
     data class RootControlState(
         val hasRoot: Boolean = false,
@@ -614,7 +654,12 @@ object ShizukuHelper {
         val bypassActive: Boolean = false,
         val swappiness: Int = -1,
         val ioScheduler: String = "N/A",
-        val tcpCongestion: String = "N/A"
+        val tcpCongestion: String = "N/A",
+        val minFreqBoostActive: Boolean = false,
+        val readAheadKb: Int = 128,
+        val ioStatsDisabled: Boolean = false,
+        val vmGamingActive: Boolean = false,
+        val tcpLowLatencyActive: Boolean = false
     )
 
     fun readRootControlState(): RootControlState {
@@ -623,7 +668,10 @@ object ShizukuHelper {
             "GOV=\$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_governor 2>/dev/null); " +
             "HWMAX=\$(cat /sys/devices/system/cpu/cpufreq/policy0/cpuinfo_max_freq 2>/dev/null); " +
             "CURMAX=\$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null); " +
+            "HWMIN=\$(cat /sys/devices/system/cpu/cpufreq/policy0/cpuinfo_min_freq 2>/dev/null); " +
+            "CURMIN=\$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq 2>/dev/null); " +
             "PCT=100; [ -n \"\$HWMAX\" ] && [ \"\$HWMAX\" -gt 0 ] 2>/dev/null && [ -n \"\$CURMAX\" ] && PCT=\$((CURMAX * 100 / HWMAX)); " +
+            "MINF=0; [ -n \"\$HWMIN\" ] && [ \"\$HWMIN\" -gt 0 ] 2>/dev/null && [ -n \"\$CURMIN\" ] && [ \"\$((CURMIN * 100))\" -gt \"\$((HWMIN * 125))\" ] 2>/dev/null && MINF=1; " +
             "GPUB=\$(cat /sys/class/kgsl/kgsl-3d0/force_clk_on 2>/dev/null); " +
             "BYP_SUP=0; BYP_ACT=0; " +
             "if [ -w /sys/class/power_supply/battery/input_suspend ]; then BYP_SUP=1; [ \"\$(cat /sys/class/power_supply/battery/input_suspend 2>/dev/null)\" = '1' ] && BYP_ACT=1; " +
@@ -631,8 +679,12 @@ object ShizukuHelper {
             "SWAP=\$(cat /proc/sys/vm/swappiness 2>/dev/null); " +
             "IOSCH=\$(cat /sys/block/sda/queue/scheduler 2>/dev/null | sed -n 's/.*\\[\\([^]]*\\)\\].*/\\1/p'); " +
             "[ -z \"\$IOSCH\" ] && IOSCH=\$(cat /sys/block/mmcblk0/queue/scheduler 2>/dev/null | sed -n 's/.*\\[\\([^]]*\\)\\].*/\\1/p'); " +
+            "RA=\$(cat /sys/block/sda/queue/read_ahead_kb 2>/dev/null); [ -z \"\$RA\" ] && RA=\$(cat /sys/block/mmcblk0/queue/read_ahead_kb 2>/dev/null); " +
+            "IOST=\$(cat /sys/block/sda/queue/iostats 2>/dev/null); [ -z \"\$IOST\" ] && IOST=\$(cat /sys/block/mmcblk0/queue/iostats 2>/dev/null); " +
+            "VFS=\$(cat /proc/sys/vm/vfs_cache_pressure 2>/dev/null); " +
             "TCP=\$(cat /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null); " +
-            "echo GOV=\$GOV; echo PCT=\$PCT; echo GPUB=\$GPUB; echo BYPSUP=\$BYP_SUP; echo BYPACT=\$BYP_ACT; echo SWAP=\$SWAP; echo IO=\$IOSCH; echo TCP=\$TCP"
+            "TCPLL=\$(cat /proc/sys/net/ipv4/tcp_low_latency 2>/dev/null); " +
+            "echo GOV=\$GOV; echo PCT=\$PCT; echo MINF=\$MINF; echo GPUB=\$GPUB; echo BYPSUP=\$BYP_SUP; echo BYPACT=\$BYP_ACT; echo SWAP=\$SWAP; echo IO=\$IOSCH; echo RA=\$RA; echo IOST=\$IOST; echo VFS=\$VFS; echo TCP=\$TCP; echo TCPLL=\$TCPLL"
         val out = runRootOnlyCommand(script) ?: return RootControlState(hasRoot = false)
         val map = mutableMapOf<String, String>()
         out.lines().forEach {
@@ -648,8 +700,93 @@ object ShizukuHelper {
             bypassActive = map["BYPACT"] == "1",
             swappiness = map["SWAP"]?.toIntOrNull() ?: -1,
             ioScheduler = map["IO"]?.ifEmpty { "N/A" } ?: "N/A",
-            tcpCongestion = map["TCP"]?.ifEmpty { "N/A" } ?: "N/A"
+            tcpCongestion = map["TCP"]?.ifEmpty { "N/A" } ?: "N/A",
+            minFreqBoostActive = map["MINF"] == "1",
+            readAheadKb = map["RA"]?.toIntOrNull()?.coerceIn(128, 4096) ?: 128,
+            ioStatsDisabled = map["IOST"] == "0",
+            vmGamingActive = (map["VFS"]?.toIntOrNull() ?: 100) <= 60,
+            tcpLowLatencyActive = map["TCPLL"] == "1"
         )
+    }
+
+    fun setRootMinFreqBoost(enable: Boolean): Boolean {
+        if (!hasVerifiedRootAccess()) return false
+        val cmd = if (enable) {
+            "for p in /sys/devices/system/cpu/cpufreq/policy*; do " +
+                "HW=\$(cat \"\$p/cpuinfo_max_freq\" 2>/dev/null); " +
+                "if [ -n \"\$HW\" ] && [ \"\$HW\" -gt 0 ] 2>/dev/null; then " +
+                "TARGET=\$((HW * 50 / 100)); BEST=''; " +
+                "for f in \$(cat \"\$p/scaling_available_frequencies\" 2>/dev/null); do [ \"\$f\" -le \"\$TARGET\" ] 2>/dev/null && BEST=\$f; done; " +
+                "[ -z \"\$BEST\" ] && BEST=\$(cat \"\$p/cpuinfo_min_freq\" 2>/dev/null); " +
+                "[ -n \"\$BEST\" ] && echo \"\$BEST\" > \"\$p/scaling_min_freq\" 2>/dev/null; fi; done; echo OK"
+        } else {
+            "for p in /sys/devices/system/cpu/cpufreq/policy*; do " +
+                "MINF=\$(cat \"\$p/cpuinfo_min_freq\" 2>/dev/null); " +
+                "[ -n \"\$MINF\" ] && echo \"\$MINF\" > \"\$p/scaling_min_freq\" 2>/dev/null; done; echo OK"
+        }
+        return runRootOnlyCommand(cmd)?.contains("OK") == true
+    }
+
+    fun setRootReniceGame(packageName: String): Boolean {
+        if (!hasVerifiedRootAccess()) return false
+        val safePkg = packageName.replace(Regex("[^a-zA-Z0-9._]"), "")
+        if (safePkg.isBlank()) return false
+        val cmd =
+            "PIDS=\$(pidof $safePkg 2>/dev/null); " +
+            "COUNT=0; for PID in \$PIDS; do " +
+            "  renice -n -15 -p \$PID >/dev/null 2>&1; " +
+            "  ionice -c 1 -n 0 -p \$PID >/dev/null 2>&1; " +
+            "  COUNT=\$((COUNT + 1)); " +
+            "done; [ \$COUNT -gt 0 ] && echo OK || echo NONE"
+        return runRootOnlyCommand(cmd)?.contains("OK") == true
+    }
+
+    fun setRootIoReadAhead(kb: Int): Boolean {
+        if (!hasVerifiedRootAccess()) return false
+        val safeKb = kb.coerceIn(128, 4096)
+        val cmd =
+            "for q in /sys/block/sda/queue/read_ahead_kb /sys/block/sdb/queue/read_ahead_kb /sys/block/mmcblk0/queue/read_ahead_kb /sys/block/dm-*/queue/read_ahead_kb; do " +
+            "  [ -w \"\$q\" ] && echo $safeKb > \"\$q\" 2>/dev/null; " +
+            "done; echo OK"
+        return runRootOnlyCommand(cmd)?.contains("OK") == true
+    }
+
+    fun setRootIoNoStats(disableStats: Boolean): Boolean {
+        if (!hasVerifiedRootAccess()) return false
+        val v = if (disableStats) "0" else "1"
+        val cmd =
+            "for d in /sys/block/*/queue; do " +
+            "  [ -w \"\$d/iostats\" ] && echo $v > \"\$d/iostats\" 2>/dev/null; " +
+            "  [ -w \"\$d/add_random\" ] && echo $v > \"\$d/add_random\" 2>/dev/null; " +
+            "done; echo OK"
+        return runRootOnlyCommand(cmd)?.contains("OK") == true
+    }
+
+    fun setRootVmGamingTune(enable: Boolean): Boolean {
+        if (!hasVerifiedRootAccess()) return false
+        val cmd = if (enable) {
+            "echo 50 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null; " +
+                "echo 0 > /proc/sys/vm/page-cluster 2>/dev/null; " +
+                "echo 10 > /proc/sys/vm/dirty_background_ratio 2>/dev/null; " +
+                "echo 20 > /proc/sys/vm/dirty_ratio 2>/dev/null; echo OK"
+        } else {
+            "echo 100 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null; " +
+                "echo 3 > /proc/sys/vm/page-cluster 2>/dev/null; echo OK"
+        }
+        return runRootOnlyCommand(cmd)?.contains("OK") == true
+    }
+
+    fun setRootTcpLowLatency(enable: Boolean): Boolean {
+        if (!hasVerifiedRootAccess()) return false
+        val cmd = if (enable) {
+            "echo 1 > /proc/sys/net/ipv4/tcp_low_latency 2>/dev/null; " +
+                "echo 3 > /proc/sys/net/ipv4/tcp_fastopen 2>/dev/null; " +
+                "echo 0 > /proc/sys/net/ipv4/tcp_slow_start_after_idle 2>/dev/null; echo OK"
+        } else {
+            "echo 0 > /proc/sys/net/ipv4/tcp_low_latency 2>/dev/null; " +
+                "echo 1 > /proc/sys/net/ipv4/tcp_slow_start_after_idle 2>/dev/null; echo OK"
+        }
+        return runRootOnlyCommand(cmd)?.contains("OK") == true
     }
 
     fun setRootGpuBoost(enable: Boolean): Boolean {
@@ -1076,7 +1213,14 @@ object ShizukuHelper {
             "echo dns_mode=\$(settings get global private_dns_mode 2>/dev/null); " +
             "echo dns_spec=\$(settings get global private_dns_specifier 2>/dev/null); " +
             "echo angle_pkgs=\$(settings get global angle_gl_driver_selection_pkgs 2>/dev/null); " +
-            "echo angle_vals=\$(settings get global angle_gl_driver_selection_values 2>/dev/null)"
+            "echo angle_vals=\$(settings get global angle_gl_driver_selection_values 2>/dev/null); " +
+            "echo cached_apps_freezer=\$(settings get global cached_apps_freezer 2>/dev/null); " +
+            "echo ble_scan_always_enabled=\$(settings get global ble_scan_always_enabled 2>/dev/null); " +
+            "echo haptic_feedback_enabled=\$(settings get system haptic_feedback_enabled 2>/dev/null); " +
+            "echo sound_effects_enabled=\$(settings get system sound_effects_enabled 2>/dev/null); " +
+            "echo activity_manager_constants=\$(settings get global activity_manager_constants 2>/dev/null); " +
+            "echo adaptive_battery_management_enabled=\$(settings get global adaptive_battery_management_enabled 2>/dev/null); " +
+            "echo low_power=\$(settings get global low_power 2>/dev/null)"
         val out = runElevatedCommand(script) ?: return emptyMap()
         val map = mutableMapOf<String, String>()
         out.lines().forEach { line ->

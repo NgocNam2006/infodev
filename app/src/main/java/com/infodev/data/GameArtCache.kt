@@ -256,7 +256,7 @@ object GameArtCache {
                 connectTimeout = 6000
                 readTimeout = 7000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "InfoDev/1.2.0")
+                setRequestProperty("User-Agent", "InfoDev/1.2.1")
             }
             if (conn.responseCode !in 200..299) {
                 conn.disconnect()

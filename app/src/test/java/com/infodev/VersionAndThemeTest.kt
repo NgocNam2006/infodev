@@ -19,6 +19,7 @@ class VersionAndThemeTest {
         assertTrue(OtaUpdater.compareSemVer("0.4.4.8", "1.0.0") < 0)
         assertTrue(OtaUpdater.compareSemVer("1.1.0", "1.0.2") > 0)
         assertTrue(OtaUpdater.compareSemVer("1.2.0", "1.1.0") > 0)
+        assertTrue(OtaUpdater.compareSemVer("1.2.1", "1.2.0") > 0)
     }
 
     @Test
