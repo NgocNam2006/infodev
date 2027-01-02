@@ -2,6 +2,7 @@ package com.infodev.data
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -13,7 +14,10 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
+import java.security.MessageDigest
+import java.util.Locale
 
 data class OtaReleaseInfo(
     val tagName: String,
@@ -30,6 +34,38 @@ data class OtaReleaseInfo(
 object OtaUpdater {
 
     private const val RELEASES_API = "https://api.github.com/repos/NgocNam2006/infodev/releases"
+    private const val MAX_APK_BYTES = 150L * 1024L * 1024L
+    private const val MAX_REDIRECTS = 4
+    private val TRUSTED_OTA_HOSTS = setOf(
+        "github.com",
+        "api.github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com"
+    )
+
+    internal fun isTrustedOtaUrl(url: String): Boolean {
+        val trimmed = url.trim()
+        if (trimmed.isEmpty()) return false
+        return try {
+            val uri = URI(trimmed)
+            if (!uri.scheme.equals("https", ignoreCase = true)) return false
+            if (!uri.userInfo.isNullOrEmpty()) return false
+            val host = uri.host?.lowercase(Locale.US) ?: return false
+            host in TRUSTED_OTA_HOSTS
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    internal fun sanitizeApkFileName(rawName: String, tagName: String): String {
+        val base = rawName.substringAfterLast('/').substringAfterLast('\\')
+            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            .replace(Regex("\\.{2,}"), "_")
+            .trim('.', '_', ' ')
+        val fallbackTag = tagName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "latest" }
+        val resolved = if (base.isBlank()) "InfoDev-$fallbackTag" else base
+        return if (resolved.endsWith(".apk", ignoreCase = true)) resolved else "$resolved.apk"
+    }
 
     fun getCurrentVersionName(context: Context): String {
         return try {
@@ -107,41 +143,134 @@ object OtaUpdater {
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
             if (release.apkUrl.isBlank()) throw IllegalStateException("Không tìm thấy file APK trong bản phát hành.")
+            if (!isTrustedOtaUrl(release.apkUrl)) {
+                throw SecurityException("URL tải OTA không thuộc máy chủ GitHub chính thức (HTTPS).")
+            }
             val otaDir = File(context.cacheDir, "ota").apply {
                 if (!exists()) mkdirs()
                 listFiles()?.forEach { it.delete() }
             }
-            val outFile = File(otaDir, release.apkName.ifEmpty { "InfoDev-${release.tagName}.apk" })
-
-            val conn = (URL(release.apkUrl).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
-                connectTimeout = 15000
-                readTimeout = 30000
+            val safeName = sanitizeApkFileName(release.apkName, release.tagName)
+            val outFile = File(otaDir, safeName)
+            if (!outFile.canonicalPath.startsWith(otaDir.canonicalPath + File.separator)) {
+                throw SecurityException("Tên tệp APK không hợp lệ.")
             }
-            val total = conn.contentLengthLong.takeIf { it > 0 } ?: release.apkSizeBytes
-            conn.inputStream.use { input ->
-                FileOutputStream(outFile).use { output ->
-                    val buf = ByteArray(8192)
-                    var downloaded = 0L
-                    var lastPct = -1
-                    while (true) {
-                        val read = input.read(buf)
-                        if (read == -1) break
-                        output.write(buf, 0, read)
-                        downloaded += read
-                        if (total > 0) {
-                            val pct = ((downloaded * 100) / total).toInt().coerceIn(0, 100)
-                            if (pct != lastPct) {
-                                lastPct = pct
-                                withContext(Dispatchers.Main) { onProgress(pct) }
+
+            var currentUrl = release.apkUrl.trim()
+            var conn: HttpURLConnection? = null
+            var redirects = 0
+            while (true) {
+                if (!isTrustedOtaUrl(currentUrl)) {
+                    throw SecurityException("Chuyển hướng tải OTA tới máy chủ không được tin cậy.")
+                }
+                val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
+                    connectTimeout = 15000
+                    readTimeout = 30000
+                }
+                val code = c.responseCode
+                if (code in listOf(301, 302, 303, 307, 308)) {
+                    val loc = c.getHeaderField("Location").orEmpty().trim()
+                    c.disconnect()
+                    if (loc.isEmpty() || redirects >= MAX_REDIRECTS) {
+                        throw SecurityException("Quá số lần chuyển hướng hoặc thiếu Location khi tải OTA.")
+                    }
+                    currentUrl = URI(currentUrl).resolve(loc).toString()
+                    redirects++
+                    continue
+                }
+                if (code !in 200..299) {
+                    c.disconnect()
+                    throw IllegalStateException("Tải OTA thất bại (HTTP $code).")
+                }
+                conn = c
+                break
+            }
+
+            try {
+                val total = conn.contentLengthLong.takeIf { it > 0 } ?: release.apkSizeBytes
+                if (total > MAX_APK_BYTES) {
+                    throw SecurityException("Kích thước APK vượt quá giới hạn an toàn 150 MB.")
+                }
+                conn.inputStream.use { input ->
+                    FileOutputStream(outFile).use { output ->
+                        val buf = ByteArray(8192)
+                        var downloaded = 0L
+                        var lastPct = -1
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read == -1) break
+                            downloaded += read
+                            if (downloaded > MAX_APK_BYTES) {
+                                throw SecurityException("Kích thước APK tải về vượt quá giới hạn an toàn 150 MB.")
+                            }
+                            output.write(buf, 0, read)
+                            if (total > 0) {
+                                val pct = ((downloaded * 100) / total).toInt().coerceIn(0, 100)
+                                if (pct != lastPct) {
+                                    lastPct = pct
+                                    withContext(Dispatchers.Main) { onProgress(pct) }
+                                }
                             }
                         }
                     }
                 }
+            } catch (e: Exception) {
+                if (outFile.exists()) outFile.delete()
+                throw e
+            } finally {
+                conn.disconnect()
             }
-            conn.disconnect()
+
+            verifyApkSignatureMatchesCurrentApp(context, outFile)
             outFile
         }
+    }
+
+    private fun verifyApkSignatureMatchesCurrentApp(context: Context, apkFile: File) {
+        val pm = context.packageManager
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            @Suppress("DEPRECATION")
+            PackageManager.GET_SIGNATURES
+        }
+        val archiveInfo = pm.getPackageArchiveInfo(apkFile.absolutePath, flags)
+            ?: run {
+                apkFile.delete()
+                throw SecurityException("Tệp APK tải về không hợp lệ hoặc bị hỏng.")
+            }
+        if (archiveInfo.packageName != context.packageName) {
+            apkFile.delete()
+            throw SecurityException("Gói APK không khớp với com.infodev!")
+        }
+        val installedHashes = extractSignatureSha256Set(pm.getPackageInfo(context.packageName, flags))
+        val archiveHashes = extractSignatureSha256Set(archiveInfo)
+        if (installedHashes.isNotEmpty() && archiveHashes.isNotEmpty() &&
+            installedHashes.intersect(archiveHashes).isEmpty()
+        ) {
+            apkFile.delete()
+            throw SecurityException("Chữ ký số APK không khớp với InfoDev chính chủ! Đã chặn cài đặt.")
+        }
+    }
+
+    private fun extractSignatureSha256Set(pkgInfo: android.content.pm.PackageInfo): Set<String> {
+        val sigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = pkgInfo.signingInfo ?: return emptySet()
+            if (signingInfo.hasMultipleSigners()) {
+                signingInfo.apkContentsSigners
+            } else {
+                signingInfo.signingCertificateHistory
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            pkgInfo.signatures
+        } ?: return emptySet()
+        val digest = MessageDigest.getInstance("SHA-256")
+        return sigs.mapNotNull { sig ->
+            val bytes = sig?.toByteArray() ?: return@mapNotNull null
+            digest.digest(bytes).joinToString("") { "%02x".format(it) }
+        }.toSet()
     }
 
     fun installApk(context: Context, apkFile: File) {

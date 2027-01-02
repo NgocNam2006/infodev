@@ -1,4 +1,4 @@
-# InfoDev — Thông tin thiết bị (`v1.3.4.1`)
+# InfoDev — Thông tin thiết bị (`v1.3.4.2`)
 
 **InfoDev** (`com.infodev`) là ứng dụng Android Native viết bằng **Kotlin**, **Jetpack Compose (Material 3)** và **Jetpack Glance**, sử dụng ngôn ngữ thiết kế **Bento 3.0** (`Bento 3.0 / Glassmorphism / Cyber Dot-Matrix`), hỗ trợ **Tối / Sáng / Hệ thống / Material You (Monet)**, **Floating Bottom Bar**, **Bản đồ nhiệt độ**, **Biểu đồ tương tác chạm-kéo** và **10 Widget màn hình chính**.
 
@@ -30,6 +30,11 @@
     - **Hồ sơ riêng từng game & Xuất thẻ kết quả**: Lưu cấu hình FPS/Render/Auto-HUD/Auto-Log theo từng package và xuất ảnh thẻ phiên chơi game.
 11. **Hệ thống & ROM**: Nhận diện **ROM Stock** / **ROM Mod** (`hypervs`, `hyperur`, `projectryuu`, `xiaomi.eu`, `vsteam`...) kèm `(Base: <mã gốc>)`, kiểm tra Bootloader xuyên sâu (`cmdline`, `vbmeta`, `veritymode`, **Hardware Key Attestation TEE** chống spoof Keybox), **Baseband**, **Kernel**, **Phiên bản phần cứng**, **Ngày kích hoạt thiết bị**, **Serial Fastboot**, cùng mục **IMEI 1 / IMEI 2 / S/N** mặc định ẩn (có nút Hiện & Copy).
 12. **Cài đặt 1.0, Theme Studio, Backup JSON & Snapshots**: Tùy biến **4 màu Accent**, nền **AMOLED `#000000`**, giảm chuyển động, ngôn ngữ **Tiếng Việt / English**, chỉnh **độ mờ nền Widget Glance (`35%–100%`)**, **Sao lưu & Khôi phục JSON toàn bộ cấu hình**, **So sánh Bản chụp Hiệu năng trước/sau (ROM & Kernel)**, bản quyền, miễn trừ trách nhiệm, QR Donate MoMo và **GitHub OTA Updater**.
+
+### Điểm mới `v1.3.4.2` — Chuẩn hóa UI, Tối ưu Drawer & Tăng cường Bảo mật
+- **Sửa đúng tên 2 tab Navigation Drawer**: Đổi **Kiểm tra & Benchmark** (Tab 9) và **Game Hub & Không gian** (Tab 10); làm gọn tiêu đề TopBar `Cài đặt` (bỏ hậu tố `v1.3`).
+- **Tối ưu hoá giao diện**: Chia 12 tab Drawer thành 4 nhóm có tiêu đề rõ ràng, mục đang chọn có viền mảnh tinh tế, đường phân cách TopBar mờ và hiệu ứng chuyển màu mượt cho `FloatingPillBottomBar`.
+- **Tăng cường & cập nhật Chính sách Bảo mật**: Bắt buộc **HTTPS-only** (`network_security_config` + `usesCleartextTraffic="false"`), tắt `allowBackup="false"`, whitelist tên miền GitHub & **đối chiếu SHA-256 chữ ký số APK** khi OTA, chống SSRF/OOM ảnh nền Game Hub (8 MB), giới hạn sao lưu JSON (2 MB), và bổ sung thẻ **Chính sách Bảo mật** trực tiếp trong tab Cài đặt & Bản quyền.
 
 ### Điểm mới Wave 3 (`v1.3.2` — Hệ thống Pro, Phân tích Sâu & Đồng bộ)
 - **#9 Truy vết Wakelock & App ăn CPU ngầm** (`[Shizuku]`): Quét `dumpsys batterystats` & `top`, dừng nhanh app ăn pin bằng `am force-stop`.

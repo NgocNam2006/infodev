@@ -12,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -22,6 +23,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +33,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -226,10 +229,10 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
             DrawerNavItem("Sensors & Temp", Icons.Outlined.Sensors),
             DrawerNavItem("Camera (${state.cameras.size})", Icons.Outlined.CameraAlt),
             DrawerNavItem("Apps (${state.appCounts.total})", Icons.Outlined.Apps),
-            DrawerNavItem("Tests & HUD", Icons.Outlined.Build, "Tests & HUD"),
-            DrawerNavItem("Game Hub", Icons.Outlined.SportsEsports, "Game Hub"),
+            DrawerNavItem("Tests & Benchmark", Icons.Outlined.Build, "Tests"),
+            DrawerNavItem("Game Hub & Space", Icons.Outlined.SportsEsports, "Game Hub"),
             DrawerNavItem("System & ROM", Icons.Outlined.SettingsSuggest, "System"),
-            DrawerNavItem("Settings & Info", Icons.Outlined.Copyright, "Settings & v1.3")
+            DrawerNavItem("Settings & Info", Icons.Outlined.Copyright, "Settings")
         )
     } else {
         listOf(
@@ -241,10 +244,10 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
             DrawerNavItem("Cảm biến & Nhiệt độ", Icons.Outlined.Sensors),
             DrawerNavItem("Máy ảnh (${state.cameras.size})", Icons.Outlined.CameraAlt),
             DrawerNavItem("Ứng dụng (${state.appCounts.total})", Icons.Outlined.Apps),
-            DrawerNavItem("Kiểm tra & Cửa sổ nổi", Icons.Outlined.Build, "Kiểm tra & HUD"),
-            DrawerNavItem("Game Hub & Benchmark", Icons.Outlined.SportsEsports, "Game Hub"),
+            DrawerNavItem("Kiểm tra & Benchmark", Icons.Outlined.Build, "Kiểm tra"),
+            DrawerNavItem("Game Hub & Không gian", Icons.Outlined.SportsEsports, "Game Hub"),
             DrawerNavItem("Hệ thống & ROM", Icons.Outlined.SettingsSuggest, "Hệ thống"),
-            DrawerNavItem("Cài đặt & Bản quyền", Icons.Outlined.Copyright, "Cài đặt & v1.3")
+            DrawerNavItem("Cài đặt & Bản quyền", Icons.Outlined.Copyright, "Cài đặt")
         )
     }
 
@@ -299,7 +302,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                             ) {
                                 Text(
-                                    text = "v1.3.4.1",
+                                    text = "v1.3.4.2",
                                     color = EmeraldAccent,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
@@ -319,11 +322,30 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                             maxLines = 2
                         )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     HorizontalDivider(color = BentoBorder)
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
 
                     navItems.forEachIndexed { idx, item ->
+                        val sectionHeader = when (idx) {
+                            0 -> if (isEn) "OVERVIEW & MONITOR" else "GIÁM SÁT & TỔNG QUAN"
+                            3 -> if (isEn) "HARDWARE & SENSORS" else "PHẦN CỨNG & CẢM BIẾN"
+                            7 -> if (isEn) "APPS, BENCHMARK & GAME" else "ỨNG DỤNG, BENCHMARK & GAME"
+                            10 -> if (isEn) "SYSTEM & SETTINGS" else "HỆ THỐNG & CÀI ĐẶT"
+                            else -> null
+                        }
+                        if (sectionHeader != null) {
+                            Text(
+                                text = sectionHeader,
+                                color = TextSecondary.copy(alpha = 0.78f),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 4.dp)
+                            )
+                        }
                         val selected = selectedTab == idx
                         NavigationDrawerItem(
                             selected = selected,
@@ -341,7 +363,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                             label = {
                                 Text(
                                     text = item.label,
-                                    fontSize = 14.sp,
+                                    fontSize = 13.5.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 2
                                 )
@@ -354,7 +376,16 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 unselectedTextColor = TextPrimary
                             ),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.padding(vertical = 2.dp)
+                            modifier = Modifier
+                                .heightIn(min = 44.dp)
+                                .padding(vertical = 1.5.dp)
+                                .then(
+                                    if (selected) Modifier.border(
+                                        1.dp,
+                                        CyanAccent.copy(alpha = 0.30f),
+                                        RoundedCornerShape(12.dp)
+                                    ) else Modifier
+                                )
                         )
                     }
                 }
@@ -370,6 +401,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                         .fillMaxWidth()
                         .statusBarsPadding()
                 ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -413,7 +445,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                         border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                                     ) {
                                         Text(
-                                            text = "v1.3.4.1",
+                                            text = "v1.3.4.2",
                                             color = EmeraldAccent,
                                             fontSize = 10.sp,
                                             fontFamily = FontFamily.Monospace,
@@ -514,6 +546,8 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 }
                             }
                         }
+                    }
+                    HorizontalDivider(color = BentoBorder.copy(alpha = 0.45f), thickness = 0.8.dp)
                     }
                 }
             }
@@ -617,28 +651,38 @@ private fun FloatingPillBottomBar(
         ) {
             quickItems.forEach { (idx, label, icon) ->
                 val active = selectedTab == idx
+                val pillBg by animateColorAsState(
+                    targetValue = if (active) CyanAccent.copy(alpha = 0.16f) else androidx.compose.ui.graphics.Color.Transparent,
+                    animationSpec = tween(180),
+                    label = "pillBg"
+                )
+                val contentTint by animateColorAsState(
+                    targetValue = if (active) CyanAccent else TextSecondary,
+                    animationSpec = tween(180),
+                    label = "pillTint"
+                )
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(50))
-                        .background(if (active) CyanAccent.copy(alpha = 0.16f) else androidx.compose.ui.graphics.Color.Transparent)
+                        .background(pillBg)
                         .clickable { onSelectTab(idx) }
-                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                        .padding(vertical = 5.dp, horizontal = 3.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
                             imageVector = icon,
                             contentDescription = label,
-                            tint = if (active) CyanAccent else TextSecondary,
+                            tint = contentTint,
                             modifier = Modifier.size(19.dp)
                         )
                         Text(
                             text = label,
-                            color = if (active) CyanAccent else TextSecondary,
+                            color = contentTint,
                             fontSize = 9.5.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 2,
+                            maxLines = 1,
                             softWrap = false
                         )
                     }
@@ -649,7 +693,7 @@ private fun FloatingPillBottomBar(
                     .weight(0.85f)
                     .clip(RoundedCornerShape(50))
                     .clickable { onOpenMenu() }
-                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                    .padding(vertical = 5.dp, horizontal = 3.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {

@@ -11,17 +11,60 @@ import android.net.Uri
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.net.URLEncoder
+import java.util.Locale
 import kotlin.math.max
 import org.json.JSONObject
 
 object GameArtCache {
-    private val iconCache = LruCache<String, ImageBitmap>(180)
-    private val bgCache = LruCache<String, ImageBitmap>(32)
+    private const val MAX_IMAGE_BYTES = 8 * 1024 * 1024
+    private const val MAX_IMAGE_REDIRECTS = 3
+    private val iconCache: LruCache<String, ImageBitmap> by lazy { LruCache(180) }
+    private val bgCache: LruCache<String, ImageBitmap> by lazy { LruCache(32) }
+
+    internal fun isSafeHttpsImageUrl(url: String): Boolean {
+        val trimmed = url.trim()
+        if (trimmed.isEmpty()) return false
+        return try {
+            val uri = URI(trimmed)
+            if (!uri.scheme.equals("https", ignoreCase = true)) return false
+            if (!uri.userInfo.isNullOrEmpty()) return false
+            val host = uri.host?.lowercase(Locale.US)?.trim('[', ']') ?: return false
+            if (host.isBlank()) return false
+            if (host == "localhost" ||
+                host.endsWith(".local") ||
+                host.endsWith(".localhost") ||
+                host.endsWith(".internal")
+            ) return false
+            // Block IPv6 loopback / unspecified / link-local / ULA
+            if (host == "::1" || host == "::" ||
+                host.startsWith("fe80:") || host.startsWith("fc") || host.startsWith("fd")
+            ) return false
+            // Block bare integer or hex IPv4 representations without dots
+            if (!host.contains('.') && !host.contains(':')) return false
+            if (host.startsWith("127.") ||
+                host.startsWith("10.") ||
+                host.startsWith("192.168.") ||
+                host.startsWith("169.254.") ||
+                host.startsWith("0.")
+            ) return false
+            val parts = host.split('.')
+            if (parts.size == 4 && parts.all { it.toIntOrNull() != null }) {
+                val p0 = parts[0].toInt()
+                val p1 = parts[1].toInt()
+                if (p0 == 172 && p1 in 16..31) return false
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     fun getCachedIcon(pkg: String): ImageBitmap? = iconCache.get(pkg)
 
@@ -168,7 +211,7 @@ object GameArtCache {
         }
 
         val candidates = mutableListOf<String>()
-        if (customUrl.startsWith("http://") || customUrl.startsWith("https://")) {
+        if (isSafeHttpsImageUrl(customUrl)) {
             candidates.add(customUrl.trim())
         }
 
@@ -252,18 +295,50 @@ object GameArtCache {
 
     private fun downloadAndSaveImage(imgUrl: String, destFile: File): Boolean {
         return try {
-            val conn = (URL(imgUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 6000
-                readTimeout = 7000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "InfoDev/1.3.4.1")
+            var currentUrl = imgUrl.trim()
+            var conn: HttpURLConnection? = null
+            var redirects = 0
+            while (true) {
+                if (!isSafeHttpsImageUrl(currentUrl)) return false
+                val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 6000
+                    readTimeout = 7000
+                    instanceFollowRedirects = false
+                    setRequestProperty("User-Agent", "InfoDev/1.3.4.2")
+                }
+                val code = c.responseCode
+                if (code in listOf(301, 302, 303, 307, 308)) {
+                    val loc = c.getHeaderField("Location").orEmpty().trim()
+                    c.disconnect()
+                    if (loc.isEmpty() || redirects >= MAX_IMAGE_REDIRECTS) return false
+                    currentUrl = URI(currentUrl).resolve(loc).toString()
+                    redirects++
+                    continue
+                }
+                if (code !in 200..299) {
+                    c.disconnect()
+                    return false
+                }
+                conn = c
+                break
             }
-            if (conn.responseCode !in 200..299) {
+            val bytes = try {
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var total = 0
+                conn.inputStream.use { input ->
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read == -1) break
+                        total += read
+                        if (total > MAX_IMAGE_BYTES) return false
+                        out.write(buf, 0, read)
+                    }
+                }
+                out.toByteArray()
+            } finally {
                 conn.disconnect()
-                return false
             }
-            val bytes = conn.inputStream.use { it.readBytes() }
-            conn.disconnect()
             if (bytes.size < 512) return false
 
             val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return false

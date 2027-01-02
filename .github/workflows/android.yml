@@ -55,26 +55,32 @@ jobs:
       - name: Run Unit Tests & Build Signed Release APK
         run: |
           gradle testDebugUnitTest assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v1.3.4.1.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v1.3.4.2.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v1.3.4.1-apk
-          path: InfoDev-v1.3.4.1.apk
+          name: InfoDev-v1.3.4.2-apk
+          path: InfoDev-v1.3.4.2.apk
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v1.3.4.1"
+          name: "InfoDev v1.3.4.2"
           body: |
-            ### 👆 InfoDev v1.3.4.1 — Nâng cấp tab Cảm ứng có tác dụng thật
-            1. **Chặn chạm vô tình 2 cạnh (`EdgeTouchGuardHelper`) `[Chuẩn + Shizuku]`**: dựng dải overlay chắn chạm vật lý vô hình ở 2 mép màn hình (**12 / 22 / 34 dp**, chừa khoảng giữa cho thanh Không gian trò chơi) + thu hẹp vuốt Back (`back_gesture_inset_scale`), xem trước vùng chặn màu xanh ngay khi chạm mức.
-            2. **Phản hồi chạm & Thời gian nhấn `[Shizuku]`**: chỉnh `long_press_timeout` & `multi_press_timeout` (`200 / 300 / 450 ms`) và tắt rung/âm thanh phản hồi chạm để giảm độ trễ thao tác.
-            3. **Tăng quét cảm ứng Kernel `[Root 🔒]`**: khóa cứng theo `hasVerifiedRootAccess()`, ghi trực tiếp node driver cảm ứng (`bump_sample_rate` / `game_switch_enable`).
-            4. **Ghi chú trung thực cho `Tốc độ con trỏ (Chuột / Touchpad)`**: tách rõ không làm tính năng ảo cho ngón tay.
-          files: InfoDev-v1.3.4.1.apk
+            ### 🛡️ InfoDev v1.3.4.2 — Chuẩn hóa UI & Cập nhật Bảo mật toàn diện
+            1. **Sửa đúng tên 2 tab trong Menu `☰`**:
+               - `Kiểm tra & Benchmark` (`Tests & Benchmark`, TopBar: `Kiểm tra`)
+               - `Game Hub & Không gian` (`Game Hub & Space`, TopBar: `Game Hub`)
+               - Dọn tiêu đề TopBar cũ `Cài đặt & v1.3` → `Cài đặt` và nhãn `v1.3` trên thẻ Phòng kiểm thử → `5-in-1`.
+            2. **Tối ưu hoá giao diện**: Phân nhóm 4 khu vực trong Navigation Drawer (`GIÁM SÁT & TỔNG QUAN`, `PHẦN CỨNG & CẢM BIẾN`, `ỨNG DỤNG, BENCHMARK & GAME`, `HỆ THỐNG & CÀI ĐẶT`), thêm đường viền tinh tế cho mục đang chọn, vạch phân cách đáy TopBar và hiệu ứng chuyển màu mượt cho `FloatingPillBottomBar`.
+            3. **Tăng cường & cập nhật Chính sách Bảo mật**:
+               - Bắt buộc **HTTPS-only** (`network_security_config` + `usesCleartextTraffic="false"`) và tắt `allowBackup="false"`.
+               - Xác thực chuỗi OTA: whitelist tên miền GitHub chính thức ở mọi bước redirect, chống path traversal, giới hạn 150 MB, kiểm tra `packageName == com.infodev` và **đối chiếu SHA-256 chữ ký số APK** trước khi cài đặt.
+               - Chống **SSRF & OOM** khi tải ảnh nền Game Hub (`GameArtCache`, tối đa 8 MB) và giới hạn sao lưu JSON (`BackupAndSnapshotManager`, tối đa 2 MB).
+               - Thêm thẻ **Chính sách Bảo mật** ngay trong tab Cài đặt & Bản quyền; cập nhật đầy đủ `SECURITY.md`, `DISCLAIMER.md`, `README.md` và website.
+          files: InfoDev-v1.3.4.2.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

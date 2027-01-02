@@ -44,6 +44,7 @@ data class SnapshotDelta(
 
 object BackupAndSnapshotManager {
     const val BACKUP_SCHEMA_VERSION = 1
+    private const val MAX_BACKUP_JSON_BYTES = 2 * 1024 * 1024
     private const val SNAPSHOT_FILE = "perf_snapshots.json"
     private const val PREF_LATEST_BENCH = "infodev_latest_bench"
 
@@ -64,6 +65,9 @@ object BackupAndSnapshotManager {
 
     fun validateBackupJson(jsonStr: String): Result<Int> {
         return runCatching {
+            require(jsonStr.length <= MAX_BACKUP_JSON_BYTES) {
+                "File sao lưu vượt quá giới hạn an toàn 2 MB."
+            }
             val root = JSONObject(jsonStr)
             val schema = root.optInt("schemaVersion", -1)
             require(schema >= 1) { "File JSON không phải bản sao lưu InfoDev hợp lệ (thiếu schemaVersion)." }
@@ -86,7 +90,7 @@ object BackupAndSnapshotManager {
 
     // --- #24: Export / Import All InfoDev Config JSON ---
 
-    fun exportAllConfigJson(context: Context, appVersion: String = "1.3.4.1"): String {
+    fun exportAllConfigJson(context: Context, appVersion: String = "1.3.4.2"): String {
         val prefsRoot = JSONObject()
         BACKUP_PREF_NAMES.forEach { prefName ->
             val sp = context.getSharedPreferences(prefName, Context.MODE_PRIVATE)

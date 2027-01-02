@@ -24,7 +24,7 @@
           </svg>
         </span>
         <span>InfoDev</span>
-        <span class="badge-mono" id="nav-version">v1.3.4.1</span>
+        <span class="badge-mono" id="nav-version">v1.3.4.2</span>
       </a>
       <nav class="nav-links">
         <a href="#features">Tính năng</a>
@@ -83,7 +83,7 @@
         <div class="phone-frame">
           <div class="phone-header">
             <div>
-              <div class="phone-title">InfoDev <span class="badge-mono" id="mockup-ver">v1.3.4.1</span></div>
+              <div class="phone-title">InfoDev <span class="badge-mono" id="mockup-ver">v1.3.4.2</span></div>
               <div class="phone-sub">Snapdragon • Android</div>
             </div>
             <div class="live-badge"><span class="pulse-dot"></span> LIVE</div>
@@ -258,7 +258,7 @@
           <span class="card-badge ok">Zero Telemetry</span>
           <h3>Chính sách Bảo mật</h3>
           <p>
-            Cả ứng dụng lẫn website đều không thu thập dữ liệu cá nhân, không gắn tracker/cookie theo dõi. <code>IMEI 1/2</code> &amp; <code>S/N</code> được che mặc định. Quyền Chuẩn/Shizuku/Root chỉ kích hoạt theo thao tác tự nguyện; APK được ký keystore qua GitHub Secrets.
+            Cả ứng dụng lẫn website đều không thu thập dữ liệu cá nhân, không gắn tracker/cookie theo dõi. <code>IMEI 1/2</code> &amp; <code>S/N</code> che mặc định. Từ <code>v1.3.4.2</code>: bắt buộc <strong>HTTPS-only</strong> (<code>cleartextTrafficPermitted="false"</code>), tắt <code>allowBackup="false"</code>, xác thực <strong>whitelist tên miền GitHub &amp; chữ ký số SHA-256 APK</strong> khi OTA, chặn <strong>SSRF/OOM</strong> ảnh nền (8 MB), giới hạn sao lưu JSON (2 MB) và không ghi log thao tác lớp phủ.
           </p>
           <p style="margin-top: 10px;">
             <a href="https://github.com/NgocNam2006/infodev/blob/main/SECURITY.md" target="_blank" rel="noopener" class="inline-link">Xem chi tiết SECURITY.md →</a>
@@ -299,9 +299,9 @@
           <h4>2. Miễn trừ trách nhiệm về thông số &amp; Phân quyền 3 tầng</h4>
           <ul>
             <li><strong>Cung cấp nguyên trạng ("AS IS"):</strong> Không bảo đảm tuyệt đối về tính chính xác trên mọi thiết bị hay ROM Mod có cơ chế giả lập (Keybox/Spoof/SELinux).</li>
-            <li><strong>Quyền Chuẩn &amp; Shizuku:</strong> Chế độ DND, Độ sáng/Khóa xoay (<code>WRITE_SETTINGS</code>), Game Space Overlay (<code>SYSTEM_ALERT_WINDOW</code>) và tinh chỉnh ADB Shizuku chỉ chạy khi người dùng tự cấp phép.</li>
+            <li><strong>Quyền Chuẩn &amp; Shizuku:</strong> Chế độ DND, Độ sáng/Khóa xoay (<code>WRITE_SETTINGS</code>), Game Space Overlay / Chắn chạm mép <code>EdgeTouchGuardHelper</code> / Bộ lọc màu <code>VisualStyleOverlayHelper</code> (<code>SYSTEM_ALERT_WINDOW</code>) và tinh chỉnh ADB Shizuku chỉ chạy khi người dùng tự cấp phép, tuyệt đối không ghi log chạm hoặc nội dung màn hình.</li>
             <li><strong>Quyền Root (<code>su uid=0</code>):</strong> Toàn bộ mục <em>Kernel &amp; Phần cứng</em> và chế độ <em>Ultra Boost</em> bị khóa cứng mặc định nếu chưa có Root hợp lệ. Tác giả không chịu trách nhiệm đối với hư hỏng phần cứng, hao pin, quá nhiệt hoặc mất dữ liệu phát sinh từ việc người dùng tự root/mở khóa bootloader/cài ROM ngoài.</li>
-            <li><strong>Donate &amp; Phân phối APK:</strong> Chỉ tải APK chính thức từ repo <code>NgocNam2006/infodev</code> hoặc website này. Mọi khoản ủng hộ qua MoMo / VietQR là tự nguyện, phi thương mại.</li>
+            <li><strong>Donate &amp; Phân phối APK:</strong> Chỉ tải APK chính thức từ repo <code>NgocNam2006/infodev</code> hoặc website này. Trình cập nhật OTA tự động kiểm tra whitelist tên miền HTTPS GitHub và đối chiếu chữ ký số SHA-256 trước khi cài đặt. Mọi khoản ủng hộ qua MoMo / VietQR là tự nguyện, phi thương mại.</li>
           </ul>
 
           <h4>3. Toàn văn Giấy phép MIT (MIT License — App &amp; Web)</h4>

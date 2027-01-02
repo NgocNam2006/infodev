@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Button
@@ -408,7 +409,7 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        onClick = { exportBackupLauncher.launch("infodev_backup_v1.3.4.1.json") },
+                        onClick = { exportBackupLauncher.launch("infodev_backup_v1.3.4.2.json") },
                         colors = ButtonDefaults.buttonColors(containerColor = CyanAccent, contentColor = ObsidianBg),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 9.dp),
                         shape = RoundedCornerShape(10.dp),
@@ -561,7 +562,7 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
 
         // 1. Copyright & Author Card
         item {
-            BentoCard(title = AppPrefs.tr("Bản quyền & Tác giả", "Copyright & Author"), accent = CyanAccent, badge = "v1.3.4.1") {
+            BentoCard(title = AppPrefs.tr("Bản quyền & Tác giả", "Copyright & Author"), accent = CyanAccent, badge = "v1.3.4.2") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
@@ -581,7 +582,7 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
                 Spacer(modifier = Modifier.height(12.dp))
                 TelemetryRow(AppPrefs.tr("Tác giả", "Author"), "Hồ Ngọc Nam (NgocNam2006)")
                 TelemetryRow("Package ID", "com.infodev")
-                TelemetryRow(AppPrefs.tr("Phiên bản", "Version"), "1.3.4.1 (Real-Effect Touch & Edge Guard)")
+                TelemetryRow(AppPrefs.tr("Phiên bản", "Version"), "1.3.4.2 (UI Polish & Security Hardening)")
                 TelemetryRow(AppPrefs.tr("Giấy phép", "License"), "MIT License (App & Web)")
                 TelemetryRow(AppPrefs.tr("Nền tảng", "Stack"), "Kotlin • Jetpack Compose • Glance")
                 TelemetryRow("Website", "ngocnam2006.github.io/infodev", CyanAccent)
@@ -658,6 +659,91 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("GitHub", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
                     }
+                }
+            }
+        }
+
+        // 1b. Security Policy Card (v1.3.4.2)
+        item {
+            BentoCard(
+                title = AppPrefs.tr("Chính sách Bảo mật", "Security Policy"),
+                accent = EmeraldAccent,
+                badge = "HTTPS • ZERO TELEMETRY"
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(EmeraldAccent.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Outlined.Security,
+                            contentDescription = null,
+                            tint = EmeraldAccent,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = AppPrefs.tr(
+                            "Cơ chế bảo vệ đang bật mặc định trên thiết bị của bạn (không gửi dữ liệu ra ngoài).",
+                            "Active local-first protections enabled by default (zero external data collection)."
+                        ),
+                        color = TextSecondary,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                TelemetryRow(
+                    AppPrefs.tr("Telemetry & Tracking", "Telemetry & Tracking"),
+                    AppPrefs.tr("Không thu thập (100% cục bộ)", "None (100% local)"),
+                    EmeraldAccent
+                )
+                TelemetryRow(
+                    AppPrefs.tr("Mạng & Sao lưu", "Network & Backup"),
+                    AppPrefs.tr("Chỉ HTTPS • Chặn ADB Backup", "HTTPS-only • ADB Backup blocked"),
+                    CyanAccent
+                )
+                TelemetryRow(
+                    AppPrefs.tr("Xác thực OTA", "OTA Verification"),
+                    AppPrefs.tr("Whitelist GitHub + SHA-256 APK", "GitHub Allowlist + APK SHA-256"),
+                    EmeraldAccent
+                )
+                TelemetryRow(
+                    AppPrefs.tr("Ảnh nền & JSON", "Art Cache & JSON"),
+                    AppPrefs.tr("Chặn SSRF nội bộ • Giới hạn 8MB / 2MB", "SSRF blocked • 8MB / 2MB cap")
+                )
+                TelemetryRow(
+                    AppPrefs.tr("Lớp phủ & Cảm ứng", "Overlays & Touch"),
+                    AppPrefs.tr("Không ghi log chạm / màn hình", "No touch or screen logging")
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = {
+                        val intent = Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse("https://github.com/NgocNam2006/infodev/blob/main/SECURITY.md")
+                        )
+                        context.startActivity(intent)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = EmeraldAccent.copy(alpha = 0.16f),
+                        contentColor = EmeraldAccent
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Outlined.Security, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = AppPrefs.tr("Xem đầy đủ SECURITY.md (GitHub)", "Read full SECURITY.md (GitHub)"),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        maxLines = 1
+                    )
                 }
             }
         }

@@ -401,7 +401,7 @@ fun HardwareTestTab(currentBatPercent: Int = 0, state: DeviceDashboardState? = n
             BentoCard(
                 title = AppPrefs.tr("Phòng kiểm thử Phần cứng", "Diagnostics Lab"),
                 accent = EmeraldAccent,
-                badge = "v1.3"
+                badge = "5-in-1"
             ) {
                 Text(
                     text = AppPrefs.tr(
