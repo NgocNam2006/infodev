@@ -242,7 +242,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                             ) {
                                 Text(
-                                    text = "v1.0",
+                                    text = "v1.0.1",
                                     color = EmeraldAccent,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
@@ -350,7 +350,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                         border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                                     ) {
                                         Text(
-                                            text = "v1.0",
+                                            text = "v1.0.1",
                                             color = EmeraldAccent,
                                             fontSize = 10.sp,
                                             fontFamily = FontFamily.Monospace,

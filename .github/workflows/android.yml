@@ -55,34 +55,30 @@ jobs:
       - name: Run Unit Tests & Build Signed Release APK
         run: |
           gradle testDebugUnitTest assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v1.0.0.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v1.0.1.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v1.0.0-apk
-          path: InfoDev-v1.0.0.apk
+          name: InfoDev-v1.0.1-apk
+          path: InfoDev-v1.0.1.apk
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v1.0.0 (Official Milestone)"
+          name: "InfoDev v1.0.1"
           body: |
-            ### 🎉 InfoDev v1.0.0 — Phiên bản Chính thức Đầu tiên
-            1. **Bộ Kiểm tra Máy cũ (7 bước) & Phòng Lab Stress / Sạc**:
-               - **Used Phone Inspector (`7 bước`)**: Chấm điểm sức khỏe 0–100 (Màn hình, Touch Hz, Loa/Rung/Flash, Camera2, Cảm biến HAL, Độ chai Pin, ROM & Bootloader TEE) và xuất phiếu kiểm tra.
-               - **CPU Thermal Throttling Lab (`15s / 60s`)**: Đo biểu đồ % giữ xung đa nhân và độ tăng nhiệt thực tế.
-               - **Charging Curve Lab (`BatteryTab`)**: Vẽ đường cong công suất sạc (W) & nhiệt độ theo thời gian thực.
-            2. **InfoDev Game Engine 1.0**:
-               - Gán **Chế độ mặc định** (`Cân bằng / Boost ⚡ / Ultra 🔥`) trong hồ sơ từng game.
-               - **Post-Match Summary Card**: Thẻ tổng kết sau trận hiển thị `Avg FPS`, **`1% Low FPS`**, độ ổn định, nhiệt đỉnh và % hao pin.
-               - **3 Quick Settings Tiles**: Bật/tắt nhanh `Game Space`, `HUD Monitor` và `Boost ⚡` ngay từ thanh thông báo Android.
-               - **Boot & Safe Recovery**: `BootRecoveryReceiver` tự động trả cài đặt gốc nếu máy tắt nguồn đột ngột khi đang Boost/Ultra.
-            3. **Dark Bento 2.0, Theme Studio & Song ngữ (`VI / EN`)**:
-               - Chọn 4 màu Accent (`Cyan`, `Crimson`, `Violet`, `Emerald`), chế độ **AMOLED `#000000`**, ngôn ngữ **Tiếng Việt / English**, và thanh trượt **độ mờ nền Glance Widget (`35%–100%`)** cho toàn bộ 10 Widget.
-            4. **CI Unit Tests**: Tích hợp bộ Unit Test JUnit (`VersionAndThemeTest`, `GameSessionStatsTest`, `AppConfigTest`) chạy tự động trước khi xuất bản APK.
-          files: InfoDev-v1.0.0.apk
+            ### 🎮 InfoDev v1.0.1 — Game Space Redesign & Custom Card Backgrounds
+            1. **Giao diện Game Space mới (Ngăn nắp & Chuyên nghiệp)**:
+               - Thanh **GAME SPACE** header kèm nút Tìm kiếm (`🔍`), Bật/Tắt nhanh Sidebar và dock Icon tròn góc (`[⊞]` + icon từng game + `[+]`).
+               - Sắp xếp toàn bộ công cụ thành 4 mục rõ ràng: **`Trò chơi` • `HUD & Space` • `Tối ưu` • `Nhật ký`**.
+               - Thẻ game banner rộng bo góc, hiển thị trực quan thông số (`Hz • % Render • Mode`), dung lượng, nút **`Khởi chạy`**, nút **`Nền`** và **`Hồ sơ`**.
+            2. **Nền thẻ Game thông minh (Logo Web / Upload ảnh tùy chỉnh)**:
+               - **Tự động Logo Web**: Tự tìm và lưu bộ nhớ đệm Logo/Artwork từ Play Store / App Store theo từng gói game, tự động fallback về nền Cyber Neon khi ngoại tuyến.
+               - **Upload ảnh từ thư viện**: Chọn bất kỳ ảnh nào trên máy để làm hình nền riêng cho từng thẻ game.
+               - **Dán URL ảnh Web trực tiếp**: Hỗ trợ nhập đường dẫn ảnh `https://...` tùy ý cho mỗi game.
+          files: InfoDev-v1.0.1.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

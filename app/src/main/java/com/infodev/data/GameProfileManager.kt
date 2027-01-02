@@ -27,7 +27,10 @@ data class PerGameProfile(
     val keepScreenOn: Boolean = false,
     val autoHud: Boolean = true,
     val autoRecord: Boolean = false,
-    val defaultOverlayMode: Int = 0 // 0: Balanced, 1: Boost [Shizuku], 2: Ultra [Root]
+    val defaultOverlayMode: Int = 0, // 0: Balanced, 1: Boost [Shizuku], 2: Ultra [Root]
+    val bgMode: String = "web", // "web" (auto play store / iTunes / url), "custom" (gallery upload), "default" (dark cyber)
+    val customBgPath: String = "",
+    val customBgUrl: String = ""
 )
 
 data class AppStorageBreakdown(
@@ -71,7 +74,10 @@ object GameProfileManager {
                     keepScreenOn = o.optBoolean("keepScreenOn", false),
                     autoHud = o.optBoolean("autoHud", true),
                     autoRecord = o.optBoolean("autoRecord", false),
-                    defaultOverlayMode = o.optInt("defaultOverlayMode", 0).coerceIn(0, 2)
+                    defaultOverlayMode = o.optInt("defaultOverlayMode", 0).coerceIn(0, 2),
+                    bgMode = o.optString("bgMode", "web"),
+                    customBgPath = o.optString("customBgPath", ""),
+                    customBgUrl = o.optString("customBgUrl", "")
                 )
             }
         }
@@ -107,6 +113,9 @@ object GameProfileManager {
                 put("autoHud", p.autoHud)
                 put("autoRecord", p.autoRecord)
                 put("defaultOverlayMode", p.defaultOverlayMode)
+                put("bgMode", p.bgMode)
+                put("customBgPath", p.customBgPath)
+                put("customBgUrl", p.customBgUrl)
             })
         }
         context.getSharedPreferences(PREF_PROFILES, Context.MODE_PRIVATE)

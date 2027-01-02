@@ -16,6 +16,9 @@ class GameSessionStatsTest {
         assertEquals(1.0f, p.downscaleRatio, 0.001f)
         assertEquals(0, p.defaultOverlayMode)
         assertFalse(p.autoRecord)
+        assertEquals("web", p.bgMode)
+        assertEquals("", p.customBgPath)
+        assertEquals("", p.customBgUrl)
     }
 
     @Test
