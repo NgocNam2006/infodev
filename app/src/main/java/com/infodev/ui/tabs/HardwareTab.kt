@@ -30,12 +30,15 @@ import androidx.compose.ui.unit.sp
 import com.infodev.model.HardwareInfo
 import com.infodev.ui.components.AnimatedIntText
 import com.infodev.ui.components.BentoCard
+import com.infodev.ui.components.BrandLogoBadge
 import com.infodev.ui.components.ChipTag
 import com.infodev.ui.components.FeatureCheckRow
 import com.infodev.ui.components.InfoPairRow
 import com.infodev.ui.components.MonospaceBox
 import com.infodev.ui.components.TelemetryRow
 import com.infodev.ui.components.UsageBar
+import com.infodev.ui.components.cpuLogoFor
+import com.infodev.ui.components.gpuLogoFor
 import com.infodev.ui.theme.AmberAccent
 import com.infodev.ui.theme.BentoCardAlt
 import com.infodev.ui.theme.CyanAccent
@@ -54,8 +57,28 @@ fun HardwareTab(hw: HardwareInfo) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
+            val cpuLogo = cpuLogoFor(hw.socName, hw.socVendor, hw.socCode)
             BentoCard(title = "Vi xử lý (SoC)", accent = CyanAccent, badge = "${hw.coreCount} NHÂN") {
-                Text(hw.socName, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (cpuLogo != null) {
+                        BrandLogoBadge(
+                            resId = cpuLogo,
+                            contentDescription = hw.socName,
+                            isSquare = false,
+                            sizeDp = 34.dp
+                        )
+                    }
+                    Text(
+                        hw.socName,
+                        color = TextPrimary,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -223,8 +246,28 @@ fun HardwareTab(hw: HardwareInfo) {
         }
 
         item {
+            val gpuLogo = gpuLogoFor(hw.gpuName, hw.gpuVendor)
             BentoCard(title = "Đồ họa (GPU)", accent = VioletAccent, badge = hw.gpuVendor) {
-                Text(hw.gpuName, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (gpuLogo != null) {
+                        BrandLogoBadge(
+                            resId = gpuLogo,
+                            contentDescription = hw.gpuName,
+                            isSquare = false,
+                            sizeDp = 34.dp
+                        )
+                    }
+                    Text(
+                        hw.gpuName,
+                        color = TextPrimary,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 Spacer(modifier = Modifier.height(8.dp))
                 TelemetryRow("Tên GPU", hw.gpuName, VioletAccent)
                 TelemetryRow("Nhà cung cấp", hw.gpuVendor)

@@ -505,16 +505,18 @@ object SystemCollector {
         }.trim()
     }
 
-    private fun getAndroidCodename(sdk: Int): String = when (sdk) {
+    fun getAndroidCodename(sdk: Int): String = when (sdk) {
         26, 27 -> "Oreo"
         28 -> "Pie"
-        29 -> "Android 10"
+        29 -> "Quince Tart"
         30 -> "Red Velvet Cake"
-        31, 32 -> "Snow Cone"
+        31 -> "Snow Cone"
+        32 -> "Snow Cone v2"
         33 -> "Tiramisu"
         34 -> "Upside Down Cake"
         35 -> "Vanilla Ice Cream"
         36 -> "Baklava"
-        else -> "Android $sdk"
+        37 -> "Cinnamon Bun"
+        else -> "API $sdk"
     }
 }

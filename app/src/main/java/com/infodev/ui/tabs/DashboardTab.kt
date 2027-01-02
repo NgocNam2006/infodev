@@ -71,10 +71,13 @@ import com.infodev.data.ShizukuHelper
 import com.infodev.model.DeviceDashboardState
 import com.infodev.ui.components.AnimatedIntText
 import com.infodev.ui.components.BentoCard
+import com.infodev.ui.components.BrandLogoBadge
 import com.infodev.ui.components.ChipTag
 import com.infodev.ui.components.NeonWaveformChart
 import com.infodev.ui.components.TelemetryGauge
 import com.infodev.ui.components.TelemetryRow
+import com.infodev.ui.components.androidLogoForSdk
+import com.infodev.ui.components.cpuLogoFor
 import com.infodev.ui.theme.AmberAccent
 import com.infodev.ui.theme.BentoBorder
 import com.infodev.ui.theme.BentoCardAlt
@@ -90,7 +93,7 @@ import com.infodev.ui.theme.VioletAccent
 private val ALL_DASH_KEYS = listOf("hero", "ram_storage", "cpu", "bat_net", "disp_apps", "jumps")
 
 private fun dashCardLabel(key: String): String = when (key) {
-    "hero" -> "Hộ chiếu thiết bị (Hero)"
+    "hero" -> "Thông tin thiết bị"
     "ram_storage" -> "RAM & Lưu trữ"
     "cpu" -> "CPU Telemetry"
     "bat_net" -> "Pin & Mạng"
@@ -205,8 +208,10 @@ fun DashboardTab(
         visibleKeys.forEach { key ->
             when (key) {
                 "hero" -> item(key = "card_hero") {
+                    val cpuLogo = cpuLogoFor(hw.socName, hw.socVendor, hw.socCode)
+                    val androidLogo = androidLogoForSdk(sys.apiLevel)
                     BentoCard(
-                        title = "Hộ chiếu thiết bị",
+                        title = "Thông tin thiết bị",
                         accent = CyanAccent,
                         badge = "${sys.androidVersion} • API ${sys.apiLevel}",
                         compact = compact
@@ -258,15 +263,68 @@ fun DashboardTab(
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (cpuLogo != null) {
+                                        BrandLogoBadge(
+                                            resId = cpuLogo,
+                                            contentDescription = hw.socName,
+                                            isSquare = false,
+                                            sizeDp = 22.dp
+                                        )
+                                    }
+                                    Text(
+                                        text = "${hw.socName} (${hw.socCode})",
+                                        color = CyanAccent,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Official Android logo + version codename strip
+                        Spacer(modifier = Modifier.height(if (compact) 7.dp else 10.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(BentoCardAlt)
+                                .clickable { onNavigate(10, 0) }
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            BrandLogoBadge(
+                                resId = androidLogo.resId,
+                                contentDescription = sys.androidVersion,
+                                isSquare = androidLogo.isSquare,
+                                sizeDp = 30.dp
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "${hw.socName} (${hw.socCode})",
-                                    color = CyanAccent,
-                                    fontSize = 12.sp,
+                                    text = sys.androidVersion,
+                                    color = TextPrimary,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = sys.androidCodename,
+                                    color = EmeraldAccent,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            ChipTag("API ${sys.apiLevel}", EmeraldAccent)
                         }
 
                         // 4-in-1 Live Mini-Gauge Strip

@@ -55,37 +55,28 @@ jobs:
       - name: Run Unit Tests & Build Signed Release APK
         run: |
           gradle testDebugUnitTest assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v1.1.0.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v1.2.0.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v1.1.0-apk
-          path: InfoDev-v1.1.0.apk
+          name: InfoDev-v1.2.0-apk
+          path: InfoDev-v1.2.0.apk
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v1.1.0 (Bento 3.0 UI Overhaul)"
+          name: "InfoDev v1.2.0"
           body: |
-            ### ✨ InfoDev v1.1.0 — Đại tu Giao diện Bento 3.0 & Tương tác Cao cấp
-            1. **Theme Engine 3.0 & Phong cách Thẻ**:
-               - Chọn **3 chế độ màu**: `Tối`, `Sáng (Light Mode)`, `Theo hệ thống` + **Material You (Monet)** trên Android 12+.
-               - Chọn **3 phong cách thẻ**: `Bento 3.0`, `Kính mờ (Glassmorphism)`, `Cyber Dot-Matrix`.
-            2. **Điều hướng & Chuyển động mới**:
-               - **TopBar tự thu gọn** khi cuộn + **Thanh điều hướng nổi (Floating Pill Bar)** 1 tay (tùy chọn bật/tắt).
-               - **Pull-to-Refresh**, chuyển tab động, **Animated Number Counter**, **Shimmer Loading** và phản hồi rung **Haptic Feedback**.
-            3. **Trực quan hóa Dữ liệu & Tương tác**:
-               - **Tổng quan**: Thẻ **Hộ chiếu thiết bị (Device Passport)** với 4 vòng đo nhanh (`CPU/RAM/Pin/Nhiệt`), chế độ **Gọn / Đầy đủ** & **Tùy biến ẩn/hiện/sắp xếp thẻ**.
-               - **Phần cứng**: **Nhịp tim từng lõi CPU (Live Core Bars)** tách màu theo cụm nhân (`SLEEP` / `MAX`).
-               - **Giám sát, Pin & Cảm biến**: **Biểu đồ tương tác chạm-kéo** hiện giá trị chính xác + **Bản đồ Nhiệt độ Trực quan (Thermal Heatmap)**.
-               - **Máy ảnh**: Thanh chọn ống kính **`0.6x • 1x • 2x • Selfie • Tất cả`**.
-               - **Ứng dụng**: **Bottom Sheet Chi tiết** (Icon lớn, Min/Target SDK, SHA-256, Quyền nhạy cảm, **Mở App / Xuất APK**).
-            4. **Game Hub, HUD & Widget Live Preview Studio**:
-               - Nút chuyển đổi **Banner rộng / Lưới 2 cột** trong Game Hub + chỉnh **Căn vị trí ảnh (`Trên/Giữa/Dưới`)** và **Độ tối lớp phủ**.
-               - **Live Preview** trực tiếp cho cả **Cửa sổ nổi HUD** và **Glance Widget** ngay trong app.
-          files: InfoDev-v1.1.0.apk
+            ### 🏷️ InfoDev v1.2.0 — Official Android / CPU / GPU Logos & Android Codenames
+            1. **Đổi tên thẻ chính**: Đổi `"Hộ chiếu thiết bị"` thành **`"Thông tin thiết bị"`** trên trang Tổng quan và trình tùy biến thẻ.
+            2. **Logo chính thức của CPU & GPU** (nguồn Wikimedia Commons / Wikipedia):
+               - Hiển thị logo thương hiệu thật (`Snapdragon`, `Qualcomm`, `MediaTek`, `Exynos`, `Google Tensor`, `HiSilicon`, `UNISOC`, `Intel`, `Adreno`, `ARM`, `AMD`, `NVIDIA`, `PowerVR`) ngay trước tên CPU và GPU ở tab **Tổng quan** và **Phần cứng**.
+            3. **Logo Android theo từng phiên bản & Tên riêng (Codename) chính thức**:
+               - Hiển thị logo chính thức riêng cho từng phiên bản **Android 8 → Android 17** từ Wikimedia Commons.
+               - Bổ sung mục **`Tên riêng (Codename)`** theo đúng chuẩn AOSP / Wikipedia: Android 8 (*Oreo*), 9 (*Pie*), 10 (*Quince Tart*), 11 (*Red Velvet Cake*), 12 (*Snow Cone*), 12L (*Snow Cone v2*), 13 (*Tiramisu*), 14 (*Upside Down Cake*), 15 (*Vanilla Ice Cream*), 16 (*Baklava*), **17 (*Cinnamon Bun*)**.
+          files: InfoDev-v1.2.0.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

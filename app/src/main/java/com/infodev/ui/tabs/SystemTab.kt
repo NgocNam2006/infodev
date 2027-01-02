@@ -46,11 +46,13 @@ import androidx.compose.ui.unit.sp
 import com.infodev.data.ShizukuHelper
 import com.infodev.model.SystemInfo
 import com.infodev.ui.components.BentoCard
+import com.infodev.ui.components.BrandLogoBadge
 import com.infodev.ui.components.ChipTag
 import com.infodev.ui.components.FeatureCheckRow
 import com.infodev.ui.components.InfoPairRow
 import com.infodev.ui.components.MonospaceBox
 import com.infodev.ui.components.TelemetryRow
+import com.infodev.ui.components.androidLogoForSdk
 import com.infodev.ui.theme.AmberAccent
 import com.infodev.ui.theme.BentoCardAlt
 import com.infodev.ui.theme.CyanAccent
@@ -246,15 +248,36 @@ fun SystemTab(sys: SystemInfo, onExportSpecCard: (() -> Unit)? = null) {
         }
 
         item {
+            val androidLogo = androidLogoForSdk(sys.apiLevel)
             BentoCard(title = "Hệ điều hành", accent = EmeraldAccent, badge = "API ${sys.apiLevel}") {
-                Text("${sys.androidVersion} (${sys.androidCodename})", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    BrandLogoBadge(
+                        resId = androidLogo.resId,
+                        contentDescription = sys.androidVersion,
+                        isSquare = androidLogo.isSquare,
+                        sizeDp = 46.dp
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(sys.androidVersion, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = sys.androidCodename,
+                            color = EmeraldAccent,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ChipTag("API ${sys.apiLevel}", EmeraldAccent)
                     ChipTag(sys.arch, CyanAccent)
                     ChipTag(sys.instructionSet, VioletAccent)
                 }
                 Spacer(modifier = Modifier.height(10.dp))
+                TelemetryRow("Tên riêng (Codename)", sys.androidCodename, EmeraldAccent)
                 TelemetryRow("Vá bảo mật", sys.securityPatch)
                 TelemetryRow("Bản dựng", sys.buildId)
                 TelemetryRow("Ngày tạo", sys.buildDate)

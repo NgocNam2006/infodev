@@ -230,7 +230,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
             DrawerNavItem("Tests & HUD", Icons.Outlined.Build, "Tests & HUD"),
             DrawerNavItem("Game Hub", Icons.Outlined.SportsEsports, "Game Hub"),
             DrawerNavItem("System & ROM", Icons.Outlined.SettingsSuggest, "System"),
-            DrawerNavItem("Settings & Info", Icons.Outlined.Copyright, "Settings & v1.1")
+            DrawerNavItem("Settings & Info", Icons.Outlined.Copyright, "Settings & v1.2")
         )
     } else {
         listOf(
@@ -245,7 +245,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
             DrawerNavItem("Kiểm tra & Cửa sổ nổi", Icons.Outlined.Build, "Kiểm tra & HUD"),
             DrawerNavItem("Game Hub & Benchmark", Icons.Outlined.SportsEsports, "Game Hub"),
             DrawerNavItem("Hệ thống & ROM", Icons.Outlined.SettingsSuggest, "Hệ thống"),
-            DrawerNavItem("Cài đặt & Bản quyền", Icons.Outlined.Copyright, "Cài đặt & v1.1")
+            DrawerNavItem("Cài đặt & Bản quyền", Icons.Outlined.Copyright, "Cài đặt & v1.2")
         )
     }
 
@@ -300,7 +300,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                             ) {
                                 Text(
-                                    text = "v1.1.0",
+                                    text = "v1.2.0",
                                     color = EmeraldAccent,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
@@ -417,7 +417,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                         border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                                     ) {
                                         Text(
-                                            text = "v1.1.0",
+                                            text = "v1.2.0",
                                             color = EmeraldAccent,
                                             fontSize = 10.sp,
                                             fontFamily = FontFamily.Monospace,

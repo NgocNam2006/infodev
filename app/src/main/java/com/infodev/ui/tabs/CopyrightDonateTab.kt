@@ -342,7 +342,7 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
 
         // 1. Copyright & Author Card
         item {
-            BentoCard(title = AppPrefs.tr("Bản quyền & Tác giả", "Copyright & Author"), accent = CyanAccent, badge = "v1.1.0") {
+            BentoCard(title = AppPrefs.tr("Bản quyền & Tác giả", "Copyright & Author"), accent = CyanAccent, badge = "v1.2.0") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
@@ -362,7 +362,7 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
                 Spacer(modifier = Modifier.height(12.dp))
                 TelemetryRow(AppPrefs.tr("Tác giả", "Author"), "Hồ Ngọc Nam (NgocNam2006)")
                 TelemetryRow("Package ID", "com.infodev")
-                TelemetryRow(AppPrefs.tr("Phiên bản", "Version"), "1.1.0 (Bento 3.0 UI Overhaul)")
+                TelemetryRow(AppPrefs.tr("Phiên bản", "Version"), "1.2.0 (Official Logos & Codenames)")
                 TelemetryRow(AppPrefs.tr("Giấy phép", "License"), "MIT License (App & Web)")
                 TelemetryRow(AppPrefs.tr("Nền tảng", "Stack"), "Kotlin • Jetpack Compose • Glance")
                 TelemetryRow("Website", "ngocnam2006.github.io/infodev", CyanAccent)
