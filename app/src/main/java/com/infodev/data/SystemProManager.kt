@@ -416,7 +416,7 @@ object SystemProManager {
                     keyInfo.securityLevel == KeyProperties.SECURITY_LEVEL_STRONGBOX
             } else {
                 @Suppress("DEPRECATION")
-                keyInfo.isInsideSecurityHardware
+                keyInfo.isInsideSecureHardware
             }
             ksDetail = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 when (keyInfo.securityLevel) {
