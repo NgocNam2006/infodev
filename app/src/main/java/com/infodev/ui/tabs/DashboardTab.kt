@@ -62,7 +62,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -230,8 +229,7 @@ fun DashboardTab(
                                     fontSize = if (compact) 15.5.sp else 17.5.sp,
                                     lineHeight = 22.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 ChipTag("Mã: ${sys.model}", EmeraldAccent)
@@ -288,7 +286,6 @@ fun DashboardTab(
                                 lineHeight = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
                             if (hw.socCode.isNotBlank()) {
@@ -320,16 +317,14 @@ fun DashboardTab(
                                     color = TextPrimary,
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2
                                 )
                                 Text(
                                     text = sys.androidCodename,
                                     color = EmeraldAccent,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2
                                 )
                             }
                             ChipTag("API ${sys.apiLevel}", EmeraldAccent)
@@ -396,16 +391,14 @@ fun DashboardTab(
                                         fontSize = if (compact) 13.sp else 14.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = FontFamily.Monospace,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        maxLines = 2
                                     )
                                     Text(
                                         text = String.format("/ %.1f GB", hw.ramTotalGb),
                                         color = TextSecondary,
                                         fontSize = 11.sp,
                                         fontFamily = FontFamily.Monospace,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        maxLines = 2
                                     )
                                 }
                             }
@@ -429,16 +422,14 @@ fun DashboardTab(
                                         fontSize = if (compact) 13.sp else 14.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = FontFamily.Monospace,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        maxLines = 2
                                     )
                                     Text(
                                         text = String.format("/ %.0f GB", hw.storageTotalGb),
                                         color = TextSecondary,
                                         fontSize = 11.sp,
                                         fontFamily = FontFamily.Monospace,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        maxLines = 2
                                     )
                                 }
                             }
@@ -527,8 +518,8 @@ fun DashboardTab(
                                 )
                             }
                             Spacer(modifier = Modifier.height(5.dp))
-                            Text("${String.format("%.1f", bat.temperatureC)}°C • ${bat.currentMa} mA", color = TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(bat.statusText, color = AmberAccent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${String.format("%.1f", bat.temperatureC)}°C • ${bat.currentMa} mA", color = TextSecondary, fontSize = 11.sp, maxLines = 2)
+                            Text(bat.statusText, color = AmberAccent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
                         }
 
                         BentoCard(
@@ -556,10 +547,9 @@ fun DashboardTab(
                                 text = if (net.isWifiConnected) "Mbps • ${net.wifiDbm} dBm" else net.activeType,
                                 color = TextSecondary,
                                 fontSize = 11.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 2
                             )
-                            Text(net.activeType, color = EmeraldAccent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(net.activeType, color = EmeraldAccent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
                         }
                     }
                 }
@@ -583,8 +573,8 @@ fun DashboardTab(
                                 Text("${hw.screenRefreshRateHz} Hz", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                             Spacer(modifier = Modifier.height(4.dp))
-                            Text("${hw.screenWidth} × ${hw.screenHeight}", color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${hw.screenPpi} ppi", color = TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${hw.screenWidth} × ${hw.screenHeight}", color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 2)
+                            Text("${hw.screenPpi} ppi", color = TextSecondary, fontSize = 11.sp, maxLines = 2)
                         }
 
                         BentoCard(
@@ -601,8 +591,8 @@ fun DashboardTab(
                                 AnimatedIntText(value = state.appCounts.total, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                             }
                             Spacer(modifier = Modifier.height(4.dp))
-                            Text("${state.appCounts.user} người dùng", color = TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${state.appCounts.system} hệ thống", color = TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${state.appCounts.user} người dùng", color = TextSecondary, fontSize = 11.sp, maxLines = 2)
+                            Text("${state.appCounts.system} hệ thống", color = TextSecondary, fontSize = 11.sp, maxLines = 2)
                         }
                     }
                 }
@@ -766,8 +756,7 @@ private fun DashboardCustomizeDialog(
                         color = if (isHidden) TextSecondary else TextPrimary,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 2,
                         modifier = Modifier.weight(1f).padding(horizontal = 6.dp)
                     )
                     IconButton(

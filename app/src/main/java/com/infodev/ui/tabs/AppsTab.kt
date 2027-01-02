@@ -71,7 +71,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infodev.data.AppDetailsHelper
@@ -177,16 +176,14 @@ fun AppsTab(apps: List<InstalledAppInfo>, counts: AppCounts) {
                             color = TextPrimary,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2
                         )
                         Text(
                             text = target.packageName,
                             color = CyanAccent,
                             fontSize = 11.5.sp,
                             fontFamily = FontFamily.Monospace,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2
                         )
                         Text(
                             text = "v${details?.versionName ?: target.versionName}" +
@@ -298,8 +295,7 @@ fun AppsTab(apps: List<InstalledAppInfo>, counts: AppCounts) {
                                 color = if (d.sensitivePermissions.isNotEmpty()) AmberAccent else TextPrimary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                maxLines = 2,
                                 modifier = Modifier.weight(1f)
                             )
                             Icon(
@@ -481,7 +477,7 @@ fun AppsTab(apps: List<InstalledAppInfo>, counts: AppCounts) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Tìm tên ứng dụng hoặc package...", color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                placeholder = { Text("Tìm tên ứng dụng hoặc package...", color = TextSecondary, fontSize = 13.sp, maxLines = 2) },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = CyanAccent) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
@@ -520,7 +516,7 @@ fun AppsTab(apps: List<InstalledAppInfo>, counts: AppCounts) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text("Hiện ứng dụng hệ thống", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Hiện ứng dụng hệ thống", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
                         Text(
                             text = "${counts.user} người dùng • ${counts.system} hệ thống",
                             color = TextSecondary,
@@ -554,8 +550,7 @@ fun AppsTab(apps: List<InstalledAppInfo>, counts: AppCounts) {
                             text = if (expandTrash) "Bấm Khôi phục để cài lại (User 0)" else "Nhấn để xem & khôi phục 1 chạm",
                             color = TextSecondary,
                             fontSize = 11.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            maxLines = 2,
                             modifier = Modifier.weight(1f)
                         )
                         Icon(
@@ -578,8 +573,8 @@ fun AppsTab(apps: List<InstalledAppInfo>, counts: AppCounts) {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
-                                    Text(entry.appName.ifBlank { entry.packageName }, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(entry.packageName, color = TextSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(entry.appName.ifBlank { entry.packageName }, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                                    Text(entry.packageName, color = TextSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 2)
                                 }
                                 Box(
                                     modifier = Modifier
@@ -656,16 +651,14 @@ fun AppsTab(apps: List<InstalledAppInfo>, counts: AppCounts) {
                                 color = TextPrimary,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 2
                             )
                             Text(
                                 text = app.packageName,
                                 color = TextSecondary,
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 2
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -675,8 +668,7 @@ fun AppsTab(apps: List<InstalledAppInfo>, counts: AppCounts) {
                                     color = TextSecondary,
                                     fontSize = 11.sp,
                                     fontFamily = FontFamily.Monospace,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2
                                 )
                             }
                         }

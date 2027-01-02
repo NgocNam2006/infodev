@@ -55,30 +55,24 @@ jobs:
       - name: Run Unit Tests & Build Signed Release APK
         run: |
           gradle testDebugUnitTest assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v1.3.2.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v1.3.2.1.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v1.3.2-apk
-          path: InfoDev-v1.3.2.apk
+          name: InfoDev-v1.3.2.1-apk
+          path: InfoDev-v1.3.2.1.apk
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v1.3.2"
+          name: "InfoDev v1.3.2.1"
           body: |
-            ### 🚀 InfoDev v1.3.2 — Đợt 3: Hệ thống Pro, Phân tích Sâu & Đồng bộ (8 tính năng)
-            1. **#9 Truy vết Wakelock & App ăn CPU ngầm `[Shizuku]`**: Quét `dumpsys batterystats` & `top`, danh sách tiến trình ngốn CPU kèm nút **Dừng nhanh (`am force-stop`)**.
-            2. **#19 Phân tích Frametime chuyên sâu & Xuất CSV `[Chuẩn]`**: Bổ sung **0.1% Low FPS**, **`%` Stutter (>25ms)**, biểu đồ **Frametime (ms)**, bộ lọc theo từng game và xuất `.csv` trong Game Hub → Nhật ký.
-            3. **#20 Quản lý Cache / Shader & Trạng thái ART từng Game `[Shizuku]`**: Xem trạng thái biên dịch `dexopt` (`speed-profile`/`everything`) và dọn cache riêng cho từng game ngay trong Hồ sơ game.
-            4. **#21 Quản lý Ứng dụng Pro & Debloater an toàn `[Shizuku]`**: Hiển thị kiến trúc **ABI (`64-bit` / `32-bit` / `Universal`)**, **Đóng băng / Mở lại**, **Gỡ an toàn User 0 (`-k`)** kèm **Thùng rác khôi phục 1 chạm**.
-            5. **#22 Kiểm tra Bảo mật sâu, StrongBox & Watchdog `[Chuẩn]`**: Chấm điểm bảo mật 0–100 (StrongBox, Hardware Keystore, Widevine L1/HDCP, AVB, SELinux) + danh sách **Accessibility & Overlay Watchdog**.
-            6. **#23 Trình xem Logcat & dmesg trực tiếp `[Shizuku / Root 🔒]`**: Lọc theo mức độ `E/W/I/D/V`, lọc package/từ khóa, tab `dmesg` khóa riêng cho Root và xuất file `.log`.
-            7. **#24 Sao lưu & Khôi phục toàn bộ Cấu hình InfoDev (JSON) `[Chuẩn]`**: Lưu / khôi phục / chia sẻ toàn bộ cấu hình qua SAF JSON.
-            8. **#25 So sánh Bản chụp Hiệu năng trước/sau (ROM & Kernel) `[Chuẩn]`**: Lưu điểm chuẩn CPU/GPU/UFS/Game FPS + phiên bản ROM/Kernel và so sánh A vs B.
-          files: InfoDev-v1.3.2.apk
+            ### ✨ InfoDev v1.3.2.1 — Căn lại toàn bộ giao diện, xóa sạch `...` cắt chữ
+            1. **Nâng cấp `TelemetryRow` bằng Compose `Layout` thông minh**: tự co giãn tỷ lệ nhãn trái / giá trị phải (thay vì khóa cứng `34% / 66%`), cho phép xuống dòng gọn khi quá dài — sửa triệt để lỗi cắt `Nhiệt sạc (Thấp →...` và hơn 100 dòng thông số khác trên cả 12 tab.
+            2. **Xóa sạch `TextOverflow.Ellipsis` và `TextUtils.TruncateAt.END`**: rà soát toàn bộ **18 file UI & Game Space Overlay**, đảm bảo **0** vị trí nào trên app bị cắt chữ `...` (`BentoCard`, `ChipTag`, nút 2 cột, tiêu đề thẻ, danh sách ứng dụng, Logcat/Wakelock, và Không gian trò chơi).
+          files: InfoDev-v1.3.2.1.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

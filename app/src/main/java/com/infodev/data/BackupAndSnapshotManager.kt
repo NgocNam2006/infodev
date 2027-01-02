@@ -86,7 +86,7 @@ object BackupAndSnapshotManager {
 
     // --- #24: Export / Import All InfoDev Config JSON ---
 
-    fun exportAllConfigJson(context: Context, appVersion: String = "1.3.2"): String {
+    fun exportAllConfigJson(context: Context, appVersion: String = "1.3.2.1"): String {
         val prefsRoot = JSONObject()
         BACKUP_PREF_NAMES.forEach { prefName ->
             val sp = context.getSharedPreferences(prefName, Context.MODE_PRIVATE)

@@ -64,7 +64,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -338,8 +337,7 @@ fun GameSpaceBannerCard(
                     color = Color.White,
                     fontSize = 14.5.sp,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2
                 )
                 val sizeStr = if (storage != null && storage.totalMb > 0) {
                     if (storage.totalMb >= 1024.0) String.format("%.1f GB", storage.totalMb / 1024.0)
@@ -355,8 +353,7 @@ fun GameSpaceBannerCard(
                     text = sub,
                     color = Color.White.copy(alpha = 0.70f),
                     fontSize = 10.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2
                 )
             }
 
@@ -563,8 +560,7 @@ fun GameSpaceGridCard(
                     color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 2,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -706,8 +702,7 @@ fun GameBgPickerDialog(
                         text = game.name,
                         color = CyanAccent,
                         fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 2
                     )
                 }
                 if (busy) {
@@ -826,7 +821,7 @@ fun GameBgPickerDialog(
                         .padding(horizontal = 10.dp, vertical = 9.dp)
                 ) {
                     if (urlInput.isEmpty()) {
-                        Text("https://example.com/banner.jpg", color = TextSecondary.copy(alpha = 0.55f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("https://example.com/banner.jpg", color = TextSecondary.copy(alpha = 0.55f), fontSize = 11.sp, maxLines = 2)
                     }
                     BasicTextField(
                         value = urlInput,

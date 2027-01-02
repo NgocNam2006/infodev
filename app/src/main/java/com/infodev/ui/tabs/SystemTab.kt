@@ -56,7 +56,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -425,8 +424,7 @@ fun SystemTab(sys: SystemInfo, onExportSpecCard: (() -> Unit)? = null) {
                                 color = if (audit.enabledAccessibilityServices.isNotEmpty()) AmberAccent else EmeraldAccent,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                maxLines = 2,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(if (expandAccApps) "Thu gọn" else "Xem", color = CyanAccent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -458,8 +456,7 @@ fun SystemTab(sys: SystemInfo, onExportSpecCard: (() -> Unit)? = null) {
                                 color = CyanAccent,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                maxLines = 2,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(if (expandOverlayApps) "Thu gọn" else "Xem", color = CyanAccent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -470,7 +467,7 @@ fun SystemTab(sys: SystemInfo, onExportSpecCard: (() -> Unit)? = null) {
                                 Text("Không có ứng dụng bên thứ 3 nào giữ quyền vẽ đè.", color = TextSecondary, fontSize = 11.sp)
                             } else {
                                 audit.thirdPartyOverlayApps.take(20).forEach { app ->
-                                    Text("• $app", color = TextPrimary, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("• $app", color = TextPrimary, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, maxLines = 2)
                                 }
                             }
                         }
@@ -526,7 +523,7 @@ fun SystemTab(sys: SystemInfo, onExportSpecCard: (() -> Unit)? = null) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
-                                Text(p.processName, color = TextPrimary, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(p.processName, color = TextPrimary, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, maxLines = 2)
                                 Text("PID ${p.pid} • RAM ${p.memRes}", color = TextSecondary, fontSize = 10.sp, maxLines = 1)
                             }
                             Text(String.format("%.1f%%", p.cpuPercent), color = if (p.cpuPercent >= 25.0) RoseAccent else AmberAccent, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
@@ -569,8 +566,7 @@ fun SystemTab(sys: SystemInfo, onExportSpecCard: (() -> Unit)? = null) {
                                 color = if (w.isPartial) AmberAccent else TextSecondary,
                                 fontSize = 10.5.sp,
                                 fontFamily = FontFamily.Monospace,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                maxLines = 2,
                                 modifier = Modifier.weight(1f).padding(end = 8.dp)
                             )
                             Text(
@@ -661,7 +657,7 @@ private fun LogcatViewerDialog(onDismiss: () -> Unit) {
                 .padding(14.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Trình xem Log hệ thống", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text("Trình xem Log hệ thống", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, modifier = Modifier.weight(1f))
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { reload() }, modifier = Modifier.size(34.dp)) {
                         Icon(Icons.Outlined.Refresh, contentDescription = "Tải lại", tint = CyanAccent, modifier = Modifier.size(18.dp))

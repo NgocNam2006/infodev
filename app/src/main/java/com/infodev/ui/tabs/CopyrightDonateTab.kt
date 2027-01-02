@@ -70,7 +70,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infodev.R
@@ -263,8 +262,7 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
                             text = AppPrefs.tr("Material You (Màu theo hình nền)", "Material You Dynamic Color"),
                             color = TextPrimary,
                             fontSize = 12.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            maxLines = 2,
                             modifier = Modifier.weight(1f).padding(end = 8.dp)
                         )
                         Switch(
@@ -286,8 +284,7 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
                         text = AppPrefs.tr("Nền AMOLED Thuần đen (#000000)", "Pure Black AMOLED (#000000)"),
                         color = TextPrimary,
                         fontSize = 12.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 2,
                         modifier = Modifier.weight(1f).padding(end = 8.dp)
                     )
                     Switch(
@@ -309,8 +306,7 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
                         text = AppPrefs.tr("Thanh điều hướng nổi (Bottom Bar)", "Floating Bottom Pill Bar"),
                         color = TextPrimary,
                         fontSize = 12.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 2,
                         modifier = Modifier.weight(1f).padding(end = 8.dp)
                     )
                     Switch(
@@ -331,8 +327,7 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
                         text = AppPrefs.tr("Giảm hiệu ứng chuyển động", "Reduce Motion"),
                         color = TextPrimary,
                         fontSize = 12.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 2,
                         modifier = Modifier.weight(1f).padding(end = 8.dp)
                     )
                     Switch(
@@ -353,8 +348,7 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
                         text = AppPrefs.tr("Ngôn ngữ ứng dụng", "App Language"),
                         color = TextPrimary,
                         fontSize = 12.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 2,
                         modifier = Modifier.weight(1f).padding(end = 8.dp)
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -381,8 +375,7 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
                         text = AppPrefs.tr("Độ mờ nền Glance Widget", "Widget Background Opacity"),
                         color = TextSecondary,
                         fontSize = 11.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 2,
                         modifier = Modifier.weight(1f).padding(end = 8.dp)
                     )
                     Text("${appCfg.widgetBgAlpha}%", color = CyanAccent, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
@@ -415,7 +408,7 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        onClick = { exportBackupLauncher.launch("infodev_backup_v1.3.2.json") },
+                        onClick = { exportBackupLauncher.launch("infodev_backup_v1.3.2.1.json") },
                         colors = ButtonDefaults.buttonColors(containerColor = CyanAccent, contentColor = ObsidianBg),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 9.dp),
                         shape = RoundedCornerShape(10.dp),
@@ -469,7 +462,7 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
                     OutlinedTextField(
                         value = snapshotLabel,
                         onValueChange = { snapshotLabel = it },
-                        placeholder = { Text("VD: Stock OS4 / Kernel mới", color = TextSecondary, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        placeholder = { Text("VD: Stock OS4 / Kernel mới", color = TextSecondary, fontSize = 11.5.sp, maxLines = 2) },
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -513,7 +506,7 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
                                 .clickable { snapIdxA = (safeA + 1) % snapshots.size }
                                 .padding(8.dp)
                         ) {
-                            Text("A: ${sA.label}", color = CyanAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("A: ${sA.label}", color = CyanAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                         }
                         Box(
                             modifier = Modifier
@@ -523,7 +516,7 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
                                 .clickable { snapIdxB = (safeB + 1) % snapshots.size }
                                 .padding(8.dp)
                         ) {
-                            Text("B: ${sB.label}", color = AmberAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("B: ${sB.label}", color = AmberAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                         }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
@@ -548,8 +541,8 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
-                                Text("${s.label} • ${sdf.format(Date(s.createdAtMs))}", color = TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${s.romVersion} • GPU ${s.gpuScore} • UFS ${String.format("%.0f", s.seqReadMbps)}MB/s", color = TextSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${s.label} • ${sdf.format(Date(s.createdAtMs))}", color = TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                                Text("${s.romVersion} • GPU ${s.gpuScore} • UFS ${String.format("%.0f", s.seqReadMbps)}MB/s", color = TextSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 2)
                             }
                             IconButton(
                                 onClick = {
@@ -568,7 +561,7 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
 
         // 1. Copyright & Author Card
         item {
-            BentoCard(title = AppPrefs.tr("Bản quyền & Tác giả", "Copyright & Author"), accent = CyanAccent, badge = "v1.3.2") {
+            BentoCard(title = AppPrefs.tr("Bản quyền & Tác giả", "Copyright & Author"), accent = CyanAccent, badge = "v1.3.2.1") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
@@ -588,7 +581,7 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
                 Spacer(modifier = Modifier.height(12.dp))
                 TelemetryRow(AppPrefs.tr("Tác giả", "Author"), "Hồ Ngọc Nam (NgocNam2006)")
                 TelemetryRow("Package ID", "com.infodev")
-                TelemetryRow(AppPrefs.tr("Phiên bản", "Version"), "1.3.2 (Wave 3: System Pro & Sync)")
+                TelemetryRow(AppPrefs.tr("Phiên bản", "Version"), "1.3.2.1 (Zero-Ellipsis Full UI Alignment)")
                 TelemetryRow(AppPrefs.tr("Giấy phép", "License"), "MIT License (App & Web)")
                 TelemetryRow(AppPrefs.tr("Nền tảng", "Stack"), "Kotlin • Jetpack Compose • Glance")
                 TelemetryRow("Website", "ngocnam2006.github.io/infodev", CyanAccent)

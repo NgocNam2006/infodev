@@ -36,7 +36,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -155,8 +154,7 @@ fun BatteryTab(
                                 color = if (chargerDetails.protocolName.contains("chậm", true)) AmberAccent else EmeraldAccent,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 2
                             )
                             if (chargerDetails.subProtocol.isNotEmpty()) {
                                 Text(
@@ -164,8 +162,7 @@ fun BatteryTab(
                                     color = CyanAccent.copy(alpha = 0.85f),
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2
                                 )
                             }
                         } else if (bat.chargingProtocol.isNotEmpty()) {
@@ -175,8 +172,7 @@ fun BatteryTab(
                                 color = if (bat.chargingProtocol.contains("chậm", true)) AmberAccent else EmeraldAccent,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 2
                             )
                         }
                     }
@@ -240,8 +236,7 @@ fun BatteryTab(
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = FontFamily.Monospace,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2
                         )
                         if (chargerDetails.subProtocol.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(1.dp))
@@ -250,8 +245,7 @@ fun BatteryTab(
                                 color = TextSecondary,
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 2
                             )
                         }
                     }
@@ -367,8 +361,8 @@ fun BatteryTab(
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text("Bật cảnh báo bảo vệ pin", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("Báo khi đầy ngưỡng hoặc quá nóng", color = TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Bật cảnh báo bảo vệ pin", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                        Text("Báo khi đầy ngưỡng hoặc quá nóng", color = TextSecondary, fontSize = 11.sp, maxLines = 2)
                     }
                     Switch(
                         checked = guardCfg.enabled,
@@ -430,8 +424,7 @@ fun BatteryTab(
                         text = "Âm thanh & Rung cảnh báo",
                         color = TextPrimary,
                         fontSize = 12.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 2,
                         modifier = Modifier.weight(1f).padding(end = 8.dp)
                     )
                     Switch(
@@ -448,15 +441,13 @@ fun BatteryTab(
                             color = if (rootUnlocked) TextPrimary else TextSecondary,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2
                         )
                         Text(
                             text = if (rootUnlocked) "Tự ngắt nạp pin ở ${guardCfg.targetChargePercent}%" else "Yêu cầu quyền Root (su uid=0)",
                             color = if (rootUnlocked) TextSecondary else AmberAccent,
                             fontSize = 10.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2
                         )
                     }
                     Switch(

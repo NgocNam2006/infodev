@@ -12,8 +12,8 @@ android {
         applicationId = "com.infodev"
         minSdk = 26
         targetSdk = 35
-        versionCode = 52
-        versionName = "1.3.2"
+        versionCode = 53
+        versionName = "1.3.2.1"
     }
 
     signingConfigs {

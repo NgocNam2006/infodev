@@ -51,7 +51,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -143,7 +142,7 @@ fun NetworkTab(
                     .padding(16.dp)
             ) {
                 Text("Chọn app chặn mạng nền", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text("Các app này bị chặn dữ liệu nền khi bật Tường lửa.", color = TextSecondary, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Các app này bị chặn dữ liệu nền khi bật Tường lửa.", color = TextSecondary, fontSize = 11.5.sp, maxLines = 2)
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyColumn(modifier = Modifier.weight(1f)) {
                     items(userApps, key = { it.packageName }) { app ->
@@ -168,8 +167,8 @@ fun NetworkTab(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(app.name, color = TextPrimary, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(app.packageName, color = TextSecondary, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(app.name, color = TextPrimary, fontSize = 12.5.sp, maxLines = 2)
+                                Text(app.packageName, color = TextSecondary, fontSize = 10.5.sp, maxLines = 2)
                             }
                         }
                     }
@@ -215,8 +214,7 @@ fun NetworkTab(
                                 "${net.wifiStandard} • ${net.wifiSignalPercent}% (${net.wifiDbm} dBm)",
                                 color = TextSecondary,
                                 fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 2
                             )
                         }
                     }
@@ -270,8 +268,8 @@ fun NetworkTab(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                Text(p.name, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${p.region} • Jitter ±${p.jitterMs}ms • Loss ${p.lossPercent}%", color = TextSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(p.name, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                                Text("${p.region} • Jitter ±${p.jitterMs}ms • Loss ${p.lossPercent}%", color = TextSecondary, fontSize = 10.sp, maxLines = 2)
                             }
                             Text(
                                 text = if (p.avgMs >= 0) "${p.avgMs} ms" else "Timeout",
@@ -297,7 +295,7 @@ fun NetworkTab(
                 badge = sr?.takeIf { it.error.isEmpty() }?.let { "Hạng ${it.grade}" } ?: if (speedRunning) "Đang đo" else "Cloudflare"
             ) {
                 if (speedRunning) {
-                    Text(speedStage, color = CyanAccent, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(speedStage, color = CyanAccent, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, maxLines = 2)
                     Spacer(modifier = Modifier.height(6.dp))
                     LinearProgressIndicator(
                         progress = { speedProgress },
@@ -463,9 +461,8 @@ fun NetworkTab(
                             color = if (fwCfg.whitelistChatApps) EmeraldAccent else TextSecondary,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2,
+                            softWrap = false
                         )
                     }
                     Box(

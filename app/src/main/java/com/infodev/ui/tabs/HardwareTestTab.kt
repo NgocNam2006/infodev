@@ -77,7 +77,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -423,7 +422,7 @@ fun HardwareTestTab(currentBatPercent: Int = 0, state: DeviceDashboardState? = n
                     ) {
                         Icon(Icons.Outlined.PhoneAndroid, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(5.dp))
-                        Text("Màn hình 5-in-1", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        Text("Màn hình 5-in-1", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 2)
                     }
                     Button(
                         onClick = { showAudioLab = true },
@@ -434,7 +433,7 @@ fun HardwareTestTab(currentBatPercent: Int = 0, state: DeviceDashboardState? = n
                     ) {
                         Icon(Icons.Outlined.VolumeUp, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(5.dp))
-                        Text("Loa, Mic & Rung", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        Text("Loa, Mic & Rung", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 2)
                     }
                 }
                 if (state != null) {
@@ -564,7 +563,7 @@ fun HardwareTestTab(currentBatPercent: Int = 0, state: DeviceDashboardState? = n
                 badge = rRes?.grade?.substringBefore(" /") ?: if (ioBenchRunning) "Đang đo" else "Seq + 4K"
             ) {
                 if (ioBenchRunning) {
-                    Text(ioBenchStage, color = CyanAccent, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(ioBenchStage, color = CyanAccent, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, maxLines = 2)
                     Spacer(modifier = Modifier.height(6.dp))
                     LinearProgressIndicator(
                         progress = { ioBenchProgress },

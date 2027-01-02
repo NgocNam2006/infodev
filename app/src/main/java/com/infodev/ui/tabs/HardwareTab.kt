@@ -26,7 +26,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infodev.model.HardwareInfo
@@ -80,7 +79,6 @@ fun HardwareTab(hw: HardwareInfo) {
                         lineHeight = 23.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -145,7 +143,7 @@ fun HardwareTab(hw: HardwareInfo) {
                                         .background(Color(cluster.colorHex))
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("${cluster.coreCount}× ${cluster.name}", color = TextPrimary, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${cluster.coreCount}× ${cluster.name}", color = TextPrimary, fontSize = 12.5.sp, maxLines = 2)
                             }
                             Text(
                                 "${cluster.minMhz}-${cluster.maxMhz} MHz",
@@ -287,7 +285,6 @@ fun HardwareTab(hw: HardwareInfo) {
                         lineHeight = 23.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                 }

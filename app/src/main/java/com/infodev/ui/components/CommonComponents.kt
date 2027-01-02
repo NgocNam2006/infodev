@@ -53,11 +53,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -173,8 +174,7 @@ fun BentoCard(
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = if (style == "cyber") FontFamily.Monospace else null,
                                     letterSpacing = 0.8.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2
                                 )
                             }
                             if (badge != null) {
@@ -351,31 +351,46 @@ fun SegmentedPillBar(
 
 @Composable
 fun TelemetryRow(label: String, value: String, valueColor: Color = TextPrimary) {
-    Row(
+    Layout(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.5.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = label,
-            color = TextSecondary,
-            fontSize = 12.5.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(0.34f)
-        )
-        Text(
-            text = value,
-            color = valueColor,
-            fontSize = 12.5.sp,
-            lineHeight = 17.sp,
-            fontWeight = FontWeight.SemiBold,
-            fontFamily = FontFamily.Monospace,
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(0.66f)
-        )
+        content = {
+            Text(
+                text = label,
+                color = TextSecondary,
+                fontSize = 12.5.sp,
+                lineHeight = 16.sp
+            )
+            Text(
+                text = value,
+                color = valueColor,
+                fontSize = 12.5.sp,
+                lineHeight = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Monospace,
+                textAlign = TextAlign.End
+            )
+        }
+    ) { measurables, constraints ->
+        val maxW = constraints.maxWidth.coerceAtLeast(1)
+        val gapPx = 10.dp.roundToPx()
+        val labelCapPx = (maxW * 0.58f).toInt().coerceAtLeast(1)
+        val minValRoomPx = (maxW * 0.36f).toInt()
+
+        var labelPlaceable = measurables[0].measure(Constraints(minWidth = 0, maxWidth = labelCapPx))
+        var remW = maxW - labelPlaceable.width - gapPx
+        if (remW < minValRoomPx) {
+            val balancedLabelMax = (maxW * 0.46f).toInt().coerceAtLeast(1)
+            labelPlaceable = measurables[0].measure(Constraints(minWidth = 0, maxWidth = balancedLabelMax))
+            remW = (maxW - labelPlaceable.width - gapPx).coerceAtLeast(1)
+        }
+        val valuePlaceable = measurables[1].measure(Constraints(minWidth = 0, maxWidth = remW))
+        val height = maxOf(labelPlaceable.height, valuePlaceable.height)
+        layout(maxW, height) {
+            labelPlaceable.placeRelative(0, (height - labelPlaceable.height) / 2)
+            valuePlaceable.placeRelative(maxW - valuePlaceable.width, (height - valuePlaceable.height) / 2)
+        }
     }
 }
 
@@ -442,10 +457,9 @@ fun ChipTag(text: String, color: Color = CyanAccent) {
             text = text,
             color = color,
             fontSize = 11.sp,
+            lineHeight = 14.sp,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
+            maxLines = 2,
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
         )
     }

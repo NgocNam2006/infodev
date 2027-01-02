@@ -67,7 +67,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -412,9 +411,8 @@ fun DisplayDiagnosticsDialog(
                             color = if (active) CyanAccent else Color.White.copy(alpha = 0.78f),
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2,
+                            softWrap = false
                         )
                     }
                 }
@@ -502,8 +500,7 @@ fun AudioHapticLabDialog(
                     color = TextPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 2,
                     modifier = Modifier.weight(1f).padding(end = 8.dp)
                 )
                 IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
@@ -511,7 +508,7 @@ fun AudioHapticLabDialog(
                 }
             }
 
-            Text(statusText, color = CyanAccent, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(statusText, color = CyanAccent, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, maxLines = 2)
 
             // Stereo L / R / Both
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -525,7 +522,7 @@ fun AudioHapticLabDialog(
                             .padding(vertical = 9.dp, horizontal = 4.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(lbl, color = TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        Text(lbl, color = TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                     }
                 }
             }
@@ -619,8 +616,7 @@ fun AudioHapticLabDialog(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f).padding(end = 8.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 2
                     )
                     Box(
                         modifier = Modifier
@@ -823,8 +819,7 @@ fun GpuBenchmarkDialog(
                         color = tierAccent,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 2
                     )
                     Text(
                         text = "FPS: $liveFps  •  Nhiệt: ${String.format("%.1f°C", liveTemp)}",
@@ -898,8 +893,7 @@ fun GpuBenchmarkDialog(
                             color = TextSecondary,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            maxLines = 2,
                             modifier = Modifier.weight(1f).padding(end = 6.dp)
                         )
                         Text(
@@ -943,9 +937,8 @@ fun GpuBenchmarkDialog(
                                     color = if (active) accent else TextPrimary,
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2,
+                                    softWrap = false
                                 )
                             }
                         }

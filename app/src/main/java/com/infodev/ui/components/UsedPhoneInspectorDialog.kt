@@ -38,7 +38,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -124,8 +123,7 @@ fun UsedPhoneInspectorDialog(
                         color = TextPrimary,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 2
                     )
                 }
                 Text(
@@ -148,8 +146,7 @@ fun UsedPhoneInspectorDialog(
                 text = "${state.system.deviceDisplayName} (${state.system.model}) • ${state.hardware.socName}",
                 color = CyanAccent,
                 fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 2
             )
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -301,8 +298,8 @@ private fun InspectorManualStepRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                Text("$stepNum. $title", color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, color = TextSecondary, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("$stepNum. $title", color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                Text(subtitle, color = TextSecondary, fontSize = 10.5.sp, maxLines = 2)
             }
             Box(
                 modifier = Modifier
@@ -362,8 +359,8 @@ private fun InspectorAutoStepRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-            Text("$stepNum. $title", color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(detail, color = if (ok) EmeraldAccent else AmberAccent, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("$stepNum. $title", color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+            Text(detail, color = if (ok) EmeraldAccent else AmberAccent, fontSize = 10.5.sp, maxLines = 2)
         }
         Icon(
             imageVector = if (ok) Icons.Outlined.CheckCircle else Icons.Outlined.WarningAmber,

@@ -81,7 +81,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -308,7 +307,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                     .padding(16.dp)
             ) {
                 Text("Chọn danh sách Game", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text("Tự nhận diện theo CATEGORY_GAME (${gameOnlyApps.size} game).", color = TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Tự nhận diện theo CATEGORY_GAME (${gameOnlyApps.size} game).", color = TextSecondary, fontSize = 12.sp, maxLines = 2)
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier
@@ -323,7 +322,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Box(modifier = Modifier.weight(1f)) {
                         if (pickerQuery.isEmpty()) {
-                            Text("Tìm tên game / app hoặc package...", color = TextSecondary.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Tìm tên game / app hoặc package...", color = TextSecondary.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 2)
                         }
                         BasicTextField(
                             value = pickerQuery,
@@ -428,8 +427,8 @@ fun GameHubTab(state: DeviceDashboardState) {
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
-                                Text(app.name, color = TextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(app.packageName, color = TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(app.name, color = TextPrimary, fontSize = 13.sp, maxLines = 2)
+                                Text(app.packageName, color = TextSecondary, fontSize = 11.sp, maxLines = 2)
                             }
                             if (app.isGame) {
                                 Box(
@@ -519,8 +518,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                             color = CyanAccent,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2
                         )
                         Text(
                             text = "Hiện tại: $touchHz Hz • Đỉnh: $peakTouchHz Hz",
@@ -585,8 +583,8 @@ fun GameHubTab(state: DeviceDashboardState) {
                     .padding(16.dp)
                     .verticalScroll(rememberScrollState())
             ) {
-                Text("Hồ sơ riêng: $editingProfileName", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(pkg, color = CyanAccent, fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Hồ sơ riêng: $editingProfileName", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                Text(pkg, color = CyanAccent, fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 2)
                 if (sb != null && sb.totalMb > 0) {
                     Text(
                         text = String.format("Dung lượng: %.2f GB (APK %.0fMB • Data %.0fMB • Cache %.0fMB)", sb.totalMb / 1024.0, sb.apkMb, sb.dataMb, sb.cacheMb),
@@ -601,8 +599,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                         color = if (art.status.contains("speed") || art.status.contains("everything")) EmeraldAccent else AmberAccent,
                         fontSize = 10.5.sp,
                         fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 2
                     )
                 }
 
@@ -1098,9 +1095,8 @@ fun GameHubTab(state: DeviceDashboardState) {
                             color = if (selected) CyanAccent else TextSecondary,
                             fontSize = 10.5.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2,
+                            softWrap = false
                         )
                     }
                 }
@@ -1139,8 +1135,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                 color = TextPrimary,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                maxLines = 2,
                                 modifier = Modifier.weight(1f).padding(end = 8.dp)
                             )
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1540,8 +1535,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                     text = "Độ sáng màn hình [Chuẩn]",
                                     color = TextSecondary,
                                     fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    maxLines = 2,
                                     modifier = Modifier.weight(1f).padding(end = 8.dp)
                                 )
                                 Text(
@@ -1735,8 +1729,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                     color = TextSecondary,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    maxLines = 2,
                                     modifier = Modifier.weight(1f).padding(end = 8.dp)
                                 )
                                 Text(
@@ -2056,9 +2049,8 @@ fun GameHubTab(state: DeviceDashboardState) {
                                                     color = if (active) EmeraldAccent else TextPrimary,
                                                     fontSize = 10.5.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                    overflow = TextOverflow.Ellipsis
+                                                    maxLines = 2,
+                                                    softWrap = false
                                                 )
                                             }
                                         }
@@ -2209,9 +2201,8 @@ fun GameHubTab(state: DeviceDashboardState) {
                                         color = if (fwCfg.enabled) RoseAccent else CyanAccent,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis
+                                        maxLines = 2,
+                                        softWrap = false
                                     )
                                 }
                             }
@@ -2418,7 +2409,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                                 .padding(horizontal = 3.dp, vertical = 7.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Text(lbl, color = if (active) EmeraldAccent else TextPrimary, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                                            Text(lbl, color = if (active) EmeraldAccent else TextPrimary, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                                         }
                                     }
                                     Box(
@@ -2465,9 +2456,8 @@ fun GameHubTab(state: DeviceDashboardState) {
                                             color = if (isRootUnlocked && rootState.minFreqBoostActive) RoseAccent else TextPrimary,
                                             fontSize = 10.5.sp,
                                             fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis
+                                            maxLines = 2,
+                                            softWrap = false
                                         )
                                     }
                                     Box(
@@ -2512,7 +2502,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                             .padding(vertical = 7.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text("Readahead ${if (rootState.readAheadKb >= 1024) "2MB ✓" else "2048KB"}", color = if (isRootUnlocked && rootState.readAheadKb >= 1024) EmeraldAccent else TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                                        Text("Readahead ${if (rootState.readAheadKb >= 1024) "2MB ✓" else "2048KB"}", color = if (isRootUnlocked && rootState.readAheadKb >= 1024) EmeraldAccent else TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                                     }
                                     Box(
                                         modifier = Modifier
@@ -2530,7 +2520,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                             .padding(vertical = 7.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text(if (isRootUnlocked && rootState.ioStatsDisabled) "I/O Stats: TẮT" else "Tắt I/O Stats", color = if (isRootUnlocked && rootState.ioStatsDisabled) VioletAccent else TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                                        Text(if (isRootUnlocked && rootState.ioStatsDisabled) "I/O Stats: TẮT" else "Tắt I/O Stats", color = if (isRootUnlocked && rootState.ioStatsDisabled) VioletAccent else TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
@@ -2551,7 +2541,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                             .padding(vertical = 7.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text(if (isRootUnlocked && rootState.vmGamingActive) "VM Gaming: BẬT" else "VM Gaming Cache", color = if (isRootUnlocked && rootState.vmGamingActive) EmeraldAccent else TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                                        Text(if (isRootUnlocked && rootState.vmGamingActive) "VM Gaming: BẬT" else "VM Gaming Cache", color = if (isRootUnlocked && rootState.vmGamingActive) EmeraldAccent else TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                                     }
                                     Box(
                                         modifier = Modifier
@@ -2572,7 +2562,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                             .padding(vertical = 7.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text(if (isRootUnlocked && rootState.tcpLowLatencyActive) "TCP Low-Lat: BẬT" else "TCP Low-Latency", color = if (isRootUnlocked && rootState.tcpLowLatencyActive) CyanAccent else TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                                        Text(if (isRootUnlocked && rootState.tcpLowLatencyActive) "TCP Low-Lat: BẬT" else "TCP Low-Latency", color = if (isRootUnlocked && rootState.tcpLowLatencyActive) CyanAccent else TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
@@ -2604,9 +2594,8 @@ fun GameHubTab(state: DeviceDashboardState) {
                                         color = if (isRootUnlocked && rootHwOverlayOff) RoseAccent else TextPrimary,
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis
+                                        maxLines = 2,
+                                        softWrap = false
                                     )
                                 }
 
@@ -2683,8 +2672,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                             color = CyanAccent,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            maxLines = 2
                                         )
                                     }
                                     Box(
@@ -2700,8 +2688,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                             color = AmberAccent,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            maxLines = 2
                                         )
                                     }
                                 }
@@ -2794,8 +2781,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                                     color = TextPrimary,
                                                     fontSize = 13.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
+                                                    maxLines = 2
                                                 )
                                                 Text(
                                                     text = "Avg ${String.format("%.1f", s.avgFps)} • 1% ${s.onePercentLowFps} • 0.1% ${if (s.pointOnePercentLowFps > 0) s.pointOnePercentLowFps else s.minFps}",
@@ -2803,8 +2789,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                                     fontSize = 11.sp,
                                                     fontFamily = FontFamily.Monospace,
                                                     fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
+                                                    maxLines = 2
                                                 )
                                             }
                                             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -92,7 +92,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -300,7 +299,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                             ) {
                                 Text(
-                                    text = "v1.3.2",
+                                    text = "v1.3.2.1",
                                     color = EmeraldAccent,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
@@ -317,8 +316,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                             color = CyanAccent,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
@@ -345,8 +343,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                     text = item.label,
                                     fontSize = 14.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2
                                 )
                             },
                             colors = NavigationDrawerItemDefaults.colors(
@@ -406,8 +403,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                         color = TextPrimary,
                                         fontSize = 17.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                        maxLines = 2,
                                         modifier = Modifier.weight(1f, fill = false)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -417,7 +413,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                         border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                                     ) {
                                         Text(
-                                            text = "v1.3.2",
+                                            text = "v1.3.2.1",
                                             color = EmeraldAccent,
                                             fontSize = 10.sp,
                                             fontFamily = FontFamily.Monospace,
@@ -438,8 +434,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                             text = state.system.deviceDisplayName.ifEmpty { "Đang đọc thiết bị..." },
                                             color = TextSecondary,
                                             fontSize = 11.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            maxLines = 2
                                         )
                                     }
                                 }
@@ -643,9 +638,8 @@ private fun FloatingPillBottomBar(
                             color = if (active) CyanAccent else TextSecondary,
                             fontSize = 9.5.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2,
+                            softWrap = false
                         )
                     }
                 }

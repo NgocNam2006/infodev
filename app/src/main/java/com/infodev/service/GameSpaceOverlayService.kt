@@ -31,7 +31,6 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -684,8 +683,7 @@ class GameSpaceOverlayService : Service() {
             val tv = TextView(this).apply {
                 text = title
                 textSize = if (isLandscape) 12.5f else 11.5f
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
+                maxLines = 2
                 gravity = Gravity.CENTER
                 setPadding(dp(3), dp(6), dp(3), dp(4))
             }
@@ -999,8 +997,7 @@ class GameSpaceOverlayService : Service() {
                 textSize = 12f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(Color.parseColor("#00E5FF"))
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
+                maxLines = 2
             },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) }
         )
@@ -1118,8 +1115,7 @@ class GameSpaceOverlayService : Service() {
             textSize = 12f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#F8FAFC"))
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            maxLines = 2
             gravity = Gravity.CENTER
             setPadding(dp(8), 0, dp(8), 0)
         }
@@ -1250,8 +1246,7 @@ class GameSpaceOverlayService : Service() {
             textSize = 11.5f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            maxLines = 2
             setPadding(dp(4), dp(7), dp(4), dp(7))
             setOnClickListener {
                 triggerModeTransition(0)
@@ -1288,8 +1283,7 @@ class GameSpaceOverlayService : Service() {
             textSize = 11.5f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            maxLines = 2
             setPadding(dp(4), dp(7), dp(4), dp(7))
             setOnClickListener {
                 if (!shizukuReady) {
@@ -1325,8 +1319,7 @@ class GameSpaceOverlayService : Service() {
             textSize = 11.5f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            maxLines = 2
             setPadding(dp(4), dp(7), dp(4), dp(7))
             setOnClickListener {
                 if (!rootVerified) {
@@ -1385,8 +1378,7 @@ class GameSpaceOverlayService : Service() {
             textSize = 9.5f
             setTextColor(Color.parseColor("#94A3B8"))
             gravity = Gravity.CENTER
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            maxLines = 2
             setPadding(0, 0, 0, dp(7))
         })
         updateModeButtonsUi()
@@ -1478,8 +1470,7 @@ class GameSpaceOverlayService : Service() {
             textSize = 11f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#F1F5F9"))
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            maxLines = 2
         }
         brightTop.addView(tvBrightVal, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
         brightTop.addView(TextView(this).apply {
@@ -2599,16 +2590,14 @@ class GameSpaceOverlayService : Service() {
                     textSize = 13f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(Color.parseColor("#F1F5F9"))
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
+                    maxLines = 2
                 })
                 infoCol.addView(TextView(this).apply {
                     text = "$hzStr • Render $dsStr • ${prof.gameMode}" + if (prof.autoRecord) " • Log" else ""
                     textSize = 10f
                     setTextColor(Color.parseColor("#00E5FF"))
                     typeface = Typeface.MONOSPACE
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
+                    maxLines = 2
                 })
                 val playBtn = TextView(this).apply {
                     text = "▶ Mở"
@@ -3040,8 +3029,7 @@ class GameSpaceOverlayService : Service() {
                     textSize = 10.8f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(Color.parseColor(if (active) "#00E5FF" else "#F1F5F9"))
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
+                    maxLines = 2
                 },
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) }
             )
@@ -3070,8 +3058,7 @@ class GameSpaceOverlayService : Service() {
                 text = sub
                 textSize = 10f
                 setTextColor(Color.parseColor("#94A3B8"))
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
+                maxLines = 2
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(3) })
         }
     }
@@ -3108,8 +3095,7 @@ class GameSpaceOverlayService : Service() {
                     textSize = 11f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(Color.parseColor(hexColor))
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
+                    maxLines = 2
                 },
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
             )
@@ -3137,8 +3123,7 @@ class GameSpaceOverlayService : Service() {
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#94A3B8"))
             setPadding(0, 0, 0, dp(4))
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            maxLines = 2
         }
     }
 
