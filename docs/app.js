@@ -16,6 +16,78 @@ function formatDate(iso) {
   });
 }
 
+function esc(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function inlineMd(s) {
+  let out = esc(s);
+  out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
+  out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  out = out.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+  return out;
+}
+
+function renderMarkdown(md) {
+  if (!md || !md.trim()) return '<p>Không có ghi chú phát hành kèm theo.</p>';
+  const lines = md.replace(/\r/g, '').split('\n');
+  let html = '';
+  let inUl = false;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) {
+      if (inUl) {
+        html += '</ul>';
+        inUl = false;
+      }
+      continue;
+    }
+    if (line.startsWith('### ')) {
+      if (inUl) { html += '</ul>'; inUl = false; }
+      html += `<h3>${inlineMd(line.slice(4))}</h3>`;
+    } else if (line.startsWith('## ')) {
+      if (inUl) { html += '</ul>'; inUl = false; }
+      html += `<h2>${inlineMd(line.slice(3))}</h2>`;
+    } else if (line.startsWith('# ')) {
+      if (inUl) { html += '</ul>'; inUl = false; }
+      html += `<h1>${inlineMd(line.slice(2))}</h1>`;
+    } else if (/^[-*]\s+/.test(line) || /^\d+\.\s+/.test(line)) {
+      if (!inUl) { html += '<ul>'; inUl = true; }
+      html += `<li>${inlineMd(line.replace(/^([-*]|\d+\.)\s+/, ''))}</li>`;
+    } else {
+      if (inUl) { html += '</ul>'; inUl = false; }
+      html += `<p>${inlineMd(line)}</p>`;
+    }
+  }
+  if (inUl) html += '</ul>';
+  return html;
+}
+
+function initThemeToggle() {
+  const root = document.documentElement;
+  const btn = document.getElementById('themeToggle');
+  if (!btn) return;
+  const saved = localStorage.getItem('infodev_theme');
+  const initial = saved || (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+
+  function applyTheme(theme) {
+    root.setAttribute('data-theme', theme);
+    btn.textContent = theme === 'dark' ? 'Giao diện: Tối' : 'Giao diện: Sáng';
+    localStorage.setItem('infodev_theme', theme);
+  }
+
+  applyTheme(initial);
+  btn.addEventListener('click', () => {
+    const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+  });
+}
+
 async function loadReleases() {
   const listEl = document.getElementById('releases-list');
   const navVer = document.getElementById('nav-version');
@@ -39,7 +111,6 @@ async function loadReleases() {
       throw new Error('Chưa có bản phát hành nào.');
     }
 
-    // Prefer latest official release, fallback to newest release
     const latest = releases.find((r) => !r.prerelease && !r.draft) || releases[0];
     const latestApk = (latest.assets || []).find((a) => a.name.endsWith('.apk')) || (latest.assets || [])[0];
     const totalDownloads = releases.reduce(
@@ -66,32 +137,69 @@ async function loadReleases() {
     }
 
     listEl.innerHTML = '';
-    releases.forEach((rel, index) => {
-      const apk = (rel.assets || []).find((a) => a.name.endsWith('.apk'));
-      const isOfficial = !rel.prerelease;
-      const card = document.createElement('div');
-      card.className = `release-card ${index === 0 ? 'is-latest' : ''}`;
 
-      const badgeClass = isOfficial ? 'tag-official' : 'tag-beta';
-      const badgeText = isOfficial ? 'Chính thức' : 'Beta';
-      const dlHref = apk ? apk.browser_download_url : rel.html_url;
-      const dlLabel = apk ? `Tải APK (${formatBytes(apk.size)})` : 'Xem trên GitHub';
-      const countText = apk ? ` • ${apk.download_count} lượt tải` : '';
+    // Featured Latest Release Box (FireBrowser style + safe Markdown notes)
+    const featured = document.createElement('div');
+    featured.className = 'release-box';
+    const latestIsOfficial = !latest.prerelease;
+    const latestDlHref = latestApk ? latestApk.browser_download_url : latest.html_url;
+    const latestDlLabel = latestApk ? `Tải xuống APK (${formatBytes(latestApk.size)})` : 'Mở GitHub Release';
+    const latestDownloads = latestApk ? ` • ${latestApk.download_count} lượt tải` : '';
 
-      card.innerHTML = `
-        <div class="release-info">
-          <h3>
-            <span>${rel.name || rel.tag_name}</span>
-            <span class="tag-pill ${badgeClass}">${badgeText}</span>
-          </h3>
-          <div class="release-meta">
-            Tag: <code>${rel.tag_name}</code> • Phát hành: ${formatDate(rel.published_at)}${countText}
+    featured.innerHTML = `
+      <div class="rel-header">
+        <div>
+          <div class="rel-tag">
+            <span>${esc(latest.name || latest.tag_name)}</span>
+            <span class="tag-chip ${latestIsOfficial ? '' : 'beta'}">${latestIsOfficial ? 'Mới nhất • Chính thức' : 'Mới nhất • Beta'}</span>
+          </div>
+          <div class="rel-meta">
+            <span>Tag: <code>${esc(latest.tag_name)}</code></span>
+            <span>Phát hành: ${esc(formatDate(latest.published_at))}${esc(latestDownloads)}</span>
           </div>
         </div>
-        <a href="${dlHref}" class="release-download">${dlLabel}</a>
-      `;
-      listEl.appendChild(card);
-    });
+        <div class="rel-actions">
+          <a href="${esc(latestDlHref)}" class="release-download primary">${esc(latestDlLabel)}</a>
+          <a href="${esc(latest.html_url)}" target="_blank" rel="noopener" class="release-download">Xem trên GitHub</a>
+        </div>
+      </div>
+      <div class="notes">${renderMarkdown(latest.body)}</div>
+    `;
+    listEl.appendChild(featured);
+
+    // Previous releases list
+    const older = releases.filter((r) => r.id !== latest.id);
+    if (older.length > 0) {
+      const histLabel = document.createElement('div');
+      histLabel.className = 'history-heading';
+      histLabel.textContent = `Các phiên bản trước (${older.length})`;
+      listEl.appendChild(histLabel);
+
+      older.forEach((rel) => {
+        const apk = (rel.assets || []).find((a) => a.name.endsWith('.apk'));
+        const isOfficial = !rel.prerelease;
+        const card = document.createElement('div');
+        card.className = 'release-card';
+
+        const dlHref = apk ? apk.browser_download_url : rel.html_url;
+        const dlLabel = apk ? `Tải APK (${formatBytes(apk.size)})` : 'Xem trên GitHub';
+        const countText = apk ? ` • ${apk.download_count} lượt tải` : '';
+
+        card.innerHTML = `
+          <div class="release-info">
+            <h3>
+              <span>${esc(rel.name || rel.tag_name)}</span>
+              <span class="tag-chip ${isOfficial ? '' : 'beta'}">${isOfficial ? 'Chính thức' : 'Beta'}</span>
+            </h3>
+            <div class="release-meta">
+              Tag: <code>${esc(rel.tag_name)}</code> • Phát hành: ${esc(formatDate(rel.published_at))}${esc(countText)}
+            </div>
+          </div>
+          <a href="${esc(dlHref)}" class="release-download">${esc(dlLabel)}</a>
+        `;
+        listEl.appendChild(card);
+      });
+    }
   } catch (err) {
     navVer.textContent = 'Releases';
     heroPill.textContent = 'Kiểm tra trực tiếp trên GitHub Releases';
@@ -99,7 +207,7 @@ async function loadReleases() {
     dlMeta.textContent = `github.com/${REPO}/releases`;
     listEl.innerHTML = `
       <div class="release-loading">
-        Không thể kết nối GitHub API lúc này (${err.message}).
+        Không thể kết nối GitHub API lúc này (${esc(err.message)}).
         <br /><br />
         <a href="https://github.com/${REPO}/releases" target="_blank" rel="noopener" class="release-download">
           Mở trang GitHub Releases
@@ -109,4 +217,7 @@ async function loadReleases() {
   }
 }
 
-document.addEventListener('DOMContentLoaded', loadReleases);
+document.addEventListener('DOMContentLoaded', () => {
+  initThemeToggle();
+  loadReleases();
+});

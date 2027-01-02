@@ -1,30 +1,30 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>InfoDev — Thông tin thiết bị Android</title>
-  <meta name="description" content="InfoDev (com.infodev) — Ứng dụng theo dõi phần cứng, hệ thống, kiểm tra ROM Mod/Stock, Bootloader TEE, Game Hub & Không gian trò chơi 3 tầng (Chuẩn/Shizuku/Root), Cảm biến, Thermal Zones và 9 Widget màn hình chính." />
+  <meta name="description" content="InfoDev (com.infodev) — Ứng dụng theo dõi phần cứng, hệ thống, Phòng kiểm thử 5-in-1, Loa/Mic/165Hz, Stress CPU/GPU/4K/RAM, Pin/PD-PPS/Auto Bypass, ROM Mod/Stock, Bootloader TEE, Game Hub &amp; 10 Glance Widgets." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="bg-glow"></div>
-
   <header class="navbar">
     <div class="container nav-inner">
       <a href="#" class="brand">
-        <svg class="brand-icon" viewBox="0 0 108 108" width="34" height="34" aria-hidden="true">
-          <rect width="108" height="108" rx="24" fill="#131926" stroke="#263147" stroke-width="2" />
-          <rect x="30" y="30" width="48" height="48" rx="6" fill="none" stroke="#00E5FF" stroke-width="4" />
-          <path d="M42 20v10M54 20v10M66 20v10M42 78v10M54 78v10M66 78v10M20 42h10M20 54h10M20 66h10M78 42h10M78 54h10M78 66h10" stroke="#10B981" stroke-width="3.5" stroke-linecap="round" />
-          <circle cx="54" cy="42" r="4" fill="#00E5FF" />
-          <path d="M54 51v16" stroke="#00E5FF" stroke-width="5" stroke-linecap="round" />
-        </svg>
+        <span class="brand-icon-wrap">
+          <svg class="brand-icon" viewBox="0 0 108 108" width="32" height="32" aria-hidden="true">
+            <rect width="108" height="108" rx="22" fill="#0d1122" stroke="rgba(0,240,255,0.45)" stroke-width="2" />
+            <rect x="30" y="30" width="48" height="48" rx="6" fill="none" stroke="#00f0ff" stroke-width="4" />
+            <path d="M42 20v10M54 20v10M66 20v10M42 78v10M54 78v10M66 78v10M20 42h10M20 54h10M20 66h10M78 42h10M78 54h10M78 66h10" stroke="#ff2a85" stroke-width="3.5" stroke-linecap="round" />
+            <circle cx="54" cy="42" r="4" fill="#00f0ff" />
+            <path d="M54 51v16" stroke="#00f0ff" stroke-width="5" stroke-linecap="round" />
+          </svg>
+        </span>
         <span>InfoDev</span>
-        <span class="badge-mono" id="nav-version">Đang tải...</span>
+        <span class="badge-mono" id="nav-version">v1.3.0</span>
       </a>
       <nav class="nav-links">
         <a href="#features">Tính năng</a>
@@ -32,6 +32,7 @@
         <a href="#security">Bảo mật &amp; Pháp lý</a>
         <a href="#releases">Tải xuống</a>
         <a href="https://github.com/NgocNam2006/infodev" target="_blank" rel="noopener" class="btn-outline-sm">GitHub</a>
+        <button id="themeToggle" class="theme-btn" type="button">Giao diện: Tối</button>
       </nav>
     </div>
   </header>
@@ -46,7 +47,7 @@
         </div>
         <h1>Giám sát thiết bị Android<br /><span class="gradient-text">chuẩn xác &amp; chuyên sâu</span></h1>
         <p class="hero-desc">
-          <strong>InfoDev</strong> (<code>com.infodev</code>) là ứng dụng Android Native viết bằng Kotlin, Jetpack Compose &amp; Glance, mang giao diện <strong>Dark Bento 2.0</strong> với Theme AMOLED &amp; Song ngữ VI/EN: <strong>Kiểm tra Máy cũ 7 bước</strong>, <strong>CPU Stress Lab</strong>, <strong>Đường cong sạc Pin</strong>, kiểm tra ROM Stock/Mod + Bootloader TEE, <strong>Game Space 1.0</strong> (`1% Low FPS`, Quick Settings Tiles, 12 hiệu ứng) &amp; 10 Widget màn hình chính.
+          <strong>InfoDev</strong> (<code>com.infodev</code>) là ứng dụng Android Native viết bằng Kotlin, Jetpack Compose &amp; Glance, tích hợp <strong>Phòng kiểm thử Phần cứng 5-in-1</strong>, <strong>Loa Stereo / Đẩy nước 165Hz / Micro</strong>, <strong>Benchmark CPU / GPU 3D / Random 4K / RAM</strong>, <strong>Pin &amp; USB-PD/PPS</strong>, kiểm tra ROM Stock/Mod + Bootloader TEE, <strong>Game Hub 3 tầng</strong> &amp; 10 Widget màn hình chính.
         </p>
 
         <div class="hero-actions">
@@ -71,7 +72,7 @@
             <span class="stat-lbl">Lượt tải Release</span>
           </div>
           <div class="stat-chip">
-            <span class="stat-val">9</span>
+            <span class="stat-val">10</span>
             <span class="stat-lbl">Glance Widgets</span>
           </div>
         </div>
@@ -127,39 +128,39 @@
 
       <div class="bento-grid">
         <article class="bento-feature">
-          <div class="feature-dot cyan-bg"></div>
+          <span class="card-badge">Hệ thống &amp; ROM</span>
           <h3>Kiểm tra ROM Stock / ROM Mod</h3>
           <p>Nhận diện chính xác ROM chính hãng (HyperOS, MIUI, One UI, ColorOS...) hay ROM Mod (hypervs, hyperur, projectryuu, xiaomi.eu, vsteam...) kèm mã Base gốc.</p>
         </article>
 
         <article class="bento-feature">
-          <div class="feature-dot amber-bg"></div>
+          <span class="card-badge amber">Bảo mật phần cứng</span>
           <h3>Bootloader TEE &amp; Serial Fastboot</h3>
           <p>Đọc <code>/proc/cmdline</code>, <code>vbmeta</code>, <strong>Hardware Key Attestation</strong> để phát hiện giả mạo Keybox, đồng thời hỗ trợ đọc <strong>Serial Fastboot</strong> qua Shizuku/Root (1 chạm copy).</p>
         </article>
 
         <article class="bento-feature">
-          <div class="feature-dot emerald-bg"></div>
-          <h3>Cảm biến &amp; Thermal Zones</h3>
-          <p>Hiển thị đầy đủ cảm biến HAL kèm dữ liệu trực tiếp (X/Y/Z, lux, áp suất) và đọc nhiệt độ từng vùng phần cứng CPU, GPU, SoC, PMIC, Pin.</p>
+          <span class="card-badge ok">Mới v1.3</span>
+          <h3>Phòng Kiểm thử 5-in-1 &amp; Loa/Mic</h3>
+          <p>Điểm chết 8 màu, Burn-in OLED, Gray Uniformity, Lưới cảm ứng 12×20, Đa điểm 10 ngón + Touch Hz, test loa Stereo, đẩy nước 165Hz, sóng âm Micro &amp; rung Haptic.</p>
         </article>
 
         <article class="bento-feature">
-          <div class="feature-dot violet-bg"></div>
-          <h3>Phần cứng &amp; Camera2 API</h3>
-          <p>Chi tiết cụm nhân CPU, GPU Vulkan/OpenGL, màn hình HDR/Hz, Bluetooth 4/5, Audio/Video Codecs, độ phân giải, khẩu độ, ISO và hồ sơ quay video.</p>
+          <span class="card-badge violet">Benchmark</span>
+          <h3>CPU Stress, GPU 3D &amp; Seq/4K/RAM</h3>
+          <p>CPU Throttling 15s–10m đo M-ops/s &amp; <code>% tụt xung</code>, dựng cảnh 3D OpenGL ES 2.0 đo Avg/1% Low FPS, Benchmark Đọc/Ghi tuần tự, Random 4K (IOPS) &amp; RAM Copy.</p>
         </article>
 
         <article class="bento-feature">
-          <div class="feature-dot rose-bg"></div>
+          <span class="card-badge accent">Game Hub</span>
           <h3>Game Hub &amp; Không gian trò chơi</h3>
-          <p>Hỗ trợ Overlay cạnh trái (tự bật/tắt theo game), đo Touch Hz, Ping 10 gói &amp; Loss %, Test I/O, Độ sáng/DND/Khóa xoay (<strong>Chuẩn</strong>), <code>Boost ⚡</code>/Private DNS/Downscale (<strong>Shizuku</strong>) và <code>Ultra Boost 🔥</code> (khóa cứng cho <strong>Root 🔒</strong>).</p>
+          <p>Overlay cạnh trái (tự bật/tắt theo game), Wi-Fi Low-Latency (<code>WifiLock</code>), Auto-Sync gốc, Chặn mạng nền <code>netpolicy</code>, Downscale chuẩn và <code>Ultra Boost 🔥</code> (khóa cứng cho <strong>Root 🔒</strong>).</p>
         </article>
 
         <article class="bento-feature">
-          <div class="feature-dot cyan-bg"></div>
-          <h3>Inspector Máy cũ, Stress Lab &amp; Pin</h3>
-          <p>Quy trình <strong>Kiểm tra Máy cũ 7 bước</strong> chấm điểm 0–100 kèm xuất phiếu, bài test <strong>CPU Thermal Throttling 15s/60s</strong>, <strong>Phòng Lab Đường cong Sạc</strong>, Quick Settings Tiles trên thanh thông báo, Theme AMOLED &amp; 10 Glance Widgets.</p>
+          <span class="card-badge ok">Battery Lab</span>
+          <h3>Pin, Đường cong Sạc &amp; USB-PD/PPS</h3>
+          <p>Lưu trữ đường cong sạc (W/mA/°C), ước lượng độ chai &amp; hao pin chờ (<code>%/giờ</code>), kiểm tra chuẩn củ/cáp PD/PPS/HyperCharge, cảnh báo nhiệt &amp; <strong>Auto Bypass Charging (Root 🔒)</strong>.</p>
         </article>
       </div>
     </section>
@@ -168,17 +169,17 @@
     <section id="widgets" class="section container">
       <div class="section-head">
         <span class="eyebrow">JETPACK GLANCE</span>
-        <h2>9 Widget màn hình chính dạng Module</h2>
+        <h2>10 Widget màn hình chính dạng Module</h2>
         <p class="section-sub">Kèm ảnh mẫu sẵn trong trình chọn Widget và nút Refresh <code>↻</code> trực tiếp trên góc Widget.</p>
       </div>
 
       <div class="widget-showcase-grid">
         <div class="widget-preview">
-          <div class="wp-head"><span>THIẾT BỊ</span><span class="wp-sub">API 35</span></div>
+          <div class="wp-head"><span>THIẾT BỊ</span><span class="wp-sub">API 37</span></div>
           <div class="wp-tile full"><small>ROM MOD</small><strong>Xiaomi Redmi</strong></div>
           <div class="wp-row">
             <div class="wp-tile"><small>CHIP</small><strong>Snapdragon</strong></div>
-            <div class="wp-tile"><small>HĐH</small><strong>Android 15</strong></div>
+            <div class="wp-tile"><small>HĐH</small><strong>Android 17</strong></div>
           </div>
         </div>
 
@@ -231,7 +232,7 @@
         </div>
 
         <div class="widget-preview">
-          <div class="wp-head"><span>TỔNG QUAN THIẾT BỊ</span><span class="wp-sub">Android 15</span></div>
+          <div class="wp-head"><span>TỔNG QUAN THIẾT BỊ</span><span class="wp-sub">Android 17</span></div>
           <div class="wp-row">
             <div class="wp-tile"><small>PIN</small><strong class="amber">82% • 35°C</strong></div>
             <div class="wp-tile"><small>RAM</small><strong class="emerald">58% (6.9G)</strong></div>
@@ -254,8 +255,8 @@
 
       <div class="bento-grid">
         <article class="bento-feature">
-          <div class="feature-dot emerald-bg"></div>
-          <h3>Chính sách Bảo mật (Zero Telemetry)</h3>
+          <span class="card-badge ok">Zero Telemetry</span>
+          <h3>Chính sách Bảo mật</h3>
           <p>
             Cả ứng dụng lẫn website đều không thu thập dữ liệu cá nhân, không gắn tracker/cookie theo dõi. <code>IMEI 1/2</code> &amp; <code>S/N</code> được che mặc định. Quyền Chuẩn/Shizuku/Root chỉ kích hoạt theo thao tác tự nguyện; APK được ký keystore qua GitHub Secrets.
           </p>
@@ -265,10 +266,10 @@
         </article>
 
         <article class="bento-feature">
-          <div class="feature-dot cyan-bg"></div>
-          <h3>Bản quyền &amp; MIT License (© 2026–2027)</h3>
+          <span class="card-badge">MIT License</span>
+          <h3>Bản quyền (© 2026–2027)</h3>
           <p>
-            © 2026–2027 <strong>Hồ Ngọc Nam (NgocNam2006)</strong>. Phát hành theo <strong>MIT License</strong>, áp dụng cho toàn bộ mã nguồn ứng dụng, Widgets, tài liệu và mã nguồn Website. Mọi nhãn hiệu bên thứ ba (Android, Snapdragon, Dimensity, Xiaomi, HyperOS, MoMo, Shizuku...) thuộc chủ sở hữu tương ứng.
+            © 2026–2027 <strong>Hồ Ngọc Nam (NgocNam2006)</strong>. Phát hành theo <strong>MIT License</strong>, áp dụng cho toàn bộ mã nguồn ứng dụng, Widgets, tài liệu và mã nguồn Website. Mọi nhãn hiệu bên thứ ba thuộc chủ sở hữu tương ứng.
           </p>
           <p style="margin-top: 10px;">
             <a href="LICENSE.txt" target="_blank" rel="noopener" class="inline-link">Xem LICENSE (Web)</a>
@@ -278,7 +279,7 @@
         </article>
 
         <article class="bento-feature">
-          <div class="feature-dot amber-bg"></div>
+          <span class="card-badge accent">Disclaimer</span>
           <h3>Miễn trừ trách nhiệm pháp lý</h3>
           <p>
             Phần mềm và nội dung web được cung cấp nguyên trạng (<code>"AS IS"</code>). Thông số phần cứng, ROM, Bootloader TEE phụ thuộc API/HAL của OEM. Mọi rủi ro khi tự ý Root (<code>su uid=0</code>), mở khóa Bootloader, bật Ultra Boost hoặc cài ROM bên thứ ba do người dùng tự chịu trách nhiệm.
@@ -334,7 +335,7 @@ SOFTWARE.</pre>
       <div class="section-head">
         <span class="eyebrow">GITHUB RELEASES</span>
         <h2>Tải xuống phiên bản phát hành</h2>
-        <p class="section-sub">Danh sách và link tải APK được đồng bộ trực tiếp theo thời gian thực từ <code>NgocNam2006/infodev</code>.</p>
+        <p class="section-sub">Danh sách, changelog Markdown và link tải APK được đồng bộ trực tiếp theo thời gian thực từ <code>NgocNam2006/infodev</code>.</p>
       </div>
 
       <div id="releases-list" class="releases-list">
