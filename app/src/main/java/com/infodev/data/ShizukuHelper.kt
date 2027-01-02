@@ -1399,4 +1399,34 @@ object ShizukuHelper {
             runElevatedCommand("settings put $ns $key '$safe' >/dev/null 2>&1")
         }
     }
+
+    fun readChargerProtocolDetails(): Map<String, String> {
+        if (!hasPermission() && !hasVerifiedRootAccess()) return emptyMap()
+        val script =
+            "DB=\$(dumpsys battery 2>/dev/null); " +
+            "echo max_current_ua=\$(printf '%s\\n' \"\$DB\" | sed -n 's/.*Max charging current: *\\([0-9-]*\\).*/\\1/p' | head -n1); " +
+            "echo max_voltage_uv=\$(printf '%s\\n' \"\$DB\" | sed -n 's/.*Max charging voltage: *\\([0-9-]*\\).*/\\1/p' | head -n1); " +
+            "echo ac_powered=\$(printf '%s\\n' \"\$DB\" | sed -n 's/.*AC powered: *\\([a-z]*\\).*/\\1/p' | head -n1); " +
+            "echo usb_powered=\$(printf '%s\\n' \"\$DB\" | sed -n 's/.*USB powered: *\\([a-z]*\\).*/\\1/p' | head -n1); " +
+            "echo wireless_powered=\$(printf '%s\\n' \"\$DB\" | sed -n 's/.*Wireless powered: *\\([a-z]*\\).*/\\1/p' | head -n1); " +
+            "echo charging_policy=\$(printf '%s\\n' \"\$DB\" | sed -n 's/.*Charging policy: *\\([0-9-]*\\).*/\\1/p' | head -n1); " +
+            "for k in real_type usb_type pd_active pps_active current_max voltage_max quick_charge_type; do " +
+            "  V=''; [ -r \"/sys/class/power_supply/usb/\$k\" ] && V=\$(cat \"/sys/class/power_supply/usb/\$k\" 2>/dev/null | tr '\\n' ' '); " +
+            "  [ -n \"\$V\" ] && echo \"usb_\$k=\$V\"; " +
+            "done; " +
+            "if [ -r /sys/class/power_supply/battery/charge_type ]; then " +
+            "  echo \"bat_charge_type=\$(cat /sys/class/power_supply/battery/charge_type 2>/dev/null | tr '\\n' ' ')\"; " +
+            "fi"
+        val out = runElevatedCommand(script) ?: return emptyMap()
+        val map = mutableMapOf<String, String>()
+        out.lines().forEach { line ->
+            val idx = line.indexOf('=')
+            if (idx > 0) {
+                val k = line.substring(0, idx).trim()
+                val v = line.substring(idx + 1).trim()
+                if (v.isNotEmpty() && v != "null") map[k] = v
+            }
+        }
+        return map
+    }
 }

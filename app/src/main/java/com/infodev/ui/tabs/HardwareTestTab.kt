@@ -44,7 +44,9 @@ import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material.icons.outlined.VolumeUp
@@ -52,6 +54,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -74,6 +77,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -81,12 +85,19 @@ import androidx.compose.ui.window.DialogProperties
 import com.infodev.data.AppPrefs
 import com.infodev.data.BatteryNetworkCollector
 import com.infodev.data.CameraSensorCollector
+import com.infodev.data.CpuThrottleSummary
+import com.infodev.data.DiagnosticsEngine
 import com.infodev.data.FloatingHudPrefs
 import com.infodev.data.GameSessionManager
+import com.infodev.data.GpuBenchResult
 import com.infodev.data.HardwareCollector
+import com.infodev.data.StorageRamBenchResult
 import com.infodev.model.DeviceDashboardState
 import com.infodev.service.FloatingMonitorService
+import com.infodev.ui.components.AudioHapticLabDialog
 import com.infodev.ui.components.BentoCard
+import com.infodev.ui.components.DisplayDiagnosticsDialog
+import com.infodev.ui.components.GpuBenchmarkDialog
 import com.infodev.ui.components.HudLivePreviewBox
 import com.infodev.ui.components.NeonWaveformChart
 import com.infodev.ui.components.TelemetryRow
@@ -95,6 +106,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -115,6 +127,18 @@ fun HardwareTestTab(currentBatPercent: Int = 0, state: DeviceDashboardState? = n
     var screenTestColorIdx by remember { mutableIntStateOf(-1) }
     var showMultiTouch by remember { mutableStateOf(false) }
     var showInspector by remember { mutableStateOf(false) }
+    var showDisplayDiag by remember { mutableStateOf(false) }
+    var displayDiagMode by remember { mutableIntStateOf(0) }
+    var showAudioLab by remember { mutableStateOf(false) }
+    var showGpuBench by remember { mutableStateOf(false) }
+    var lastGpuResult by remember { mutableStateOf<GpuBenchResult?>(null) }
+
+    var ioBenchRunning by remember { mutableStateOf(false) }
+    var ioBenchStage by remember { mutableStateOf("") }
+    var ioBenchProgress by remember { mutableFloatStateOf(0f) }
+    var ioBenchResult by remember { mutableStateOf<StorageRamBenchResult?>(null) }
+    val ioStopFlag = remember { AtomicBoolean(false) }
+
     var torchOn by remember { mutableStateOf(false) }
     var proximityVal by remember { mutableFloatStateOf(-1f) }
     var overlayRunning by remember { mutableStateOf(FloatingMonitorService.isRunning) }
@@ -123,23 +147,31 @@ fun HardwareTestTab(currentBatPercent: Int = 0, state: DeviceDashboardState? = n
     var sessions by remember { mutableStateOf(GameSessionManager.loadSessions(context)) }
 
     var stressRunning by remember { mutableStateOf(false) }
-    var stressDurationSec by remember { mutableIntStateOf(15) }
+    var stressDurationSec by remember { mutableIntStateOf(60) }
     var stressElapsedSec by remember { mutableIntStateOf(0) }
     var stressRetentionHist by remember { mutableStateOf<List<Int>>(emptyList()) }
+    var stressGipsHist by remember { mutableStateOf<List<Double>>(emptyList()) }
+    var stressSummary by remember { mutableStateOf<CpuThrottleSummary?>(null) }
     var stressTempStart by remember { mutableDoubleStateOf(0.0) }
     var stressTempPeak by remember { mutableDoubleStateOf(0.0) }
 
     LaunchedEffect(stressRunning, stressDurationSec) {
         if (!stressRunning) return@LaunchedEffect
         val stopFlag = AtomicBoolean(false)
+        val opsCounter = AtomicLong(0L)
         val workers = mutableListOf<Thread>()
-        val coreWorkers = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
+        val coreWorkers = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 6)
         repeat(coreWorkers) {
             val t = Thread {
                 var x = 1.0001
+                var local = 0L
                 while (!stopFlag.get() && !Thread.currentThread().isInterrupted) {
                     x = kotlin.math.sqrt(x * 1.000001 + 0.123456)
                     if (x > 1e6) x = 1.0001
+                    local++
+                    if ((local and 0xFFFFL) == 0L) {
+                        opsCounter.addAndGet(65536L)
+                    }
                 }
             }.apply { priority = Thread.MIN_PRIORITY; start() }
             workers.add(t)
@@ -147,11 +179,17 @@ fun HardwareTestTab(currentBatPercent: Int = 0, state: DeviceDashboardState? = n
         try {
             stressElapsedSec = 0
             stressRetentionHist = emptyList()
+            stressGipsHist = emptyList()
+            stressSummary = null
             stressTempStart = 0.0
             stressTempPeak = 0.0
+            var prevOps = 0L
             for (sec in 1..stressDurationSec) {
                 if (!stressRunning) break
                 delay(1000L)
+                val nowOps = opsCounter.get()
+                val gips = ((nowOps - prevOps).coerceAtLeast(0L) / 1_000_000.0) // M-iter/s proxy scaled cleanly
+                prevOps = nowOps
                 val (retentionPct, cpuTemp) = withContext(Dispatchers.IO) {
                     val hw = HardwareCollector.collect(context)
                     val bat = BatteryNetworkCollector.collectBattery(context)
@@ -172,6 +210,8 @@ fun HardwareTestTab(currentBatPercent: Int = 0, state: DeviceDashboardState? = n
                 if (cpuTemp > stressTempPeak) stressTempPeak = cpuTemp
                 stressElapsedSec = sec
                 stressRetentionHist = stressRetentionHist + retentionPct
+                stressGipsHist = stressGipsHist + gips
+                stressSummary = DiagnosticsEngine.computeThrottlingStats(stressGipsHist, stressRetentionHist)
             }
         } finally {
             stopFlag.set(true)
@@ -311,11 +351,29 @@ fun HardwareTestTab(currentBatPercent: Int = 0, state: DeviceDashboardState? = n
         }
     }
 
+    if (showDisplayDiag) {
+        DisplayDiagnosticsDialog(
+            initialMode = displayDiagMode,
+            onDismiss = { showDisplayDiag = false }
+        )
+    }
+
+    if (showAudioLab) {
+        AudioHapticLabDialog(onDismiss = { showAudioLab = false })
+    }
+
+    if (showGpuBench) {
+        GpuBenchmarkDialog(
+            onResultSaved = { res -> lastGpuResult = res },
+            onDismiss = { showGpuBench = false }
+        )
+    }
+
     if (showInspector && state != null) {
         UsedPhoneInspectorDialog(
             state = state,
-            onOpenDeadPixel = { screenTestColorIdx = 0 },
-            onOpenTouchTest = { showMultiTouch = true },
+            onOpenDeadPixel = { displayDiagMode = 0; showDisplayDiag = true },
+            onOpenTouchTest = { displayDiagMode = 4; showDisplayDiag = true },
             onTriggerVibe = { triggerVibration(context) },
             onToggleTorch = {
                 torchOn = !torchOn
@@ -331,107 +389,230 @@ fun HardwareTestTab(currentBatPercent: Int = 0, state: DeviceDashboardState? = n
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 0. Inspector 1.0 & Thermal Throttling Stress Lab (v1.0)
-        if (state != null) {
-            item {
-                BentoCard(
-                    title = AppPrefs.tr("Kiểm tra Máy cũ & Stress Lab", "Inspector & Stress Lab"),
-                    accent = EmeraldAccent,
-                    badge = "v1.0"
-                ) {
-                    Text(
-                        text = AppPrefs.tr(
-                            "Quy trình kiểm tra 7 bước khi mua máy cũ kèm bài test giữ xung CPU Thermal Throttling.",
-                            "7-step used-device health checklist plus real-time CPU Thermal Throttling test."
-                        ),
-                        color = TextSecondary,
-                        fontSize = 12.sp
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
+        // 0. Diagnostics Lab Hub (v1.3 — #1, #2, Inspector)
+        item {
+            BentoCard(
+                title = AppPrefs.tr("Phòng kiểm thử Phần cứng", "Diagnostics Lab"),
+                accent = EmeraldAccent,
+                badge = "v1.3"
+            ) {
+                Text(
+                    text = AppPrefs.tr(
+                        "Kiểm tra màn hình OLED 5-in-1, loa Stereo / đẩy nước 165Hz / mic / rung và quy trình mua máy cũ 7 bước.",
+                        "5-in-1 OLED/touch suite, stereo speaker / 165Hz water eject / mic / haptics, and 7-step used phone check."
+                    ),
+                    color = TextSecondary,
+                    fontSize = 12.sp
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { displayDiagMode = 0; showDisplayDiag = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = BentoCardAlt, contentColor = CyanAccent),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Outlined.PhoneAndroid, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text("Màn hình 5-in-1", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    }
+                    Button(
+                        onClick = { showAudioLab = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = BentoCardAlt, contentColor = VioletAccent),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Outlined.VolumeUp, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text("Loa, Mic & Rung", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (state != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
                     Button(
                         onClick = { showInspector = true },
                         colors = ButtonDefaults.buttonColors(containerColor = EmeraldAccent, contentColor = ObsidianBg),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(AppPrefs.tr("Mở Kiểm tra Máy cũ (7 bước)", "Open 7-Step Device Inspector"), fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+                        Text(AppPrefs.tr("Mở Kiểm tra Máy cũ (7 bước)", "Open 7-Step Device Inspector"), fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
                     }
+                }
+            }
+        }
 
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = {
-                                if (stressRunning) {
-                                    stressRunning = false
-                                } else {
-                                    stressDurationSec = 15
-                                    stressRunning = true
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (stressRunning && stressDurationSec == 15) RoseAccent else BentoCardAlt,
-                                contentColor = if (stressRunning && stressDurationSec == 15) ObsidianBg else CyanAccent
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                text = if (stressRunning && stressDurationSec == 15) "Dừng (${stressElapsedSec}s)" else "Stress Nhanh 15s",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.5.sp,
-                                maxLines = 1
-                            )
-                        }
-                        Button(
-                            onClick = {
-                                if (stressRunning) {
-                                    stressRunning = false
-                                } else {
-                                    stressDurationSec = 60
-                                    stressRunning = true
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (stressRunning && stressDurationSec == 60) RoseAccent else BentoCardAlt,
-                                contentColor = if (stressRunning && stressDurationSec == 60) ObsidianBg else AmberAccent
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                text = if (stressRunning && stressDurationSec == 60) "Dừng (${stressElapsedSec}s)" else "Throttling 60s",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.5.sp,
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    if (stressRetentionHist.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        val avgRet = stressRetentionHist.average().toInt()
-                        val minRet = stressRetentionHist.min()
-                        TelemetryRow(AppPrefs.tr("Tiến độ", "Progress"), "$stressElapsedSec / $stressDurationSec s", CyanAccent)
-                        TelemetryRow(
-                            AppPrefs.tr("Giữ xung TB / Thấp nhất", "Avg / Min Clock Retention"),
-                            "$avgRet% (Min $minRet%)",
-                            if (avgRet >= 80) EmeraldAccent else AmberAccent
-                        )
-                        TelemetryRow(
-                            AppPrefs.tr("Nhiệt độ CPU (Đầu -> Đỉnh)", "CPU Temp (Start -> Peak)"),
-                            "${String.format("%.1f", stressTempStart)}°C -> ${String.format("%.1f°C", stressTempPeak)}",
-                            if (stressTempPeak >= 78.0) RoseAccent else AmberAccent
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        NeonWaveformChart(
-                            values = if (stressRetentionHist.size >= 2) stressRetentionHist else listOf(0, stressRetentionHist.first()),
-                            maxValue = 100f,
-                            lineColor = if (avgRet >= 80) EmeraldAccent else AmberAccent,
+        // #3 CPU Throttling Stress Test (15s / 60s / 3m / 5m / 10m)
+        item {
+            val sum = stressSummary
+            BentoCard(
+                title = "CPU Throttling Stress Test",
+                accent = AmberAccent,
+                badge = if (stressRunning) "${stressElapsedSec}/${stressDurationSec}s" else sum?.let { "Drop ${it.throttlePercent}%" } ?: "Đa nhân"
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    listOf(15 to "15s", 60 to "60s", 180 to "3m", 300 to "5m", 600 to "10m").forEach { (sec, lbl) ->
+                        val active = stressDurationSec == sec
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(68.dp)
-                        )
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (active) AmberAccent.copy(alpha = 0.24f) else BentoCardAlt)
+                                .clickable(enabled = !stressRunning) { stressDurationSec = sec }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(lbl, color = if (active) AmberAccent else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        }
                     }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = { stressRunning = !stressRunning },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (stressRunning) RoseAccent else AmberAccent,
+                        contentColor = ObsidianBg
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(if (stressRunning) Icons.Outlined.Stop else Icons.Outlined.Speed, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (stressRunning) "Dừng bài test (${stressElapsedSec}s)" else "Bắt đầu Stress (${stressDurationSec}s)",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+
+                if (stressRunning) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = { (stressElapsedSec.toFloat() / stressDurationSec.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                        color = AmberAccent,
+                        trackColor = BentoCardAlt,
+                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp))
+                    )
+                }
+
+                if (sum != null && stressRetentionHist.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TelemetryRow("Đánh giá ổn định", sum.grade, if (sum.throttlePercent <= 15) EmeraldAccent else AmberAccent)
+                    TelemetryRow("Throughput (TB / Đỉnh)", "${String.format("%.1f", sum.avgGips)} / ${String.format("%.1f", sum.peakGips)} M-ops/s", CyanAccent)
+                    TelemetryRow("Giữ xung TB / Thấp nhất", "${sum.avgRetentionPct}% (Min ${sum.minRetentionPct}%)", if (sum.avgRetentionPct >= 80) EmeraldAccent else AmberAccent)
+                    TelemetryRow("Nhiệt CPU (Đầu → Đỉnh)", "${String.format("%.1f", stressTempStart)}°C → ${String.format("%.1f°C", stressTempPeak)}", if (stressTempPeak >= 78.0) RoseAccent else AmberAccent)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    NeonWaveformChart(
+                        values = if (stressRetentionHist.size >= 2) stressRetentionHist else listOf(0, stressRetentionHist.first()),
+                        maxValue = 100f,
+                        lineColor = if (sum.throttlePercent <= 15) EmeraldAccent else AmberAccent,
+                        interactive = true,
+                        unit = "%",
+                        modifier = Modifier.fillMaxWidth().height(68.dp)
+                    )
+                }
+            }
+        }
+
+        // #4 GPU 3D Benchmark
+        item {
+            val gRes = lastGpuResult
+            BentoCard(
+                title = "Benchmark GPU 3D (OpenGL ES)",
+                accent = CyanAccent,
+                badge = gRes?.let { "${it.score} pts" } ?: "Sẵn sàng"
+            ) {
+                Text(
+                    text = "Dựng cảnh 3D khối lập phương + 2.400 hạt động đo Avg FPS, 1% Low và biến thiên nhiệt độ.",
+                    color = TextSecondary,
+                    fontSize = 12.sp
+                )
+                if (gRes != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TelemetryRow("Avg FPS / 1% Low", "${String.format("%.1f", gRes.avgFps)} / ${gRes.onePercentLowFps} FPS", EmeraldAccent)
+                    TelemetryRow("Ổn định / Nhiệt Δ", "${gRes.stabilityPercent}% • +${String.format("%.1f°C", gRes.tempDeltaC)}", CyanAccent)
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = { showGpuBench = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = CyanAccent, contentColor = ObsidianBg),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Chạy Benchmark GPU 3D", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                }
+            }
+        }
+
+        // #5 Storage (Seq + Random 4K) & RAM Bandwidth Benchmark
+        item {
+            val rRes = ioBenchResult
+            BentoCard(
+                title = "Benchmark Bộ nhớ & RAM",
+                accent = VioletAccent,
+                badge = rRes?.grade?.substringBefore(" /") ?: if (ioBenchRunning) "Đang đo" else "Seq + 4K"
+            ) {
+                if (ioBenchRunning) {
+                    Text(ioBenchStage, color = CyanAccent, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = { ioBenchProgress },
+                        color = VioletAccent,
+                        trackColor = BentoCardAlt,
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp))
+                    )
+                } else if (rRes != null) {
+                    TelemetryRow("Đánh giá chuẩn chip", rRes.grade, EmeraldAccent)
+                    TelemetryRow("Tuần tự Đọc / Ghi", "${String.format("%.0f", rRes.seqReadMbps)} / ${String.format("%.0f", rRes.seqWriteMbps)} MB/s", CyanAccent)
+                    TelemetryRow("Random 4K Đọc", "${String.format("%.1f", rRes.rand4kReadMbps)} MB/s (${rRes.rand4kReadIops} IOPS)", EmeraldAccent)
+                    TelemetryRow("Random 4K Ghi", "${String.format("%.1f", rRes.rand4kWriteMbps)} MB/s (${rRes.rand4kWriteIops} IOPS)", AmberAccent)
+                    TelemetryRow("Băng thông RAM Copy", "${String.format("%.2f", rRes.ramCopyGbps)} GB/s", VioletAccent)
+                } else {
+                    Text(
+                        text = "Đo Đọc/Ghi tuần tự 32MB, Đọc/Ghi ngẫu nhiên 4K (IOPS) và băng thông RAM Copy 640MB.",
+                        color = TextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = {
+                        if (ioBenchRunning) {
+                            ioStopFlag.set(true)
+                        } else {
+                            ioStopFlag.set(false)
+                            ioBenchRunning = true
+                            ioBenchProgress = 0.05f
+                            ioBenchStage = "Bắt đầu..."
+                            Thread {
+                                val res = DiagnosticsEngine.runStorageAndRamBenchmark(
+                                    context = context,
+                                    onStage = { st, pr ->
+                                        ioBenchStage = st
+                                        ioBenchProgress = pr
+                                    },
+                                    stopFlag = ioStopFlag
+                                )
+                                if (!ioStopFlag.get() && res.seqReadMbps > 0.0) {
+                                    ioBenchResult = res
+                                }
+                                ioBenchRunning = false
+                            }.start()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (ioBenchRunning) RoseAccent else BentoCardAlt,
+                        contentColor = if (ioBenchRunning) ObsidianBg else VioletAccent
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Outlined.Storage, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (ioBenchRunning) "Hủy bài đo" else "Chạy đo Bộ nhớ & RAM", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
                 }
             }
         }

@@ -55,35 +55,31 @@ jobs:
       - name: Run Unit Tests & Build Signed Release APK
         run: |
           gradle testDebugUnitTest assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v1.2.1.2.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v1.3.0.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v1.2.1.2-apk
-          path: InfoDev-v1.2.1.2.apk
+          name: InfoDev-v1.3.0-apk
+          path: InfoDev-v1.3.0.apk
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v1.2.1.2"
+          name: "InfoDev v1.3.0"
           body: |
-            ### 🛠️ InfoDev v1.2.1.2 — Rà soát & Sửa lỗi Tối ưu Game thực tế (Android 14–17 / HyperOS)
-            1. **Wi-Fi Low-Latency (`WifiLock` + `cmd wifi`)**:
-               - Thay thế lệnh `cmd wifi force-low-latency-mode` (bị `SecurityException` với `uid=2000`) bằng `WifiManager.WifiLock` (`WIFI_MODE_FULL_LOW_LATENCY`) thực tế kèm `cmd wifi set-scan-always-available disabled` và `set-connected-score 60` / `reset-connected-score`.
-            2. **Tạm dừng Auto-Sync (`ContentResolver`)**:
-               - Thay lệnh không tồn tại `cmd content set_sync_automatically` bằng `ContentResolver.setMasterSyncAutomatically(...)` (dùng quyền thường `READ/WRITE_SYNC_SETTINGS`, hoạt động cả khi không cần Shizuku).
-            3. **Chặn mạng nền (Shizuku) & Tách HW Overlays về Root**:
-               - Thay nút **Tắt HW Overlay** ở mục Shizuku (bị `SurfaceFlinger` từ chối `Operation not permitted` với `uid=2000`) bằng **Chặn mạng nền (`cmd netpolicy set restrict-background`)** kèm tự whitelist `com.infodev` và game đang chơi.
-               - Chuyển **Tắt HW Overlays** vào mục **Kernel & Phần cứng (Root 🔒)**, kiểm tra kết quả `Parcel` thực tế thay vì báo thành công giả.
-            4. **Game Downscale & Game Mode (`cmd game`)**:
-               - Sửa hàm `snapGameDownscale()` chuẩn bước `0.05` trong `[0.30..0.90]` (hoặc `disable`), bỏ `--mode 2` không hợp lệ khi gọi `cmd game set`, tự fallback sang `custom` nếu game không hỗ trợ `performance`, và báo Toast trung thực nếu thất bại.
-            5. **Tần số quét HyperOS/MIUI & Kiểm chứng Root sysfs**:
-               - Bổ sung ghi/khôi phục `system:user_refresh_rate` và `secure:miui_refresh_rate` trong `setPeakRefreshRate()` và `GameSpaceRestoreManager`.
-               - Dùng `device_default` khi tắt `cached_apps_freezer`, bổ sung `am make-uid-idle` cho app mạng xã hội nặng trong `trimBackgroundApps()`.
-               - Đổi kiểm tra `hasRootBinary()` sang `hasVerifiedRootAccess()` ở các lệnh tối ưu và thêm bộ đếm `WROTE=0` cho toàn bộ lệnh ghi sysfs Root để báo đúng trạng thái hỗ trợ của kernel.
-          files: InfoDev-v1.2.1.2.apk
+            ### 🔬 InfoDev v1.3.0 — Đợt 1: Phòng Kiểm thử Phần cứng & Pin/Sạc (9 tính năng mới)
+            1. **Kiểm tra Màn hình & Cảm ứng 5-in-1 (`#1`)**: 8 màu điểm chết, Burn-in OLED (Bàn cờ, Thanh RGB, Xám 50%), Gray Uniformity (5%–75% + Banding), Lưới cảm ứng 12×20 (240 ô) phát hiện vùng chết, và Đa điểm 10 ngón kèm Touch Rate Hz.
+            2. **Loa Stereo, Quét tần số, Đẩy nước 165Hz, Micro & Rung (`#2`)**: Test loa Trái/Phải/Stereo, quét tần số 80Hz–12kHz, sóng đẩy nước loa 165Hz, đồng hồ sóng âm Micro 24 thanh và 4 mẫu rung Haptic.
+            3. **CPU Throttling Stress Test nâng cấp (`#3`)**: Tùy chọn 15s / 60s / 3m / 5m / 10m, đo Throughput (M-ops/s), `% giữ xung`, `% tụt xung (Throttle)`, nhiệt độ CPU và xếp hạng ổn định.
+            4. **Benchmark GPU 3D OpenGL ES 2.0 (`#4`)**: Cảnh 3D lập phương chiếu sáng + 2.400 hạt động đo Điểm GPU, Avg FPS, 1% Low, độ ổn định và Δ nhiệt.
+            5. **Benchmark Bộ nhớ (Seq + Random 4K) & Băng thông RAM (`#5`)**: Đo Đọc/Ghi tuần tự 32MB, Random 4K (MB/s + IOPS), băng thông RAM Copy 640MB và phân hạng UFS 4.0 / 3.1 / 2.2 / eMMC.
+            6. **Đường cong Sạc lưu trữ (`#6`)**: Tự động ghi và lưu biểu đồ công suất (W), dòng (mA), điện áp và nhiệt độ theo `%` pin.
+            7. **Sức khỏe pin, Hao pin chờ & SOT (`#7`)**: Ước lượng độ chai từ `charge_counter` kết hợp `charge_full / design`, đo tốc độ tụt pin khi tắt màn hình (`%/giờ`), SOT và dự báo đầy 100%.
+            8. **Bảo vệ Pin & Auto Bypass Charging (`#8`)**: Thông báo/âm thanh/rung khi đạt ngưỡng 80–95% hoặc quá nóng 40–44°C; có quyền Root tự kích hoạt Sạc nhánh (Bypass Charging).
+            9. **Kiểm tra Bộ sạc & Cáp USB-PD / PPS (`#10`)**: Nhận diện nguồn cắm, chuẩn sạc (HyperCharge / PD / PPS / QC / Qi), mức đàm phán V/A/W và cảnh báo cáp/củ sạc chậm.
+          files: InfoDev-v1.3.0.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

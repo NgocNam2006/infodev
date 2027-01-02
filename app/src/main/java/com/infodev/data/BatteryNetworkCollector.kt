@@ -32,7 +32,8 @@ object BatteryNetworkCollector {
         context: Context,
         elevatedChargeFullMah: Int? = null,
         elevatedDesignMah: Int? = null,
-        elevatedCycleCount: Int? = null
+        elevatedCycleCount: Int? = null,
+        elevatedChargerMap: Map<String, String> = emptyMap()
     ): BatteryInfo {
         val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
@@ -128,6 +129,48 @@ object BatteryNetworkCollector {
             else -> ""
         }
 
+        val pluggedExtra = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+        val plugType = when {
+            (pluggedExtra and BatteryManager.BATTERY_PLUGGED_AC) != 0 -> "ac"
+            (pluggedExtra and BatteryManager.BATTERY_PLUGGED_USB) != 0 -> "usb"
+            (pluggedExtra and BatteryManager.BATTERY_PLUGGED_WIRELESS) != 0 -> "wireless"
+            Build.VERSION.SDK_INT >= 17 && (pluggedExtra and BatteryManager.BATTERY_PLUGGED_DOCK) != 0 -> "dock"
+            elevatedChargerMap["ac_powered"] == "true" -> "ac"
+            elevatedChargerMap["wireless_powered"] == "true" -> "wireless"
+            elevatedChargerMap["usb_powered"] == "true" -> "usb"
+            else -> "none"
+        }
+
+        val intentMaxCurUa = intent?.getIntExtra("max_charging_current", 0) ?: 0
+        val intentMaxVolUv = intent?.getIntExtra("max_charging_voltage", 0) ?: 0
+        val mapMaxCurUa = elevatedChargerMap["max_current_ua"]?.toIntOrNull()
+            ?: elevatedChargerMap["usb_current_max"]?.toIntOrNull()
+            ?: 0
+        val mapMaxVolUv = elevatedChargerMap["max_voltage_uv"]?.toIntOrNull()
+            ?: elevatedChargerMap["usb_voltage_max"]?.toIntOrNull()
+            ?: 0
+        val rawMaxCur = if (mapMaxCurUa > intentMaxCurUa) mapMaxCurUa else intentMaxCurUa
+        val rawMaxVol = if (mapMaxVolUv > intentMaxVolUv) mapMaxVolUv else intentMaxVolUv
+        val negotiatedMaxCurrentMa = when {
+            rawMaxCur > 10_000 -> rawMaxCur / 1000
+            rawMaxCur > 0 -> rawMaxCur
+            else -> 0
+        }
+        val negotiatedMaxVoltageV = when {
+            rawMaxVol > 100_000 -> rawMaxVol / 1_000_000.0
+            rawMaxVol > 1_000 -> rawMaxVol / 1_000.0
+            rawMaxVol > 0 -> rawMaxVol.toDouble()
+            else -> 0.0
+        }
+        val rawUsbType = buildString {
+            elevatedChargerMap["usb_real_type"]?.let { append(it).append(' ') }
+            elevatedChargerMap["usb_usb_type"]?.let { append(it).append(' ') }
+            elevatedChargerMap["usb_quick_charge_type"]?.let { if (it != "0") append("QC").append(it).append(' ') }
+            if (elevatedChargerMap["usb_pd_active"]?.let { it != "0" && it.isNotBlank() } == true) append("PD ")
+            if (elevatedChargerMap["usb_pps_active"]?.let { it != "0" && it.isNotBlank() } == true) append("PPS ")
+            elevatedChargerMap["bat_charge_type"]?.let { append(it) }
+        }.trim()
+
         return BatteryInfo(
             percent = percent,
             statusText = statusText,
@@ -146,7 +189,11 @@ object BatteryNetworkCollector {
             chargingProtocol = chargingProtocol,
             peakChargePowerW = peakChargePowerW,
             peakChargeCurrentMa = peakChargeCurrentMa,
-            thermalWarning = thermalWarning
+            thermalWarning = thermalWarning,
+            plugType = plugType,
+            negotiatedMaxCurrentMa = negotiatedMaxCurrentMa,
+            negotiatedMaxVoltageV = negotiatedMaxVoltageV,
+            rawUsbType = rawUsbType
         )
     }
 

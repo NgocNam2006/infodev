@@ -1,7 +1,10 @@
 package com.infodev.ui
 
 import android.app.Application
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -10,6 +13,7 @@ import android.hardware.SensorManager
 import android.net.TrafficStats
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.infodev.data.BatteryLabManager
 import com.infodev.data.BatteryNetworkCollector
 import com.infodev.data.CameraSensorCollector
 import com.infodev.data.ElevatedDeviceIds
@@ -40,17 +44,40 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
     private val liveValues = ConcurrentHashMap<Int, List<Float>>()
     @Volatile
     private var cachedIds: ElevatedDeviceIds? = null
+    @Volatile
+    private var cachedChargerMap: Map<String, String> = emptyMap()
+    @Volatile
+    private var lastChargingState: Boolean? = null
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val ctx = context ?: return
+            val pct = _state.value.battery.percent
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_ON -> BatteryLabManager.onScreenStateChanged(ctx, screenOn = true, currentPct = pct)
+                Intent.ACTION_SCREEN_OFF -> BatteryLabManager.onScreenStateChanged(ctx, screenOn = false, currentPct = pct)
+            }
+        }
+    }
 
     private val shizukuPermListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
         if (requestCode == ShizukuHelper.SHIZUKU_REQ_CODE && grantResult == PackageManager.PERMISSION_GRANTED) {
             viewModelScope.launch(Dispatchers.IO) {
                 cachedIds = ShizukuHelper.readElevatedIds()
+                cachedChargerMap = ShizukuHelper.readChargerProtocolDetails()
             }
         }
     }
 
     init {
         runCatching { Shizuku.addRequestPermissionResultListener(shizukuPermListener) }
+        runCatching {
+            val f = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_SCREEN_OFF)
+            }
+            application.registerReceiver(screenReceiver, f)
+        }
         registerLiveSensors()
         loadStaticAndStartPolling()
     }
@@ -89,8 +116,9 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
         viewModelScope.launch(Dispatchers.IO) {
             _isRefreshing.value = true
             try {
-                if (ShizukuHelper.hasPermission() || ShizukuHelper.hasRootBinary()) {
+                if (ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()) {
                     cachedIds = ShizukuHelper.readElevatedIds()
+                    cachedChargerMap = ShizukuHelper.readChargerProtocolDetails()
                 }
                 val cameras = CameraSensorCollector.collectCameras(ctx)
                 val sensors = CameraSensorCollector.collectSensors(ctx)
@@ -118,8 +146,10 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
                     context = ctx,
                     elevatedChargeFullMah = ids?.batteryChargeFullMah,
                     elevatedDesignMah = ids?.batteryDesignMah,
-                    elevatedCycleCount = ids?.batteryCycleCount
+                    elevatedCycleCount = ids?.batteryCycleCount,
+                    elevatedChargerMap = cachedChargerMap
                 )
+                BatteryLabManager.onBatterySample(ctx, battery)
                 val network = BatteryNetworkCollector.collectNetwork(ctx)
                 val thermalZones = CameraSensorCollector.collectThermalZones(battery.temperatureC)
                 val prev = _state.value
@@ -156,8 +186,20 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
             while (isActive) {
                 val hardware = HardwareCollector.collect(ctx)
                 val shizukuGranted = ShizukuHelper.hasPermission()
+                val hasElevated = shizukuGranted || ShizukuHelper.hasVerifiedRootAccess()
                 if ((shizukuGranted || ShizukuHelper.hasRootBinary()) && cachedIds == null) {
                     cachedIds = ShizukuHelper.readElevatedIds()
+                }
+                val preBat = BatteryNetworkCollector.collectBattery(
+                    context = ctx,
+                    elevatedChargeFullMah = cachedIds?.batteryChargeFullMah,
+                    elevatedDesignMah = cachedIds?.batteryDesignMah,
+                    elevatedCycleCount = cachedIds?.batteryCycleCount,
+                    elevatedChargerMap = cachedChargerMap
+                )
+                if (hasElevated && (lastChargingState != preBat.isCharging || cachedChargerMap.isEmpty())) {
+                    cachedChargerMap = ShizukuHelper.readChargerProtocolDetails()
+                    lastChargingState = preBat.isCharging
                 }
                 val ids = cachedIds
                 val serialReady = !ids?.fastbootSerial.isNullOrBlank()
@@ -179,8 +221,10 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
                     context = ctx,
                     elevatedChargeFullMah = ids?.batteryChargeFullMah,
                     elevatedDesignMah = ids?.batteryDesignMah,
-                    elevatedCycleCount = ids?.batteryCycleCount
+                    elevatedCycleCount = ids?.batteryCycleCount,
+                    elevatedChargerMap = cachedChargerMap
                 )
+                BatteryLabManager.onBatterySample(ctx, battery)
                 val network = BatteryNetworkCollector.collectNetwork(ctx)
                 val thermalZones = CameraSensorCollector.collectThermalZones(battery.temperatureC)
 
@@ -256,6 +300,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
     override fun onCleared() {
         super.onCleared()
         sensorManager.unregisterListener(this)
+        runCatching { getApplication<Application>().unregisterReceiver(screenReceiver) }
         runCatching { Shizuku.removeRequestPermissionResultListener(shizukuPermListener) }
     }
 }

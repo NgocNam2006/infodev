@@ -154,7 +154,11 @@ data class BatteryInfo(
     val chargingProtocol: String = "",
     val peakChargePowerW: Double = 0.0,
     val peakChargeCurrentMa: Int = 0,
-    val thermalWarning: String = ""
+    val thermalWarning: String = "",
+    val plugType: String = "",
+    val negotiatedMaxCurrentMa: Int = 0,
+    val negotiatedMaxVoltageV: Double = 0.0,
+    val rawUsbType: String = ""
 )
 
 data class SimInfo(
