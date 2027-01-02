@@ -55,29 +55,35 @@ jobs:
       - name: Run Unit Tests & Build Signed Release APK
         run: |
           gradle testDebugUnitTest assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v1.2.1.1.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v1.2.1.2.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v1.2.1.1-apk
-          path: InfoDev-v1.2.1.1.apk
+          name: InfoDev-v1.2.1.2-apk
+          path: InfoDev-v1.2.1.2.apk
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v1.2.1.1"
+          name: "InfoDev v1.2.1.2"
           body: |
-            ### 📐 InfoDev v1.2.1.1 — Căn chỉnh Toàn diện & Chống mất chữ
-            1. **Tổng quan (`DashboardTab`)**:
-               - Tách dải **CPU** riêng chiều rộng đầy đủ (`[Logo CPU]` + Tên đầy đủ + `[Chip mã CPU]`), chấm dứt tình trạng cắt `"Qualcomm Snapdragon 8s Gen 4 (SM87..."`.
-               - Thu gọn nhãn `Serial: N/A (Cấp quyền)`, cho phép tên máy hiển thị tối đa 2 dòng, chỉnh lại tỷ lệ cột `TelemetryRow` (`0.34 / 0.66`) và thu gọn vòng đo `RAM / Lưu trữ` chống cắt chữ.
-            2. **Phần cứng & Giám sát (`HardwareTab`, `SystemMonitorTab`)**:
-               - Căn lại bảng **Nhịp tim từng lõi CPU** (`68.dp` cho xung MHz, `36.dp` cho nhãn cụm/MAX), chống tràn dòng cụm nhân và chú thích dưới biểu đồ.
-            3. **Game Hub & Không gian trò chơi (`GameHubTab`, `GameSpaceOverlayService`)**:
-               - Chuyển 6 nút Shizuku mới sang **3 hàng × 2 cột** thoáng hơn, gọn nhãn tab `HUD`, chỉnh ngắn gọn các nhãn nút Kernel/Root và ô công cụ trong Overlay để không bị cắt `...`.
-          files: InfoDev-v1.2.1.1.apk
+            ### 🛠️ InfoDev v1.2.1.2 — Rà soát & Sửa lỗi Tối ưu Game thực tế (Android 14–17 / HyperOS)
+            1. **Wi-Fi Low-Latency (`WifiLock` + `cmd wifi`)**:
+               - Thay thế lệnh `cmd wifi force-low-latency-mode` (bị `SecurityException` với `uid=2000`) bằng `WifiManager.WifiLock` (`WIFI_MODE_FULL_LOW_LATENCY`) thực tế kèm `cmd wifi set-scan-always-available disabled` và `set-connected-score 60` / `reset-connected-score`.
+            2. **Tạm dừng Auto-Sync (`ContentResolver`)**:
+               - Thay lệnh không tồn tại `cmd content set_sync_automatically` bằng `ContentResolver.setMasterSyncAutomatically(...)` (dùng quyền thường `READ/WRITE_SYNC_SETTINGS`, hoạt động cả khi không cần Shizuku).
+            3. **Chặn mạng nền (Shizuku) & Tách HW Overlays về Root**:
+               - Thay nút **Tắt HW Overlay** ở mục Shizuku (bị `SurfaceFlinger` từ chối `Operation not permitted` với `uid=2000`) bằng **Chặn mạng nền (`cmd netpolicy set restrict-background`)** kèm tự whitelist `com.infodev` và game đang chơi.
+               - Chuyển **Tắt HW Overlays** vào mục **Kernel & Phần cứng (Root 🔒)**, kiểm tra kết quả `Parcel` thực tế thay vì báo thành công giả.
+            4. **Game Downscale & Game Mode (`cmd game`)**:
+               - Sửa hàm `snapGameDownscale()` chuẩn bước `0.05` trong `[0.30..0.90]` (hoặc `disable`), bỏ `--mode 2` không hợp lệ khi gọi `cmd game set`, tự fallback sang `custom` nếu game không hỗ trợ `performance`, và báo Toast trung thực nếu thất bại.
+            5. **Tần số quét HyperOS/MIUI & Kiểm chứng Root sysfs**:
+               - Bổ sung ghi/khôi phục `system:user_refresh_rate` và `secure:miui_refresh_rate` trong `setPeakRefreshRate()` và `GameSpaceRestoreManager`.
+               - Dùng `device_default` khi tắt `cached_apps_freezer`, bổ sung `am make-uid-idle` cho app mạng xã hội nặng trong `trimBackgroundApps()`.
+               - Đổi kiểm tra `hasRootBinary()` sang `hasVerifiedRootAccess()` ở các lệnh tối ưu và thêm bộ đếm `WROTE=0` cho toàn bộ lệnh ghi sysfs Root để báo đúng trạng thái hỗ trợ của kernel.
+          files: InfoDev-v1.2.1.2.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

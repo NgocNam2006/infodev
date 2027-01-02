@@ -104,7 +104,8 @@ class GameSpaceOverlayService : Service() {
     private var freezerActive = false
     private var bleScanDisabled = false
     private var hapticsDisabled = false
-    private var hwOverlaysDisabled = false
+    private var bgNetRestricted = false
+    private var rootHwOverlaysDisabled = false
     private var bgLimitActive = false
     private var powerThrottleDisabled = false
     private var keepScreenOn = false
@@ -279,7 +280,8 @@ class GameSpaceOverlayService : Service() {
                                 freezerActive = false
                                 bleScanDisabled = false
                                 hapticsDisabled = false
-                                hwOverlaysDisabled = false
+                                bgNetRestricted = false
+                                rootHwOverlaysDisabled = false
                                 bgLimitActive = false
                                 powerThrottleDisabled = false
                                 handler.post {
@@ -359,7 +361,7 @@ class GameSpaceOverlayService : Service() {
                         ShizukuHelper.setGameMode(targetPkg, "performance")
                     }
                     ShizukuHelper.setFixedPerformanceMode(true)
-                    ShizukuHelper.setWifiLowLatency(true)
+                    ShizukuHelper.setWifiLowLatency(true, this@GameSpaceOverlayService)
                     ShizukuHelper.setDisableWindowBlurs(true)
                     ShizukuHelper.setPeakRefreshRate(120)
                     ShizukuHelper.trimBackgroundApps()
@@ -1212,7 +1214,8 @@ class GameSpaceOverlayService : Service() {
                     freezerActive = false
                     bleScanDisabled = false
                     hapticsDisabled = false
-                    hwOverlaysDisabled = false
+                    bgNetRestricted = false
+                    rootHwOverlaysDisabled = false
                     bgLimitActive = false
                     powerThrottleDisabled = false
                     if (shizukuReady) lastDns = ShizukuHelper.readPrivateDns()
@@ -1248,7 +1251,7 @@ class GameSpaceOverlayService : Service() {
                     if (targetPkg != null) activeBoostedGamePkg = targetPkg
                     if (targetPkg != null) ShizukuHelper.setGameMode(targetPkg, "performance")
                     ShizukuHelper.setFixedPerformanceMode(true)
-                    ShizukuHelper.setWifiLowLatency(true)
+                    ShizukuHelper.setWifiLowLatency(true, this@GameSpaceOverlayService)
                     ShizukuHelper.setDisableWindowBlurs(true)
                     ShizukuHelper.setPeakRefreshRate(120)
                     ShizukuHelper.trimBackgroundApps()
@@ -1292,7 +1295,7 @@ class GameSpaceOverlayService : Service() {
                     if (targetPkg != null) activeBoostedGamePkg = targetPkg
                     if (targetPkg != null) ShizukuHelper.setGameMode(targetPkg, "performance")
                     ShizukuHelper.setFixedPerformanceMode(true)
-                    ShizukuHelper.setWifiLowLatency(true)
+                    ShizukuHelper.setWifiLowLatency(true, this@GameSpaceOverlayService)
                     ShizukuHelper.setDisableWindowBlurs(true)
                     ShizukuHelper.setPeakRefreshRate(120)
                     ShizukuHelper.trimBackgroundApps()
@@ -1769,11 +1772,18 @@ class GameSpaceOverlayService : Service() {
         rowB.addView(
             makeToolTile("Wi-Fi Low-Lat", if (wifiLowLatActive) "Đang bật" else "Giảm jitter ping", wifiLowLatActive, "Shizuku") {
                 val next = !wifiLowLatActive
-                runShizukuAction(if (next) "Đã bật Wi-Fi Low-Latency" else "Đã tắt Wi-Fi Low-Latency") {
+                if (bgExecutor.isShutdown) return@makeToolTile
+                bgExecutor.execute {
                     GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedWifiLl")
-                    if (ShizukuHelper.setWifiLowLatency(next)) {
-                        wifiLowLatActive = next
-                        handler.post { renderActiveTabContent() }
+                    val ok = ShizukuHelper.setWifiLowLatency(next, this@GameSpaceOverlayService)
+                    handler.post {
+                        if (ok) {
+                            wifiLowLatActive = next
+                            toast(if (next) "Đã bật Wi-Fi Low-Latency" else "Đã tắt Wi-Fi Low-Latency")
+                            renderActiveTabContent()
+                        } else {
+                            toast("Không thể bật Wi-Fi Low-Latency")
+                        }
                     }
                 }
             },
@@ -1796,13 +1806,20 @@ class GameSpaceOverlayService : Service() {
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
         )
         rowC.addView(
-            makeToolTile("Tạm dừng Sync", if (syncPaused) "Đang tạm dừng" else "Chặn đồng bộ", syncPaused, "Shizuku") {
+            makeToolTile("Tạm dừng Sync", if (syncPaused) "Đang tạm dừng" else "Chặn đồng bộ", syncPaused, "Chuẩn") {
                 val next = !syncPaused
-                runShizukuAction(if (next) "Đã tạm dừng Auto-Sync" else "Đã bật lại Auto-Sync") {
+                if (bgExecutor.isShutdown) return@makeToolTile
+                bgExecutor.execute {
                     GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedAutoSync")
-                    if (ShizukuHelper.setAutoSyncEnabled(!next)) {
-                        syncPaused = next
-                        handler.post { renderActiveTabContent() }
+                    val ok = ShizukuHelper.setAutoSyncEnabled(!next, this@GameSpaceOverlayService)
+                    handler.post {
+                        if (ok) {
+                            syncPaused = next
+                            toast(if (next) "Đã tạm dừng Auto-Sync" else "Đã bật lại Auto-Sync")
+                            renderActiveTabContent()
+                        } else {
+                            toast("Không thể thay đổi trạng thái Auto-Sync")
+                        }
                     }
                 }
             },
@@ -1893,13 +1910,25 @@ class GameSpaceOverlayService : Service() {
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
         )
         rowF.addView(
-            makeToolTile("Tắt HW Overlays", if (hwOverlaysDisabled) "GPU Compose" else "Dùng GPU vẽ UI", hwOverlaysDisabled, "Shizuku") {
-                val next = !hwOverlaysDisabled
-                runShizukuAction(if (next) "Đã tắt HW Overlays" else "Đã bật lại HW Overlays") {
-                    GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedHwOverlays")
-                    if (ShizukuHelper.setDisableHwOverlays(next)) {
-                        hwOverlaysDisabled = next
-                        handler.post { renderActiveTabContent() }
+            makeToolTile("Chặn mạng nền", if (bgNetRestricted) "Đang chặn nền" else "NetPolicy game", bgNetRestricted, "Shizuku") {
+                val next = !bgNetRestricted
+                if (!shizukuReady) {
+                    toast("Tính năng này cần cấp quyền Shizuku hoặc Root")
+                    return@makeToolTile
+                }
+                if (bgExecutor.isShutdown) return@makeToolTile
+                val targetPkg = currentPkg.takeIf { it.isNotEmpty() && !isLauncherOrHomePkg(it) && it != packageName }
+                bgExecutor.execute {
+                    GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedBgNetRestrict")
+                    val ok = ShizukuHelper.setBackgroundNetRestricted(next, targetPkg)
+                    handler.post {
+                        if (ok) {
+                            bgNetRestricted = next
+                            toast(if (next) "Đã chặn mạng nền app khác" else "Đã tắt chặn mạng nền")
+                            renderActiveTabContent()
+                        } else {
+                            toast("Thiết bị không hỗ trợ netpolicy")
+                        }
                     }
                 }
             },
@@ -1942,9 +1971,18 @@ class GameSpaceOverlayService : Service() {
         listOf(1.0f to "100%", 0.85f to "85%", 0.70f to "70%", 0.60f to "60%").forEachIndexed { idx, (ratio, lbl) ->
             dsRow.addView(makeQuickAction(lbl, false) {
                 if (currentPkg.isEmpty()) toast("Chưa xác định được game đang chạy")
-                else runShizukuAction("Render $lbl cho $currentGameTitle") {
-                    GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, gamePkg = currentPkg)
-                    ShizukuHelper.applyGameGraphicsConfig(currentPkg, ratio)
+                else if (!shizukuReady) toast("Tính năng này cần cấp quyền Shizuku hoặc Root")
+                else if (!bgExecutor.isShutdown) {
+                    bgExecutor.execute {
+                        GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, gamePkg = currentPkg)
+                        val ok = ShizukuHelper.applyGameGraphicsConfig(currentPkg, ratio)
+                        handler.post {
+                            toast(
+                                if (ok) "Render $lbl cho $currentGameTitle"
+                                else "Game không hỗ trợ downscale / mode custom"
+                            )
+                        }
+                    }
                 }
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { if (idx < 3) marginEnd = dp(4) })
         }
@@ -2039,8 +2077,9 @@ class GameSpaceOverlayService : Service() {
                 runRootAction {
                     GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedRootGpu")
                     val next = !rootState.gpuBoostActive
-                    ShizukuHelper.setRootGpuBoost(next)
-                    if (next) "Đã bật GPU Max Boost" else "Đã tắt GPU Boost"
+                    val ok = ShizukuHelper.setRootGpuBoost(next)
+                    if (!ok) "Kernel không có node GPU boost ghi được"
+                    else if (next) "Đã bật GPU Max Boost" else "Đã tắt GPU Boost"
                 }
             },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
@@ -2087,8 +2126,9 @@ class GameSpaceOverlayService : Service() {
                 runRootAction {
                     GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedRootMinFreq")
                     val next = !rootState.minFreqBoostActive
-                    ShizukuHelper.setRootMinFreqBoost(next)
-                    if (next) "Đã bật xung đáy CPU 50%" else "Đã trả xung đáy CPU gốc"
+                    val ok = ShizukuHelper.setRootMinFreqBoost(next)
+                    if (!ok) "Kernel không cho ghi scaling_min_freq"
+                    else if (next) "Đã bật xung đáy CPU 50%" else "Đã trả xung đáy CPU gốc"
                 }
             },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
@@ -2113,8 +2153,8 @@ class GameSpaceOverlayService : Service() {
                 runRootAction {
                     GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedRootReadAhead")
                     val target = if (rootState.readAheadKb >= 1024) 128 else 2048
-                    ShizukuHelper.setRootIoReadAhead(target)
-                    "I/O ReadAhead: ${target}KB"
+                    val ok = ShizukuHelper.setRootIoReadAhead(target)
+                    if (ok) "I/O ReadAhead: ${target}KB" else "Kernel không có node read_ahead_kb ghi được"
                 }
             },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
@@ -2124,8 +2164,9 @@ class GameSpaceOverlayService : Service() {
                 runRootAction {
                     GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedRootIoStats")
                     val next = !rootState.ioStatsDisabled
-                    ShizukuHelper.setRootIoNoStats(next)
-                    if (next) "Đã tắt I/O Stats & add_random" else "Đã bật lại I/O Stats"
+                    val ok = ShizukuHelper.setRootIoNoStats(next)
+                    if (!ok) "Kernel không có node iostats ghi được"
+                    else if (next) "Đã tắt I/O Stats & add_random" else "Đã bật lại I/O Stats"
                 }
             },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -2138,8 +2179,9 @@ class GameSpaceOverlayService : Service() {
                 runRootAction {
                     GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedRootVm")
                     val next = !rootState.vmGamingActive
-                    ShizukuHelper.setRootVmGamingTune(next)
-                    if (next) "Đã tối ưu VM Gaming Cache" else "Đã khôi phục VM mặc định"
+                    val ok = ShizukuHelper.setRootVmGamingTune(next)
+                    if (!ok) "Kernel không cho ghi /proc/sys/vm/*"
+                    else if (next) "Đã tối ưu VM Gaming Cache" else "Đã khôi phục VM mặc định"
                 }
             },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
@@ -2149,13 +2191,38 @@ class GameSpaceOverlayService : Service() {
                 runRootAction {
                     GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedRootTcpLl")
                     val next = !rootState.tcpLowLatencyActive
-                    ShizukuHelper.setRootTcpLowLatency(next)
-                    if (next) "Đã bật TCP Low-Latency" else "Đã khôi phục TCP mặc định"
+                    val ok = ShizukuHelper.setRootTcpLowLatency(next)
+                    if (!ok) "Kernel không cho ghi /proc/sys/net/ipv4/tcp_*"
+                    else if (next) "Đã bật TCP Low-Latency" else "Đã khôi phục TCP mặc định"
                 }
             },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         )
         root.addView(rootRow6, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
+
+        val rootRow7 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; alpha = rootAlpha }
+        rootRow7.addView(
+            makeToolTile(
+                "Tắt HW Overlays",
+                if (rootVerified && rootHwOverlaysDisabled) "GPU Compose" else "Dùng GPU vẽ UI",
+                rootVerified && rootHwOverlaysDisabled,
+                "Root 🔒"
+            ) {
+                runRootAction {
+                    GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedRootHwOverlays")
+                    val next = !rootHwOverlaysDisabled
+                    val ok = ShizukuHelper.setRootDisableHwOverlays(next)
+                    if (ok) {
+                        rootHwOverlaysDisabled = next
+                        if (next) "Đã tắt HW Overlays (GPU Compose)" else "Đã bật lại HW Overlays"
+                    } else {
+                        "SurfaceFlinger từ chối (cần Root uid=0)"
+                    }
+                }
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        root.addView(rootRow7, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
 
         val bypassRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; alpha = rootAlpha }
         bypassRow.addView(

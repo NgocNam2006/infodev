@@ -60,4 +60,17 @@ class GameSessionStatsTest {
         assertFalse(st.vmGamingActive)
         assertFalse(st.tcpLowLatencyActive)
     }
+
+    @Test
+    fun snapGameDownscale_matchesAndroidCmdGameSteps() {
+        assertEquals("disable", ShizukuHelper.snapGameDownscale(1.0f))
+        assertEquals("disable", ShizukuHelper.snapGameDownscale(0.99f))
+        assertEquals("0.9", ShizukuHelper.snapGameDownscale(0.90f))
+        assertEquals("0.85", ShizukuHelper.snapGameDownscale(0.85f))
+        assertEquals("0.85", ShizukuHelper.snapGameDownscale(0.84f))
+        assertEquals("0.7", ShizukuHelper.snapGameDownscale(0.70f))
+        assertEquals("0.6", ShizukuHelper.snapGameDownscale(0.60f))
+        assertEquals("0.3", ShizukuHelper.snapGameDownscale(0.20f))
+        assertEquals("0.35", ShizukuHelper.snapGameDownscale(0.36f))
+    }
 }

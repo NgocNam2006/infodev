@@ -174,9 +174,10 @@ fun GameHubTab(state: DeviceDashboardState) {
     var shizFreezer by remember { mutableStateOf(false) }
     var shizBleOff by remember { mutableStateOf(false) }
     var shizHapticsOff by remember { mutableStateOf(false) }
-    var shizHwOverlayOff by remember { mutableStateOf(false) }
+    var shizBgNetRestrict by remember { mutableStateOf(false) }
     var shizBgLimit by remember { mutableStateOf(false) }
     var shizNoPowerThrottle by remember { mutableStateOf(false) }
+    var rootHwOverlayOff by remember { mutableStateOf(false) }
 
     fun refreshElevatedInfo() {
         Thread {
@@ -1658,10 +1659,10 @@ fun GameHubTab(state: DeviceDashboardState) {
                                                             else -> {
                                                                 ShizukuHelper.setPeakRefreshRate(120)
                                                                 ShizukuHelper.setFixedPerformanceMode(true)
-                                                                ShizukuHelper.setWifiLowLatency(true)
+                                                                ShizukuHelper.setWifiLowLatency(true, context)
                                                                 ShizukuHelper.setDisableWindowBlurs(true)
                                                                 ShizukuHelper.setAnimationScale("0")
-                                                                ShizukuHelper.setAutoSyncEnabled(false)
+                                                                ShizukuHelper.setAutoSyncEnabled(false, context)
                                                                 ShizukuHelper.trimBackgroundApps()
                                                                 ShizukuHelper.trimDeviceCaches()
                                                             }
@@ -1843,10 +1844,14 @@ fun GameHubTab(state: DeviceDashboardState) {
                                         Triple("Wi-Fi LL", shizWifiLl) {
                                             val next = !shizWifiLl
                                             Thread {
-                                                if (ShizukuHelper.setWifiLowLatency(next)) {
-                                                    Handler(Looper.getMainLooper()).post {
+                                                GameSpaceRestoreManager.markChanged(context, "changedWifiLl")
+                                                val ok = ShizukuHelper.setWifiLowLatency(next, context)
+                                                Handler(Looper.getMainLooper()).post {
+                                                    if (ok) {
                                                         shizWifiLl = next
                                                         Toast.makeText(context, if (next) "Đã bật Wi-Fi Low-Latency" else "Đã tắt Wi-Fi LL", Toast.LENGTH_SHORT).show()
+                                                    } else {
+                                                        Toast.makeText(context, "Không thể bật Wi-Fi Low-Latency", Toast.LENGTH_SHORT).show()
                                                     }
                                                 }
                                             }.start()
@@ -1871,10 +1876,14 @@ fun GameHubTab(state: DeviceDashboardState) {
                                         Triple("Tạm dừng Sync", shizSyncPaused) {
                                             val next = !shizSyncPaused
                                             Thread {
-                                                if (ShizukuHelper.setAutoSyncEnabled(!next)) {
-                                                    Handler(Looper.getMainLooper()).post {
+                                                GameSpaceRestoreManager.markChanged(context, "changedAutoSync")
+                                                val ok = ShizukuHelper.setAutoSyncEnabled(!next, context)
+                                                Handler(Looper.getMainLooper()).post {
+                                                    if (ok) {
                                                         shizSyncPaused = next
                                                         Toast.makeText(context, if (next) "Đã tạm dừng Sync" else "Đã bật Auto-Sync", Toast.LENGTH_SHORT).show()
+                                                    } else {
+                                                        Toast.makeText(context, "Không thể đổi trạng thái Sync", Toast.LENGTH_SHORT).show()
                                                     }
                                                 }
                                             }.start()
@@ -1945,14 +1954,18 @@ fun GameHubTab(state: DeviceDashboardState) {
                                             }
                                         }.start()
                                     },
-                                    Triple("Tắt HW Overlay", shizHwOverlayOff) {
-                                        val next = !shizHwOverlayOff
+                                    Triple("Chặn mạng nền", shizBgNetRestrict) {
+                                        val next = !shizBgNetRestrict
+                                        val gamePkg = selectedGameForProfile.ifBlank { selectedGames.firstOrNull()?.packageName }
                                         Thread {
-                                            GameSpaceRestoreManager.markChanged(context, "changedHwOverlays")
-                                            if (ShizukuHelper.setDisableHwOverlays(next)) {
-                                                Handler(Looper.getMainLooper()).post {
-                                                    shizHwOverlayOff = next
-                                                    Toast.makeText(context, if (next) "Đã tắt HW Overlays" else "Đã bật lại HW Overlays", Toast.LENGTH_SHORT).show()
+                                            GameSpaceRestoreManager.markChanged(context, "changedBgNetRestrict")
+                                            val ok = ShizukuHelper.setBackgroundNetRestricted(next, gamePkg)
+                                            Handler(Looper.getMainLooper()).post {
+                                                if (ok) {
+                                                    shizBgNetRestrict = next
+                                                    Toast.makeText(context, if (next) "Đã chặn mạng nền app khác" else "Đã tắt chặn mạng nền", Toast.LENGTH_SHORT).show()
+                                                } else {
+                                                    Toast.makeText(context, "Thiết bị không hỗ trợ netpolicy", Toast.LENGTH_SHORT).show()
                                                 }
                                             }
                                         }.start()
@@ -2022,9 +2035,10 @@ fun GameHubTab(state: DeviceDashboardState) {
                                                 shizFreezer = false
                                                 shizBleOff = false
                                                 shizHapticsOff = false
-                                                shizHwOverlayOff = false
+                                                shizBgNetRestrict = false
                                                 shizBgLimit = false
                                                 shizNoPowerThrottle = false
+                                                rootHwOverlayOff = false
                                                 refreshElevatedInfo()
                                                 Toast.makeText(context, if (ok) "Đã khôi phục toàn bộ cài đặt gốc!" else "Không có tinh chỉnh nào cần khôi phục", Toast.LENGTH_SHORT).show()
                                             }
@@ -2385,8 +2399,11 @@ fun GameHubTab(state: DeviceDashboardState) {
                                                 val next = !rootState.tcpLowLatencyActive
                                                 Thread {
                                                     GameSpaceRestoreManager.markChanged(context, "changedRootTcpLl")
-                                                    ShizukuHelper.setRootTcpLowLatency(next)
+                                                    val ok = ShizukuHelper.setRootTcpLowLatency(next)
                                                     refreshElevatedInfo()
+                                                    Handler(Looper.getMainLooper()).post {
+                                                        if (!ok) Toast.makeText(context, "Kernel không hỗ trợ node TCP-LL", Toast.LENGTH_SHORT).show()
+                                                    }
                                                 }.start()
                                             }
                                             .padding(vertical = 7.dp),
@@ -2394,6 +2411,40 @@ fun GameHubTab(state: DeviceDashboardState) {
                                     ) {
                                         Text(if (isRootUnlocked && rootState.tcpLowLatencyActive) "TCP Low-Lat: BẬT" else "TCP Low-Latency", color = if (isRootUnlocked && rootState.tcpLowLatencyActive) CyanAccent else TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                     }
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isRootUnlocked && rootHwOverlayOff) RoseAccent.copy(alpha = 0.22f) else BentoCardAlt)
+                                        .clickable(enabled = isRootUnlocked) {
+                                            val next = !rootHwOverlayOff
+                                            Thread {
+                                                GameSpaceRestoreManager.markChanged(context, "changedRootHwOverlays")
+                                                val ok = ShizukuHelper.setRootDisableHwOverlays(next)
+                                                Handler(Looper.getMainLooper()).post {
+                                                    if (ok) {
+                                                        rootHwOverlayOff = next
+                                                        Toast.makeText(context, if (next) "Đã tắt HW Overlays (GPU Compose)" else "Đã bật lại HW Overlays", Toast.LENGTH_SHORT).show()
+                                                    } else {
+                                                        Toast.makeText(context, "SurfaceFlinger từ chối (cần Root uid=0)", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                }
+                                            }.start()
+                                        }
+                                        .padding(vertical = 7.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        if (isRootUnlocked && rootHwOverlayOff) "HW Overlay: TẮT (GPU Compose)" else "Tắt HW Overlay (Root)",
+                                        color = if (isRootUnlocked && rootHwOverlayOff) RoseAccent else TextPrimary,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
 
                                 Spacer(modifier = Modifier.height(10.dp))

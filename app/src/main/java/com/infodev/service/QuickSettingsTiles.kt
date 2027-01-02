@@ -126,7 +126,7 @@ class BoostModeTileService : TileService() {
                     "changedRefreshRate"
                 )
                 ShizukuHelper.setFixedPerformanceMode(true)
-                ShizukuHelper.setWifiLowLatency(true)
+                ShizukuHelper.setWifiLowLatency(true, applicationContext)
                 ShizukuHelper.setDisableWindowBlurs(true)
                 ShizukuHelper.setPeakRefreshRate(120)
                 ShizukuHelper.trimBackgroundApps()

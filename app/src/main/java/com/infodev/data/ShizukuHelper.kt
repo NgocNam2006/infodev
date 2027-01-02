@@ -1,8 +1,10 @@
 package com.infodev.data
 
 import android.app.NotificationManager
+import android.content.ContentResolver
 import android.content.Context
 import android.content.pm.PackageManager
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
@@ -252,36 +254,91 @@ object ShizukuHelper {
         return out.trim().takeIf { it.isNotEmpty() }
     }
 
+    @Volatile
+    private var wifiLowLatLock: WifiManager.WifiLock? = null
+
+    fun snapGameDownscale(ratio: Float): String {
+        if (ratio >= 0.99f) return "disable"
+        val clamped = ratio.coerceIn(0.30f, 0.90f)
+        val snapped = (kotlin.math.round(clamped * 20f) / 20f).coerceIn(0.30f, 0.90f)
+        return String.format(java.util.Locale.US, "%.2f", snapped).trimEnd('0').trimEnd('.')
+    }
+
+    private fun hasCommandError(output: String?): Boolean {
+        if (output == null) return true
+        return output.contains("Error", ignoreCase = true) ||
+            output.contains("Exception", ignoreCase = true) ||
+            output.contains("Unknown", ignoreCase = true) ||
+            output.contains("Operation not permitted", ignoreCase = true) ||
+            output.contains("not of game type", ignoreCase = true) ||
+            output.contains("unsupported", ignoreCase = true) ||
+            output.contains("Invalid", ignoreCase = true)
+    }
+
     fun setGameMode(packageName: String, mode: String): Boolean {
-        if (!hasPermission() && !hasRootBinary()) return false
-        runElevatedCommand("cmd game mode $mode $packageName >/dev/null 2>&1")
-        return true
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
+        val safePkg = packageName.replace(Regex("[^a-zA-Z0-9._]"), "")
+        if (safePkg.isBlank()) return false
+        val safeMode = when (mode.lowercase(java.util.Locale.US)) {
+            "performance", "standard", "battery", "custom" -> mode.lowercase(java.util.Locale.US)
+            else -> "standard"
+        }
+        val out = runElevatedCommand("cmd game mode $safeMode $safePkg 2>&1")
+        if (!hasCommandError(out)) return true
+        if (safeMode == "performance") {
+            val fallbackOut = runElevatedCommand("cmd game mode custom $safePkg 2>&1")
+            return !hasCommandError(fallbackOut)
+        }
+        return false
     }
 
     fun setPeakRefreshRate(hz: Int): Boolean {
-        if (!hasPermission() && !hasRootBinary()) return false
-        if (hz <= 0) {
-            runElevatedCommand("settings delete system peak_refresh_rate; settings delete system min_refresh_rate")
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
+        val out = if (hz <= 0) {
+            runElevatedCommand(
+                "settings delete system peak_refresh_rate >/dev/null 2>&1; " +
+                "settings delete system min_refresh_rate >/dev/null 2>&1; " +
+                "settings delete system user_refresh_rate >/dev/null 2>&1; " +
+                "settings delete secure miui_refresh_rate >/dev/null 2>&1; echo OK"
+            )
         } else {
-            runElevatedCommand("settings put system peak_refresh_rate ${hz}.0; settings put system min_refresh_rate ${hz}.0")
+            val safeHz = hz.coerceIn(30, 240)
+            runElevatedCommand(
+                "settings put system peak_refresh_rate ${safeHz}.0 >/dev/null 2>&1; " +
+                "settings put system min_refresh_rate ${safeHz}.0 >/dev/null 2>&1; " +
+                "settings put system user_refresh_rate $safeHz >/dev/null 2>&1; " +
+                "settings put secure miui_refresh_rate $safeHz >/dev/null 2>&1; echo OK"
+            )
         }
-        return true
+        return out?.contains("OK") == true
     }
 
     fun setAnimationScale(scale: String): Boolean {
-        if (!hasPermission() && !hasRootBinary()) return false
-        runElevatedCommand(
-            "settings put global window_animation_scale $scale; " +
-            "settings put global transition_animation_scale $scale; " +
-            "settings put global animator_duration_scale $scale"
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
+        val safeScale = scale.replace(Regex("[^0-9.]"), "").ifBlank { "1.0" }
+        val out = runElevatedCommand(
+            "settings put global window_animation_scale $safeScale && " +
+            "settings put global transition_animation_scale $safeScale && " +
+            "settings put global animator_duration_scale $safeScale && echo OK"
         )
-        return true
+        return out?.contains("OK") == true
     }
 
     fun trimBackgroundApps(): Boolean {
-        if (!hasPermission() && !hasRootBinary()) return false
-        runElevatedCommand("am kill-all >/dev/null 2>&1")
-        return true
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
+        val heavyPkgs = listOf(
+            "com.facebook.katana",
+            "com.ss.android.ugc.trill",
+            "com.zhiliaoapp.musically",
+            "com.shopee.vn",
+            "com.lazada.android",
+            "com.instagram.android"
+        )
+        val idleCmds = heavyPkgs.joinToString(" ") {
+            "am make-uid-idle --user current $it >/dev/null 2>&1;"
+        }
+        val out = runElevatedCommand("am kill-all >/dev/null 2>&1; $idleCmds echo OK")
+        return out?.contains("OK") == true
     }
 
     fun takeScreenshot(): String? {
@@ -293,10 +350,10 @@ object ShizukuHelper {
     }
 
     fun setDndEnabled(enabled: Boolean): Boolean {
-        if (!hasPermission() && !hasRootBinary()) return false
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
         val mode = if (enabled) "priority" else "off"
-        runElevatedCommand("cmd notification set_dnd $mode >/dev/null 2>&1")
-        return true
+        val out = runElevatedCommand("cmd notification set_dnd $mode >/dev/null 2>&1 && echo OK")
+        return out?.contains("OK") == true
     }
 
     /** Works WITHOUT Shizuku if user grants Notification Policy Access; uses Shizuku if available */
@@ -324,10 +381,10 @@ object ShizukuHelper {
     }
 
     fun setBrightnessManualMode(manual: Boolean): Boolean {
-        if (!hasPermission() && !hasRootBinary()) return false
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
         val mode = if (manual) "0" else "1"
-        runElevatedCommand("settings put system screen_brightness_mode $mode")
-        return true
+        val out = runElevatedCommand("settings put system screen_brightness_mode $mode && echo OK")
+        return out?.contains("OK") == true
     }
 
     /** Works WITHOUT Shizuku if WRITE_SETTINGS is granted; uses Shizuku if available */
@@ -410,32 +467,41 @@ object ShizukuHelper {
     }
 
     fun setBackgroundRestricted(packages: List<String>, restrict: Boolean): Int {
-        if (!hasPermission() && !hasRootBinary()) return 0
+        if (!hasPermission() && !hasVerifiedRootAccess()) return 0
         val appOpsMode = if (restrict) "ignore" else "allow"
         val bucket = if (restrict) "restricted" else "active"
         var count = 0
         packages.forEach { pkg ->
-            runElevatedCommand(
-                "cmd appops set $pkg RUN_IN_BACKGROUND $appOpsMode >/dev/null 2>&1; " +
-                "am set-standby-bucket $pkg $bucket >/dev/null 2>&1"
-            )
-            count++
+            val safePkg = pkg.replace(Regex("[^a-zA-Z0-9._]"), "")
+            if (safePkg.isNotBlank()) {
+                runElevatedCommand(
+                    "cmd appops set $safePkg RUN_IN_BACKGROUND $appOpsMode >/dev/null 2>&1; " +
+                    "am set-standby-bucket $safePkg $bucket >/dev/null 2>&1"
+                )
+                count++
+            }
         }
         return count
     }
 
     fun applyGameGraphicsConfig(packageName: String, downscaleRatio: Float, fps: Int = 0): Boolean {
-        if (!hasPermission() && !hasRootBinary()) return false
-        val fpsArg = if (fps > 0) "--fps $fps " else ""
-        val ratioStr = String.format(java.util.Locale.US, "%.2f", downscaleRatio.coerceIn(0.4f, 1.0f))
-        runElevatedCommand("cmd game set --mode 2 --downscale $ratioStr $fpsArg$packageName >/dev/null 2>&1")
-        return true
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
+        val safePkg = packageName.replace(Regex("[^a-zA-Z0-9._]"), "")
+        if (safePkg.isBlank()) return false
+        val dsArg = snapGameDownscale(downscaleRatio)
+        val fpsArg = if (fps > 0) "--fps ${fps.coerceIn(30, 144)} " else ""
+        val outSet = runElevatedCommand("cmd game set --downscale $dsArg $fpsArg$safePkg 2>&1")
+        if (hasCommandError(outSet)) return false
+        val outMode = runElevatedCommand("cmd game mode custom $safePkg 2>&1")
+        return !hasCommandError(outMode)
     }
 
     fun resetGameGraphicsConfig(packageName: String): Boolean {
-        if (!hasPermission() && !hasRootBinary()) return false
-        runElevatedCommand("cmd game reset $packageName >/dev/null 2>&1")
-        return true
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
+        val safePkg = packageName.replace(Regex("[^a-zA-Z0-9._]"), "")
+        if (safePkg.isBlank()) return false
+        val out = runElevatedCommand("cmd game reset $safePkg 2>&1")
+        return !hasCommandError(out)
     }
 
     fun compileGameProfile(packageName: String, mode: String = "speed-profile"): Boolean {
@@ -458,19 +524,79 @@ object ShizukuHelper {
         return true
     }
 
-    fun setWifiLowLatency(enabled: Boolean): Boolean {
-        if (!hasPermission() && !hasVerifiedRootAccess()) return false
-        runElevatedCommand(
-            "cmd wifi force-low-latency-mode ${if (enabled) "enabled" else "disabled"} >/dev/null 2>&1; " +
-            "settings put global wifi_scan_always_enabled ${if (enabled) 0 else 1}"
-        )
-        return true
+    fun setWifiLowLatency(enabled: Boolean, context: Context? = null): Boolean {
+        var lockOk = false
+        if (context != null) {
+            lockOk = runCatching {
+                val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                if (wm != null) {
+                    if (enabled) {
+                        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                        } else {
+                            @Suppress("DEPRECATION")
+                            WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                        }
+                        val lock = wifiLowLatLock ?: wm.createWifiLock(mode, "InfoDev:GameWifiLL").apply {
+                            setReferenceCounted(false)
+                            wifiLowLatLock = this
+                        }
+                        if (!lock.isHeld) lock.acquire()
+                        lock.isHeld
+                    } else {
+                        wifiLowLatLock?.let { if (it.isHeld) it.release() }
+                        wifiLowLatLock = null
+                        true
+                    }
+                } else false
+            }.getOrDefault(false)
+        }
+
+        val shellOk = if (hasPermission() || hasVerifiedRootAccess()) {
+            val cmd = if (enabled) {
+                "cmd wifi set-scan-always-available disabled >/dev/null 2>&1; " +
+                "settings put global wifi_scan_always_enabled 0 >/dev/null 2>&1; " +
+                "cmd wifi set-connected-score 60 >/dev/null 2>&1; echo OK"
+            } else {
+                "cmd wifi set-scan-always-available enabled >/dev/null 2>&1; " +
+                "settings put global wifi_scan_always_enabled 1 >/dev/null 2>&1; " +
+                "cmd wifi reset-connected-score >/dev/null 2>&1; echo OK"
+            }
+            runElevatedCommand(cmd)?.contains("OK") == true
+        } else {
+            false
+        }
+        return lockOk || shellOk
     }
 
-    fun setAutoSyncEnabled(enabled: Boolean): Boolean {
+    fun setAutoSyncEnabled(enabled: Boolean, context: Context? = null): Boolean {
+        return runCatching {
+            ContentResolver.setMasterSyncAutomatically(enabled)
+            ContentResolver.getMasterSyncAutomatically() == enabled
+        }.getOrDefault(false)
+    }
+
+    fun setBackgroundNetRestricted(enable: Boolean, whitelistPkg: String? = null): Boolean {
         if (!hasPermission() && !hasVerifiedRootAccess()) return false
-        runElevatedCommand("cmd content set_sync_automatically ${if (enabled) "true" else "false"} >/dev/null 2>&1")
-        return true
+        val safePkg = whitelistPkg?.replace(Regex("[^a-zA-Z0-9._]"), "").orEmpty()
+        val whitelistGameCmd = if (safePkg.isNotEmpty()) {
+            "GAME_UID=\$(cmd package list packages -U $safePkg 2>/dev/null | sed -n 's/.*uid:\\([0-9]*\\).*/\\1/p' | head -n1); " +
+            "[ -n \"\$GAME_UID\" ] && cmd netpolicy add restrict-background-whitelist \"\$GAME_UID\" >/dev/null 2>&1; "
+        } else ""
+        val target = if (enable) "true" else "false"
+        val expect = if (enable) "enabled" else "disabled"
+        val cmd = if (enable) {
+            "SELF_UID=\$(cmd package list packages -U com.infodev 2>/dev/null | sed -n 's/.*uid:\\([0-9]*\\).*/\\1/p' | head -n1); " +
+            "[ -n \"\$SELF_UID\" ] && cmd netpolicy add restrict-background-whitelist \"\$SELF_UID\" >/dev/null 2>&1; " +
+            whitelistGameCmd +
+            "cmd netpolicy set restrict-background $target 2>&1; " +
+            "cmd netpolicy get restrict-background 2>&1"
+        } else {
+            "cmd netpolicy set restrict-background $target 2>&1; " +
+            "cmd netpolicy get restrict-background 2>&1"
+        }
+        val out = runElevatedCommand(cmd) ?: return false
+        return out.contains(expect, ignoreCase = true)
     }
 
     fun setLockRotation(lockCurrent: Boolean): Boolean {
@@ -542,19 +668,21 @@ object ShizukuHelper {
     }
 
     fun trimDeviceCaches(): Boolean {
-        if (!hasPermission() && !hasRootBinary()) return false
-        runElevatedCommand("pm trim-caches 1073741824 >/dev/null 2>&1")
-        return true
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
+        val out = runElevatedCommand("pm trim-caches 1073741824 >/dev/null 2>&1 && echo OK")
+        return out?.contains("OK") == true
     }
 
     fun setPrivateDns(mode: String, specifier: String = ""): Boolean {
-        if (!hasPermission() && !hasRootBinary()) return false
-        if (mode == "hostname" && specifier.isNotBlank()) {
-            runElevatedCommand("settings put global private_dns_mode hostname; settings put global private_dns_specifier $specifier")
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
+        val out = if (mode == "hostname" && specifier.isNotBlank()) {
+            val safeSpec = specifier.replace(Regex("[^a-zA-Z0-9.-]"), "")
+            runElevatedCommand("settings put global private_dns_mode hostname && settings put global private_dns_specifier $safeSpec && echo OK")
         } else {
-            runElevatedCommand("settings put global private_dns_mode $mode")
+            val safeMode = when (mode) { "off", "opportunistic", "hostname" -> mode else -> "opportunistic" }
+            runElevatedCommand("settings put global private_dns_mode $safeMode && echo OK")
         }
-        return true
+        return out?.contains("OK") == true
     }
 
     fun readPrivateDns(): String {
@@ -604,28 +732,40 @@ object ShizukuHelper {
         return PingResult(host, label, avg, jitter, minV, maxV, lossPct)
     }
 
-    // --- Group 3B: 6 Advanced Shizuku Performance Optimizations (v1.2.1) ---
+    // --- Group 3B: 6 Advanced Shizuku Performance Optimizations (v1.2.1 / fixed v1.2.1.2) ---
     fun setCachedAppsFreezer(enable: Boolean): Boolean {
-        val v = if (enable) "enabled" else "default"
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
+        val v = if (enable) "enabled" else "device_default"
         return runElevatedCommand("settings put global cached_apps_freezer $v && echo OK")?.contains("OK") == true
     }
 
     fun setBleScanDisabled(disable: Boolean): Boolean {
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
         val v = if (disable) "0" else "1"
         return runElevatedCommand("settings put global ble_scan_always_enabled $v && echo OK")?.contains("OK") == true
     }
 
     fun setHapticsAndTouchSoundDisabled(disable: Boolean): Boolean {
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
         val v = if (disable) "0" else "1"
         return runElevatedCommand("settings put system haptic_feedback_enabled $v && settings put system sound_effects_enabled $v && echo OK")?.contains("OK") == true
     }
 
-    fun setDisableHwOverlays(disable: Boolean): Boolean {
+    fun setRootDisableHwOverlays(disable: Boolean): Boolean {
+        if (!hasVerifiedRootAccess()) return false
         val v = if (disable) "1" else "0"
-        return runElevatedCommand("service call SurfaceFlinger 1008 i32 $v >/dev/null 2>&1 && echo OK")?.contains("OK") == true
+        val out = runRootOnlyCommand("service call SurfaceFlinger 1008 i32 $v 2>&1") ?: return false
+        return out.contains("Parcel(") &&
+            !out.contains("Error", ignoreCase = true) &&
+            !out.contains("Operation not permitted", ignoreCase = true)
+    }
+
+    fun setDisableHwOverlays(disable: Boolean): Boolean {
+        return setRootDisableHwOverlays(disable)
     }
 
     fun setBgProcessLimit(limit: Int?): Boolean {
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
         val cmd = if (limit != null) {
             val safe = limit.coerceIn(2, 32)
             "settings put global activity_manager_constants max_cached_processes=$safe && am kill-all && echo OK"
@@ -636,6 +776,7 @@ object ShizukuHelper {
     }
 
     fun setDisablePowerThrottle(disable: Boolean): Boolean {
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
         val cmd = if (disable) {
             "settings put global low_power 0; settings put global adaptive_battery_management_enabled 0; cmd power set-adaptive-power-saver-enabled false >/dev/null 2>&1; echo OK"
         } else {
@@ -712,17 +853,19 @@ object ShizukuHelper {
     fun setRootMinFreqBoost(enable: Boolean): Boolean {
         if (!hasVerifiedRootAccess()) return false
         val cmd = if (enable) {
-            "for p in /sys/devices/system/cpu/cpufreq/policy*; do " +
+            "WROTE=0; for p in /sys/devices/system/cpu/cpufreq/policy*; do " +
                 "HW=\$(cat \"\$p/cpuinfo_max_freq\" 2>/dev/null); " +
                 "if [ -n \"\$HW\" ] && [ \"\$HW\" -gt 0 ] 2>/dev/null; then " +
                 "TARGET=\$((HW * 50 / 100)); BEST=''; " +
                 "for f in \$(cat \"\$p/scaling_available_frequencies\" 2>/dev/null); do [ \"\$f\" -le \"\$TARGET\" ] 2>/dev/null && BEST=\$f; done; " +
                 "[ -z \"\$BEST\" ] && BEST=\$(cat \"\$p/cpuinfo_min_freq\" 2>/dev/null); " +
-                "[ -n \"\$BEST\" ] && echo \"\$BEST\" > \"\$p/scaling_min_freq\" 2>/dev/null; fi; done; echo OK"
+                "[ -n \"\$BEST\" ] && [ -w \"\$p/scaling_min_freq\" ] && echo \"\$BEST\" > \"\$p/scaling_min_freq\" 2>/dev/null && WROTE=\$((WROTE + 1)); fi; done; " +
+                "[ \"\$WROTE\" -gt 0 ] && echo OK || echo NONE"
         } else {
-            "for p in /sys/devices/system/cpu/cpufreq/policy*; do " +
+            "WROTE=0; for p in /sys/devices/system/cpu/cpufreq/policy*; do " +
                 "MINF=\$(cat \"\$p/cpuinfo_min_freq\" 2>/dev/null); " +
-                "[ -n \"\$MINF\" ] && echo \"\$MINF\" > \"\$p/scaling_min_freq\" 2>/dev/null; done; echo OK"
+                "[ -n \"\$MINF\" ] && [ -w \"\$p/scaling_min_freq\" ] && echo \"\$MINF\" > \"\$p/scaling_min_freq\" 2>/dev/null && WROTE=\$((WROTE + 1)); done; " +
+                "[ \"\$WROTE\" -gt 0 ] && echo OK || echo NONE"
         }
         return runRootOnlyCommand(cmd)?.contains("OK") == true
     }
@@ -745,9 +888,9 @@ object ShizukuHelper {
         if (!hasVerifiedRootAccess()) return false
         val safeKb = kb.coerceIn(128, 4096)
         val cmd =
-            "for q in /sys/block/sda/queue/read_ahead_kb /sys/block/sdb/queue/read_ahead_kb /sys/block/mmcblk0/queue/read_ahead_kb /sys/block/dm-*/queue/read_ahead_kb; do " +
-            "  [ -w \"\$q\" ] && echo $safeKb > \"\$q\" 2>/dev/null; " +
-            "done; echo OK"
+            "WROTE=0; for q in /sys/block/sda/queue/read_ahead_kb /sys/block/sdb/queue/read_ahead_kb /sys/block/mmcblk0/queue/read_ahead_kb /sys/block/dm-*/queue/read_ahead_kb; do " +
+            "  [ -w \"\$q\" ] && echo $safeKb > \"\$q\" 2>/dev/null && WROTE=\$((WROTE + 1)); " +
+            "done; [ \"\$WROTE\" -gt 0 ] && echo OK || echo NONE"
         return runRootOnlyCommand(cmd)?.contains("OK") == true
     }
 
@@ -755,23 +898,27 @@ object ShizukuHelper {
         if (!hasVerifiedRootAccess()) return false
         val v = if (disableStats) "0" else "1"
         val cmd =
-            "for d in /sys/block/*/queue; do " +
-            "  [ -w \"\$d/iostats\" ] && echo $v > \"\$d/iostats\" 2>/dev/null; " +
-            "  [ -w \"\$d/add_random\" ] && echo $v > \"\$d/add_random\" 2>/dev/null; " +
-            "done; echo OK"
+            "WROTE=0; for d in /sys/block/*/queue; do " +
+            "  [ -w \"\$d/iostats\" ] && echo $v > \"\$d/iostats\" 2>/dev/null && WROTE=\$((WROTE + 1)); " +
+            "  [ -w \"\$d/add_random\" ] && echo $v > \"\$d/add_random\" 2>/dev/null && WROTE=\$((WROTE + 1)); " +
+            "done; [ \"\$WROTE\" -gt 0 ] && echo OK || echo NONE"
         return runRootOnlyCommand(cmd)?.contains("OK") == true
     }
 
     fun setRootVmGamingTune(enable: Boolean): Boolean {
         if (!hasVerifiedRootAccess()) return false
         val cmd = if (enable) {
-            "echo 50 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null; " +
-                "echo 0 > /proc/sys/vm/page-cluster 2>/dev/null; " +
-                "echo 10 > /proc/sys/vm/dirty_background_ratio 2>/dev/null; " +
-                "echo 20 > /proc/sys/vm/dirty_ratio 2>/dev/null; echo OK"
+            "WROTE=0; " +
+                "echo 50 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null && WROTE=\$((WROTE + 1)); " +
+                "echo 0 > /proc/sys/vm/page-cluster 2>/dev/null && WROTE=\$((WROTE + 1)); " +
+                "echo 10 > /proc/sys/vm/dirty_background_ratio 2>/dev/null && WROTE=\$((WROTE + 1)); " +
+                "echo 20 > /proc/sys/vm/dirty_ratio 2>/dev/null && WROTE=\$((WROTE + 1)); " +
+                "[ \"\$WROTE\" -gt 0 ] && echo OK || echo NONE"
         } else {
-            "echo 100 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null; " +
-                "echo 3 > /proc/sys/vm/page-cluster 2>/dev/null; echo OK"
+            "WROTE=0; " +
+                "echo 100 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null && WROTE=\$((WROTE + 1)); " +
+                "echo 3 > /proc/sys/vm/page-cluster 2>/dev/null && WROTE=\$((WROTE + 1)); " +
+                "[ \"\$WROTE\" -gt 0 ] && echo OK || echo NONE"
         }
         return runRootOnlyCommand(cmd)?.contains("OK") == true
     }
@@ -779,12 +926,16 @@ object ShizukuHelper {
     fun setRootTcpLowLatency(enable: Boolean): Boolean {
         if (!hasVerifiedRootAccess()) return false
         val cmd = if (enable) {
-            "echo 1 > /proc/sys/net/ipv4/tcp_low_latency 2>/dev/null; " +
-                "echo 3 > /proc/sys/net/ipv4/tcp_fastopen 2>/dev/null; " +
-                "echo 0 > /proc/sys/net/ipv4/tcp_slow_start_after_idle 2>/dev/null; echo OK"
+            "WROTE=0; " +
+                "echo 1 > /proc/sys/net/ipv4/tcp_low_latency 2>/dev/null && WROTE=\$((WROTE + 1)); " +
+                "echo 3 > /proc/sys/net/ipv4/tcp_fastopen 2>/dev/null && WROTE=\$((WROTE + 1)); " +
+                "echo 0 > /proc/sys/net/ipv4/tcp_slow_start_after_idle 2>/dev/null && WROTE=\$((WROTE + 1)); " +
+                "[ \"\$WROTE\" -gt 0 ] && echo OK || echo NONE"
         } else {
-            "echo 0 > /proc/sys/net/ipv4/tcp_low_latency 2>/dev/null; " +
-                "echo 1 > /proc/sys/net/ipv4/tcp_slow_start_after_idle 2>/dev/null; echo OK"
+            "WROTE=0; " +
+                "echo 0 > /proc/sys/net/ipv4/tcp_low_latency 2>/dev/null && WROTE=\$((WROTE + 1)); " +
+                "echo 1 > /proc/sys/net/ipv4/tcp_slow_start_after_idle 2>/dev/null && WROTE=\$((WROTE + 1)); " +
+                "[ \"\$WROTE\" -gt 0 ] && echo OK || echo NONE"
         }
         return runRootOnlyCommand(cmd)?.contains("OK") == true
     }
@@ -793,15 +944,16 @@ object ShizukuHelper {
         if (!hasVerifiedRootAccess()) return false
         val v = if (enable) "1" else "0"
         val cmd =
+            "WROTE=0; " +
             "if [ -d /sys/class/kgsl/kgsl-3d0 ]; then " +
-            "  echo $v > /sys/class/kgsl/kgsl-3d0/force_clk_on 2>/dev/null; " +
-            "  echo $v > /sys/class/kgsl/kgsl-3d0/force_bus_on 2>/dev/null; " +
-            "  if [ '$v' = '1' ]; then echo 0 > /sys/class/kgsl/kgsl-3d0/min_pwrlevel 2>/dev/null; " +
-            "  else echo 6 > /sys/class/kgsl/kgsl-3d0/min_pwrlevel 2>/dev/null; fi; " +
+            "  [ -w /sys/class/kgsl/kgsl-3d0/force_clk_on ] && echo $v > /sys/class/kgsl/kgsl-3d0/force_clk_on 2>/dev/null && WROTE=\$((WROTE + 1)); " +
+            "  [ -w /sys/class/kgsl/kgsl-3d0/force_bus_on ] && echo $v > /sys/class/kgsl/kgsl-3d0/force_bus_on 2>/dev/null && WROTE=\$((WROTE + 1)); " +
+            "  if [ '$v' = '1' ]; then [ -w /sys/class/kgsl/kgsl-3d0/min_pwrlevel ] && echo 0 > /sys/class/kgsl/kgsl-3d0/min_pwrlevel 2>/dev/null && WROTE=\$((WROTE + 1)); " +
+            "  else [ -w /sys/class/kgsl/kgsl-3d0/min_pwrlevel ] && echo 6 > /sys/class/kgsl/kgsl-3d0/min_pwrlevel 2>/dev/null && WROTE=\$((WROTE + 1)); fi; " +
             "fi; " +
             "for d in /sys/class/devfreq/*kgsl* /sys/class/devfreq/*mali* /sys/class/devfreq/*gpu*; do " +
-            "  if [ -w \"\$d/governor\" ]; then echo ${if (enable) "performance" else "msm-adreno-tz"} > \"\$d/governor\" 2>/dev/null; fi; " +
-            "done; echo OK"
+            "  if [ -w \"\$d/governor\" ]; then echo ${if (enable) "performance" else "msm-adreno-tz"} > \"\$d/governor\" 2>/dev/null && WROTE=\$((WROTE + 1)); fi; " +
+            "done; [ \"\$WROTE\" -gt 0 ] && echo OK || echo NONE"
         return runRootOnlyCommand(cmd)?.contains("OK") == true
     }
 
@@ -950,7 +1102,7 @@ object ShizukuHelper {
                 proc.waitFor()
                 txt
             }.getOrNull()
-            hasRootBinary() -> runCatching {
+            hasVerifiedRootAccess() -> runCatching {
                 val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
                 val txt = proc.inputStream.bufferedReader().use { it.readText() }
                 proc.waitFor()
@@ -1202,6 +1354,8 @@ object ShizukuHelper {
         val script =
             "echo peak_refresh_rate=\$(settings get system peak_refresh_rate 2>/dev/null); " +
             "echo min_refresh_rate=\$(settings get system min_refresh_rate 2>/dev/null); " +
+            "echo user_refresh_rate=\$(settings get system user_refresh_rate 2>/dev/null); " +
+            "echo miui_refresh_rate=\$(settings get secure miui_refresh_rate 2>/dev/null); " +
             "echo disable_window_blurs=\$(settings get global disable_window_blurs 2>/dev/null); " +
             "echo wifi_scan_always_enabled=\$(settings get global wifi_scan_always_enabled 2>/dev/null); " +
             "echo pointer_speed=\$(settings get system pointer_speed 2>/dev/null); " +

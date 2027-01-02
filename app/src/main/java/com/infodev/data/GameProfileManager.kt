@@ -154,6 +154,12 @@ object GameProfileManager {
         if (profile.lockRotation && ShizukuHelper.setLockRotationStandardOrElevated(context, true) == 1) {
             restoreSp.putBoolean("changedRot", true)
         }
+        if (profile.pauseAutoSync && ShizukuHelper.setAutoSyncEnabled(false, context)) {
+            restoreSp.putBoolean("changedSync", true)
+        }
+        if (profile.wifiLowLatency && ShizukuHelper.setWifiLowLatency(true, context)) {
+            restoreSp.putBoolean("changedWifi", true)
+        }
 
         if (ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()) {
             ShizukuHelper.setGameMode(profile.packageName, profile.gameMode)
@@ -175,14 +181,6 @@ object GameProfileManager {
             if (profile.fixedPerformanceMode) {
                 ShizukuHelper.setFixedPerformanceMode(true)
                 restoreSp.putBoolean("changedFixedPerf", true)
-            }
-            if (profile.wifiLowLatency) {
-                ShizukuHelper.setWifiLowLatency(true)
-                restoreSp.putBoolean("changedWifi", true)
-            }
-            if (profile.pauseAutoSync) {
-                ShizukuHelper.setAutoSyncEnabled(false)
-                restoreSp.putBoolean("changedSync", true)
             }
             if (profile.touchBoost) {
                 ShizukuHelper.setTouchAndEdgeProtection(true)
@@ -215,14 +213,14 @@ object GameProfileManager {
         if (sp.getBoolean("changedDnd", false)) ShizukuHelper.setDndStandardOrElevated(context, false)
         if (sp.getBoolean("changedBright", false)) ShizukuHelper.setBrightnessManualStandardOrElevated(context, false)
         if (sp.getBoolean("changedRot", false)) ShizukuHelper.setLockRotationStandardOrElevated(context, false)
+        if (sp.getBoolean("changedWifi", false)) ShizukuHelper.setWifiLowLatency(false, context)
+        if (sp.getBoolean("changedSync", false)) ShizukuHelper.setAutoSyncEnabled(true, context)
 
         if (ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()) {
             if (sp.getBoolean("changedHz", false)) ShizukuHelper.setPeakRefreshRate(0)
             if (sp.getBoolean("changedAnim", false)) ShizukuHelper.setAnimationScale("1")
             if (sp.getBoolean("changedBlurs", false)) ShizukuHelper.setDisableWindowBlurs(false)
             if (sp.getBoolean("changedFixedPerf", false)) ShizukuHelper.setFixedPerformanceMode(false)
-            if (sp.getBoolean("changedWifi", false)) ShizukuHelper.setWifiLowLatency(false)
-            if (sp.getBoolean("changedSync", false)) ShizukuHelper.setAutoSyncEnabled(true)
             if (sp.getBoolean("changedTouch", false)) ShizukuHelper.setTouchAndEdgeProtection(false)
             if (sp.getBoolean("changedDriver", false) && pkg.isNotEmpty()) ShizukuHelper.setGameDriverMode(pkg, "default")
             if (sp.getBoolean("changedSocial", false)) ShizukuHelper.setBackgroundRestricted(heavySocialPackages, false)

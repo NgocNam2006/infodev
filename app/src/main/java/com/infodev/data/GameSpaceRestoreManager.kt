@@ -116,6 +116,7 @@ object GameSpaceRestoreManager {
                 obj.optBoolean("changedBleScan") ||
                 obj.optBoolean("changedHaptics") ||
                 obj.optBoolean("changedHwOverlays") ||
+                obj.optBoolean("changedBgNetRestrict") ||
                 obj.optBoolean("changedBgLimit") ||
                 obj.optBoolean("changedPowerThrottle") ||
                 obj.optBoolean("changedRootCpu") ||
@@ -128,6 +129,7 @@ object GameSpaceRestoreManager {
                 obj.optBoolean("changedRootIoStats") ||
                 obj.optBoolean("changedRootVm") ||
                 obj.optBoolean("changedRootTcpLl") ||
+                obj.optBoolean("changedRootHwOverlays") ||
                 (obj.optJSONArray("dirtyPkgs")?.length() ?: 0) > 0
             )
         }
@@ -165,6 +167,14 @@ object GameSpaceRestoreManager {
             ShizukuHelper.setLockRotationStandardOrElevated(context, obj.optBoolean("origRotLocked", false))
             restoredAny = true
         }
+        if (obj.optBoolean("changedAutoSync", false)) {
+            ShizukuHelper.setAutoSyncEnabled(obj.optBoolean("origAutoSync", true), context)
+            restoredAny = true
+        }
+        if (obj.optBoolean("changedWifiLl", false)) {
+            ShizukuHelper.setWifiLowLatency(false, context)
+            restoredAny = true
+        }
 
         // 2. Shizuku / ADB settings
         if (ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()) {
@@ -173,6 +183,8 @@ object GameSpaceRestoreManager {
             if (obj.optBoolean("changedRefreshRate", false)) {
                 ShizukuHelper.restoreSettingValue("system", "peak_refresh_rate", snap.optString("peak_refresh_rate", "null"))
                 ShizukuHelper.restoreSettingValue("system", "min_refresh_rate", snap.optString("min_refresh_rate", "null"))
+                ShizukuHelper.restoreSettingValue("system", "user_refresh_rate", snap.optString("user_refresh_rate", "null"))
+                ShizukuHelper.restoreSettingValue("secure", "miui_refresh_rate", snap.optString("miui_refresh_rate", "null"))
                 restoredAny = true
             }
             if (obj.optBoolean("changedBlurs", false)) {
@@ -184,12 +196,7 @@ object GameSpaceRestoreManager {
                 restoredAny = true
             }
             if (obj.optBoolean("changedWifiLl", false)) {
-                ShizukuHelper.setWifiLowLatency(false)
                 ShizukuHelper.restoreSettingValue("global", "wifi_scan_always_enabled", snap.optString("wifi_scan_always_enabled", "1"))
-                restoredAny = true
-            }
-            if (obj.optBoolean("changedAutoSync", false)) {
-                ShizukuHelper.setAutoSyncEnabled(obj.optBoolean("origAutoSync", true))
                 restoredAny = true
             }
             if (obj.optBoolean("changedTouch", false)) {
@@ -227,8 +234,12 @@ object GameSpaceRestoreManager {
                 ShizukuHelper.restoreSettingValue("system", "sound_effects_enabled", snap.optString("sound_effects_enabled", "1"))
                 restoredAny = true
             }
-            if (obj.optBoolean("changedHwOverlays", false)) {
-                ShizukuHelper.setDisableHwOverlays(false)
+            if (obj.optBoolean("changedBgNetRestrict", false)) {
+                ShizukuHelper.setBackgroundNetRestricted(false)
+                restoredAny = true
+            }
+            if (obj.optBoolean("changedHwOverlays", false) && ShizukuHelper.hasVerifiedRootAccess()) {
+                ShizukuHelper.setRootDisableHwOverlays(false)
                 restoredAny = true
             }
             if (obj.optBoolean("changedBgLimit", false)) {
@@ -303,6 +314,10 @@ object GameSpaceRestoreManager {
             }
             if (obj.optBoolean("changedRootTcpLl", false)) {
                 ShizukuHelper.setRootTcpLowLatency(obj.optBoolean("origTcpLl", false))
+                restoredAny = true
+            }
+            if (obj.optBoolean("changedRootHwOverlays", false)) {
+                ShizukuHelper.setRootDisableHwOverlays(false)
                 restoredAny = true
             }
         }
