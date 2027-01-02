@@ -58,8 +58,16 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk InfoDev-v1.3.4.4.apk
           sha256sum InfoDev-v1.3.4.4.apk > InfoDev-v1.3.4.4.apk.sha256
           echo "APK_SHA256=$(awk '{print $1}' InfoDev-v1.3.4.4.apk.sha256)" >> $GITHUB_ENV
-          CERT_FP=$( (keytool -printcert -jarfile InfoDev-v1.3.4.4.apk 2>/dev/null | awk '/SHA256:/ {print $2; exit}') || true )
+          CERT_FP=""
+          APKSIGNER=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$APKSIGNER" ] && [ -x "$APKSIGNER" ]; then
+            CERT_FP=$("$APKSIGNER" verify --print-certs InfoDev-v1.3.4.4.apk 2>/dev/null | awk '/Signer #1 certificate SHA-256 digest:/ {print tolower($NF); exit}' || true)
+          fi
+          if [ -z "$CERT_FP" ] && [ -f app/infodev-release.jks ]; then
+            CERT_FP=$(keytool -list -v -keystore app/infodev-release.jks -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASSWORD" 2>/dev/null | awk '/SHA256:/ {gsub(/:/,"",$2); print tolower($2); exit}' || true)
+          fi
           echo "CERT_SHA256=${CERT_FP:-N/A}" >> $GITHUB_ENV
+          echo "APK_SHA256=$(awk '{print $1}' InfoDev-v1.3.4.4.apk.sha256) | CERT_SHA256=${CERT_FP:-N/A}"
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
