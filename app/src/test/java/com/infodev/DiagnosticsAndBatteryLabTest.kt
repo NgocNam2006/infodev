@@ -31,6 +31,25 @@ class DiagnosticsAndBatteryLabTest {
     }
 
     @Test
+    fun gpuLoadSpecFor_scalesMonotonicallyFrom10xTo500x() {
+        val list = DiagnosticsEngine.GPU_LOAD_MULTIPLIERS
+        assertEquals(listOf(10, 30, 60, 100, 150, 200, 250, 300, 350, 400, 450, 500), list)
+        var prevSteps = 0
+        var prevTris = 0
+        list.forEach { m ->
+            val s = DiagnosticsEngine.gpuLoadSpecFor(m)
+            assertEquals(m, s.multiplier)
+            assertTrue("Steps should increase at ${m}x", s.totalRaymarchSteps > prevSteps)
+            assertTrue("Triangles should increase at ${m}x", s.totalTriangles > prevTris)
+            prevSteps = s.totalRaymarchSteps
+            prevTris = s.totalTriangles
+        }
+        val maxSpec = DiagnosticsEngine.gpuLoadSpecFor(500)
+        assertEquals(640, maxSpec.totalRaymarchSteps)
+        assertEquals(268_800, maxSpec.totalTriangles)
+    }
+
+    @Test
     fun gradeStorageBench_classifiesUfsTiers() {
         assertEquals("UFS 4.0 / Flagship", DiagnosticsEngine.gradeStorageBench(2800.0, 50000))
         assertEquals("UFS 3.1 / Nhanh", DiagnosticsEngine.gradeStorageBench(1700.0, 20000))

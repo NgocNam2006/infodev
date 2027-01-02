@@ -717,23 +717,20 @@ fun GpuBenchmarkDialog(
 
     val frameTimesMs = remember { Collections.synchronizedList(mutableListOf<Double>()) }
     var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
-    var loadTier by remember { mutableIntStateOf(1) } // 0: 10× Cao, 1: 30× Nặng, 2: 60× Hủy diệt
+    var loadMultiplier by remember { mutableIntStateOf(30) }
+    val spec = remember(loadMultiplier) { DiagnosticsEngine.gpuLoadSpecFor(loadMultiplier) }
     var showFloatingPanel by remember { mutableStateOf(true) }
     var panelOffsetX by remember { mutableFloatStateOf(0f) }
     var panelOffsetY by remember { mutableFloatStateOf(0f) }
 
-    val tierLabel = when (loadTier) {
-        0 -> "10×"
-        2 -> "60×"
-        else -> "30×"
-    }
-    val tierAccent = when (loadTier) {
-        0 -> CyanAccent
-        2 -> RoseAccent
-        else -> AmberAccent
+    val tierAccent = when {
+        loadMultiplier <= 30 -> CyanAccent
+        loadMultiplier <= 150 -> AmberAccent
+        loadMultiplier <= 350 -> RoseAccent
+        else -> VioletAccent
     }
 
-    LaunchedEffect(running, durationSec, loadTier) {
+    LaunchedEffect(running, durationSec, loadMultiplier) {
         if (!running) return@LaunchedEffect
         frameTimesMs.clear()
         elapsedSec = 0
@@ -753,7 +750,7 @@ fun GpuBenchmarkDialog(
             elapsedSec = sec
             val recent = synchronized(frameTimesMs) { frameTimesMs.takeLast(60) }
             if (recent.isNotEmpty()) {
-                liveFps = (1000.0 / recent.average()).roundToInt().coerceIn(1, 240)
+                liveFps = (1000.0 / recent.average()).roundToInt().coerceIn(0, 240)
             }
             val tNow = withContext(Dispatchers.IO) {
                 val b = BatteryNetworkCollector.collectBattery(context)
@@ -783,13 +780,13 @@ fun GpuBenchmarkDialog(
     ) {
         ConfigureFullscreenDialogWindow()
         Box(modifier = Modifier.fillMaxSize().background(Color(0xFF070B14))) {
-            key(loadTier) {
+            key(loadMultiplier) {
                 AndroidView(
                     factory = { ctx ->
                         GLSurfaceView(ctx).apply {
                             setEGLContextClientVersion(2)
                             setRenderer(
-                                DiagnosticsEngine.GpuBenchmarkRenderer(loadTier = loadTier) { dtMs ->
+                                DiagnosticsEngine.GpuBenchmarkRenderer(loadMultiplier = loadMultiplier) { dtMs ->
                                     if (running) frameTimesMs.add(dtMs)
                                 }
                             )
@@ -801,13 +798,13 @@ fun GpuBenchmarkDialog(
                 )
             }
 
-            // Top HUD (status bar safe)
+            // Top HUD (status bar safe, compact)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color.Black.copy(alpha = 0.72f))
                     .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -815,14 +812,14 @@ fun GpuBenchmarkDialog(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
-                        text = if (running) "GPU 3D $tierLabel • ${elapsedSec}s/${durationSec}s" else "Hoàn tất Benchmark GPU",
+                        text = if (running) "GPU 3D ${loadMultiplier}× • ${elapsedSec}s/${durationSec}s" else "Hoàn tất GPU 3D ${loadMultiplier}×",
                         color = tierAccent,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2
                     )
                     Text(
-                        text = "FPS: $liveFps  •  Nhiệt: ${String.format("%.1f°C", liveTemp)}",
+                        text = "FPS: $liveFps  •  ${String.format("%.1f°C", liveTemp)}",
                         color = EmeraldAccent,
                         fontSize = 11.5.sp,
                         fontFamily = FontFamily.Monospace,
@@ -834,37 +831,37 @@ fun GpuBenchmarkDialog(
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (showFloatingPanel) CyanAccent.copy(alpha = 0.22f) else BentoCardAlt)
                         .clickable { showFloatingPanel = !showFloatingPanel }
-                        .padding(horizontal = 9.dp, vertical = 5.dp)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
                     Text(
-                        text = if (showFloatingPanel) "Ẩn bảng" else "Điều khiển",
+                        text = if (showFloatingPanel) "Ẩn" else "Bảng",
                         color = if (showFloatingPanel) CyanAccent else TextPrimary,
-                        fontSize = 10.5.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         softWrap = false
                     )
                 }
                 Spacer(modifier = Modifier.width(6.dp))
-                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
                     Icon(Icons.Outlined.Close, contentDescription = "Đóng", tint = RoseAccent, modifier = Modifier.size(20.dp))
                 }
             }
 
-            // Draggable Floating Control Window (scoped strictly inside GPU 3D Benchmark)
+            // Compact, evenly aligned Draggable Floating Control Window (4×3 grid: 10×..500×)
             val res = finalResult
             if (res == null && showFloatingPanel) {
                 Column(
                     modifier = Modifier
-                        .widthIn(max = 316.dp)
-                        .fillMaxWidth(0.86f)
+                        .widthIn(max = 324.dp)
+                        .fillMaxWidth(0.90f)
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 40.dp)
+                        .padding(horizontal = 12.dp, vertical = 28.dp)
                         .offset { IntOffset(panelOffsetX.roundToInt(), panelOffsetY.roundToInt()) }
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(BentoCardBg.copy(alpha = 0.88f))
-                        .border(1.dp, tierAccent.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(BentoCardBg.copy(alpha = 0.90f))
+                        .border(1.dp, tierAccent.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
                         .pointerInput(Unit) {
                             detectDragGestures { change, dragAmount ->
                                 change.consume()
@@ -872,34 +869,34 @@ fun GpuBenchmarkDialog(
                                 panelOffsetY = (panelOffsetY + dragAmount.y).coerceIn(-900f, 120f)
                             }
                         }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    // Mini drag handle + header + minimize button
+                    // Compact Header Row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier
-                                .width(28.dp)
+                                .width(22.dp)
                                 .height(3.dp)
                                 .clip(RoundedCornerShape(2.dp))
-                                .background(TextSecondary.copy(alpha = 0.55f))
+                                .background(TextSecondary.copy(alpha = 0.6f))
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Điều khiển 3D (Kéo di chuyển)",
+                            text = "Mức tải ${loadMultiplier}× • ${spec.totalTriangles / 1000}kΔ • ${spec.totalRaymarchSteps}st",
                             color = TextSecondary,
                             fontSize = 10.5.sp,
+                            fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
                             modifier = Modifier.weight(1f).padding(end = 6.dp)
                         )
                         Text(
                             text = "—",
                             color = TextPrimary,
-                            fontSize = 14.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
@@ -912,49 +909,64 @@ fun GpuBenchmarkDialog(
                         progress = { (elapsedSec.toFloat() / durationSec.coerceAtLeast(1)).coerceIn(0f, 1f) },
                         color = tierAccent,
                         trackColor = Color.White.copy(alpha = 0.16f),
-                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp))
+                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp))
                     )
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(
-                            Triple(0, "10× Cao", CyanAccent),
-                            Triple(1, "30× Nặng", AmberAccent),
-                            Triple(2, "60× Hủy diệt", RoseAccent)
-                        ).forEach { (tier, lbl, accent) ->
-                            val active = loadTier == tier
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (active) accent.copy(alpha = 0.25f) else BentoCardAlt)
-                                    .clickable {
-                                        if (loadTier != tier) loadTier = tier
-                                    }
-                                    .padding(horizontal = 4.dp, vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    lbl,
-                                    color = if (active) accent else TextPrimary,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 2,
-                                    softWrap = false
-                                )
+                    // 4×3 uniform multiplier grid (10×..500×)
+                    DiagnosticsEngine.GPU_LOAD_MULTIPLIERS.chunked(4).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            rowItems.forEach { m ->
+                                val active = loadMultiplier == m
+                                val mAccent = when {
+                                    m <= 30 -> CyanAccent
+                                    m <= 150 -> AmberAccent
+                                    m <= 350 -> RoseAccent
+                                    else -> VioletAccent
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .background(if (active) mAccent.copy(alpha = 0.28f) else BentoCardAlt)
+                                        .border(
+                                            width = if (active) 1.dp else 0.dp,
+                                            color = if (active) mAccent.copy(alpha = 0.7f) else Color.Transparent,
+                                            shape = RoundedCornerShape(7.dp)
+                                        )
+                                        .clickable {
+                                            if (loadMultiplier != m) loadMultiplier = m
+                                        }
+                                        .padding(vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "${m}×",
+                                        color = if (active) mAccent else TextPrimary,
+                                        fontSize = 11.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                         }
                     }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // Duration row
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         listOf(30 to "30s", 60 to "60s", 180 to "3 phút").forEach { (sec, lbl) ->
                             val active = durationSec == sec
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(7.dp))
                                     .background(if (active) CyanAccent.copy(alpha = 0.25f) else BentoCardAlt)
                                     .clickable {
                                         if (durationSec != sec) durationSec = sec
                                     }
-                                    .padding(vertical = 8.dp),
+                                    .padding(vertical = 6.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(lbl, color = if (active) CyanAccent else TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
@@ -975,7 +987,7 @@ fun GpuBenchmarkDialog(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text("Kết quả GPU 3D (${res.totalFrames} frames)", color = EmeraldAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text("Kết quả GPU 3D ${loadMultiplier}× (${res.totalFrames} frames)", color = EmeraldAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     TelemetryRow("Điểm GPU", "${res.score} điểm", CyanAccent)
                     TelemetryRow("Avg FPS / 1% Low", "${String.format("%.1f", res.avgFps)} / ${res.onePercentLowFps} FPS", EmeraldAccent)
                     TelemetryRow("Ổn định khung hình", "${res.stabilityPercent}% (Min ${res.minFps} / Max ${res.maxFps})", VioletAccent)

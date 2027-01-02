@@ -55,24 +55,29 @@ jobs:
       - name: Run Unit Tests & Build Signed Release APK
         run: |
           gradle testDebugUnitTest assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v1.3.2.1.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v1.3.3.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v1.3.2.1-apk
-          path: InfoDev-v1.3.2.1.apk
+          name: InfoDev-v1.3.3-apk
+          path: InfoDev-v1.3.3.apk
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v1.3.2.1"
+          name: "InfoDev v1.3.3"
           body: |
-            ### ✨ InfoDev v1.3.2.1 — Căn lại toàn bộ giao diện, xóa sạch `...` cắt chữ
-            1. **Nâng cấp `TelemetryRow` bằng Compose `Layout` thông minh**: tự co giãn tỷ lệ nhãn trái / giá trị phải (thay vì khóa cứng `34% / 66%`), cho phép xuống dòng gọn khi quá dài — sửa triệt để lỗi cắt `Nhiệt sạc (Thấp →...` và hơn 100 dòng thông số khác trên cả 12 tab.
-            2. **Xóa sạch `TextOverflow.Ellipsis` và `TextUtils.TruncateAt.END`**: rà soát toàn bộ **18 file UI & Game Space Overlay**, đảm bảo **0** vị trí nào trên app bị cắt chữ `...` (`BentoCard`, `ChipTag`, nút 2 cột, tiêu đề thẻ, danh sách ứng dụng, Logcat/Wakelock, và Không gian trò chơi).
-          files: InfoDev-v1.3.2.1.apk
+            ### 🔥 InfoDev v1.3.3 — GPU 3D Benchmark `10×–500×` & Cửa sổ nổi 4×3 gọn gàng
+            1. **12 mức tải GPU 3D (`10×, 30×, 60×, 100×, 150×, 200×, 250×, 300×, 350×, 400×, 450×, 500×`)**:
+               - Multi-Pass Volumetric Gyroid + Fractal FBM Raymarch Shader: **24 → 640 bước/pixel**.
+               - Dynamic nested high-poly 3D Torus Knots: **3 → 24 knot (33.6k → 268.8k tam giác)**.
+               - Multi-Shell additive glowing particles: **32k → 256k hạt sáng**.
+               - Mở rộng biên đo frametime `1..3000 ms` để ghi nhận chính xác FPS thấp ở mức `300×–500×`.
+            2. **Thiết kế lại cửa sổ nổi điều khiển GPU 3D**:
+               - Lưới **4×3 đồng đều**, nhãn ngắn gọn (`10×`..`500×`), hiển thị thông số tải (`kΔ • st`) ngay trên thanh tiêu đề, nút `Ẩn/Bảng` gọn gàng, tuyệt đối không bị cắt chữ.
+          files: InfoDev-v1.3.3.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

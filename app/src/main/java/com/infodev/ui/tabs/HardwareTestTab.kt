@@ -533,7 +533,7 @@ fun HardwareTestTab(currentBatPercent: Int = 0, state: DeviceDashboardState? = n
                 badge = gRes?.let { "${it.score} pts" } ?: "Sẵn sàng"
             ) {
                 Text(
-                    text = "Tải nặng 10× / 30× / 60× Hủy diệt: Raymarch 3D Gyroid Fractal (80 bước) + 67k tam giác + 64k hạt sáng.",
+                    text = "12 mức tải 10×–500×: Raymarch 3D Gyroid Fractal đa lượt (24 → 640 bước/px) + 268k tam giác + 256k hạt sáng.",
                     color = TextSecondary,
                     fontSize = 12.sp
                 )

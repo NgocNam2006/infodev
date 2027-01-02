@@ -146,7 +146,7 @@ class SystemProAndBackupTest {
 
     @Test
     fun backupValidationAndSnapshotCompare_workCorrectly() {
-        val validJson = """{"schemaVersion":1,"appVersion":"1.3.2.1","prefs":{"infodev_app_prefs":{"theme":{"t":"str","v":"dark"}}}}"""
+        val validJson = """{"schemaVersion":1,"appVersion":"1.3.3","prefs":{"infodev_app_prefs":{"theme":{"t":"str","v":"dark"}}}}"""
         assertTrue(BackupAndSnapshotManager.validateBackupJson(validJson).isSuccess)
         assertEquals(1, BackupAndSnapshotManager.validateBackupJson(validJson).getOrThrow())
         assertTrue(BackupAndSnapshotManager.validateBackupJson("""{"foo":"bar"}""").isFailure)

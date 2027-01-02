@@ -115,23 +115,55 @@ object DiagnosticsEngine {
         )
     }
 
+    val GPU_LOAD_MULTIPLIERS = listOf(10, 30, 60, 100, 150, 200, 250, 300, 350, 400, 450, 500)
+
+    data class GpuLoadSpec(
+        val multiplier: Int,
+        val itersPerPass: Int,
+        val raymarchPasses: Int,
+        val use3OctaveFbm: Boolean,
+        val knotCount: Int,
+        val particleCount: Int,
+        val particlePasses: Int
+    ) {
+        val totalRaymarchSteps: Int get() = itersPerPass * raymarchPasses
+        val totalTriangles: Int get() = knotCount * 11_200
+        val totalParticles: Int get() = particleCount * particlePasses
+    }
+
+    fun gpuLoadSpecFor(multiplier: Int): GpuLoadSpec = when (multiplier) {
+        10 -> GpuLoadSpec(10, 24, 1, false, 3, 32_000, 1)
+        30 -> GpuLoadSpec(30, 48, 1, false, 4, 48_000, 1)
+        60 -> GpuLoadSpec(60, 80, 1, true, 6, 64_000, 1)
+        100 -> GpuLoadSpec(100, 64, 2, true, 8, 64_000, 2)
+        150 -> GpuLoadSpec(150, 64, 3, true, 10, 64_000, 2)
+        200 -> GpuLoadSpec(200, 64, 4, true, 12, 64_000, 2)
+        250 -> GpuLoadSpec(250, 64, 5, true, 14, 64_000, 3)
+        300 -> GpuLoadSpec(300, 64, 6, true, 16, 64_000, 3)
+        350 -> GpuLoadSpec(350, 64, 7, true, 18, 64_000, 3)
+        400 -> GpuLoadSpec(400, 64, 8, true, 20, 64_000, 4)
+        450 -> GpuLoadSpec(450, 64, 9, true, 22, 64_000, 4)
+        500 -> GpuLoadSpec(500, 64, 10, true, 24, 64_000, 4)
+        else -> GpuLoadSpec(30, 48, 1, false, 4, 48_000, 1)
+    }
+
     fun computeGpuBenchStats(
         frameTimesMs: List<Double>,
         startTempC: Double,
         peakTempC: Double
     ): GpuBenchResult {
-        val valid = frameTimesMs.filter { it in 1.0..500.0 }
+        val valid = frameTimesMs.filter { it in 1.0..3000.0 }
         if (valid.isEmpty()) {
             return GpuBenchResult(startTempC = startTempC, peakTempC = peakTempC, tempDeltaC = (peakTempC - startTempC).coerceAtLeast(0.0))
         }
         val avgFrameMs = valid.average()
-        val avgFps = (1000.0 / avgFrameMs).coerceIn(1.0, 240.0)
+        val avgFps = (1000.0 / avgFrameMs).coerceIn(0.3, 240.0)
         val sortedSlowestFirst = valid.sortedDescending()
         val lowCount = (sortedSlowestFirst.size * 0.01).roundToInt().coerceAtLeast(1)
         val onePctFrameMs = sortedSlowestFirst.take(lowCount).average()
-        val onePctLowFps = (1000.0 / onePctFrameMs).roundToInt().coerceIn(1, 240)
-        val minFps = (1000.0 / sortedSlowestFirst.first()).roundToInt().coerceIn(1, 240)
-        val maxFps = (1000.0 / sortedSlowestFirst.last()).roundToInt().coerceIn(1, 240)
+        val onePctLowFps = (1000.0 / onePctFrameMs).roundToInt().coerceIn(0, 240)
+        val minFps = (1000.0 / sortedSlowestFirst.first()).roundToInt().coerceIn(0, 240)
+        val maxFps = (1000.0 / sortedSlowestFirst.last()).roundToInt().coerceIn(0, 240)
         val stabilityPct = ((onePctLowFps.toDouble() / avgFps) * 100.0).roundToInt().coerceIn(0, 100)
         val score = ((avgFps * 42.0) + (onePctLowFps * 18.0) + (stabilityPct * 6.0)).roundToInt().coerceAtLeast(0)
         val tempDelta = (peakTempC - startTempC).coerceAtLeast(0.0)
@@ -558,18 +590,15 @@ object DiagnosticsEngine {
         }
     }
 
-    // --- OpenGL ES 2.0 Flagship Heavy 3D GPU Benchmark Renderer (10× / 30× / 60× Hủy diệt) ---
+    // --- OpenGL ES 2.0 Flagship Heavy 3D GPU Benchmark Renderer (10×–500× Multi-Pass) ---
 
     class GpuBenchmarkRenderer(
-        private val loadTier: Int = 1,
+        private val loadMultiplier: Int = 30,
         private val onFrameMs: (Double) -> Unit
     ) : GLSurfaceView.Renderer {
 
-        private val particleCount = when (loadTier) {
-            0 -> 32_000
-            2 -> 64_000
-            else -> 48_000
-        }
+        private val spec = gpuLoadSpecFor(loadMultiplier)
+        private val particleCount = spec.particleCount
         private val knotU = 200
         private val knotV = 28
         private val knotVertexCount = knotU * knotV * 6
@@ -711,11 +740,19 @@ object DiagnosticsEngine {
             GLES20.glEnable(GLES20.GL_DEPTH_TEST)
             GLES20.glEnable(GLES20.GL_BLEND)
 
-            // Volumetric 3D Gyroid + Fractal Fold + FBM Raymarch Shader (24 / 48 / 80 iterations per pixel!)
-            val iters = when (loadTier) {
-                0 -> 24
-                2 -> 80
-                else -> 48
+            // Multi-pass Volumetric 3D Gyroid + Fractal Fold + FBM Raymarch Shader (24 -> 640 total steps/pixel)
+            val iters = spec.itersPerPass
+            val stepLenStr = when {
+                spec.multiplier >= 100 -> "0.105"
+                spec.multiplier >= 60 -> "0.095"
+                spec.multiplier >= 30 -> "0.135"
+                else -> "0.19"
+            }
+            val gainStr = when {
+                spec.multiplier >= 100 -> "0.044"
+                spec.multiplier >= 60 -> "0.038"
+                spec.multiplier >= 30 -> "0.056"
+                else -> "0.088"
             }
             val plasmaVs = """
                 attribute vec2 aPos;
@@ -734,6 +771,8 @@ object DiagnosticsEngine {
                 varying vec2 vUv;
                 uniform float uTime;
                 uniform float uAspect;
+                uniform float uLayerOffset;
+                uniform float uWeight;
                 float hash(vec3 p) {
                     p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
                     p *= 17.0;
@@ -755,30 +794,29 @@ object DiagnosticsEngine {
                 }
                 void main() {
                     vec2 uv = vec2(vUv.x * uAspect, vUv.y);
-                    vec3 ro = vec3(sin(uTime * 0.25) * 0.6, cos(uTime * 0.19) * 0.4, uTime * 0.42);
+                    vec3 ro = vec3(sin(uTime * 0.25 + uLayerOffset) * 0.6, cos(uTime * 0.19 - uLayerOffset) * 0.4, uTime * 0.42 + uLayerOffset);
                     vec3 rd = normalize(vec3(uv, 1.32));
                     vec3 acc = vec3(0.0);
-                    float d = 0.0;
-                    float stepLen = ${if (loadTier == 2) "0.095" else if (loadTier == 1) "0.135" else "0.19"};
+                    float d = uLayerOffset * 0.22;
+                    float stepLen = $stepLenStr;
                     for (int i = 0; i < $iters; i++) {
                         vec3 p = ro + rd * (0.35 + d);
-                        // Fractal space fold + Gyroid volumetric field
                         vec3 q = abs(fract(p * 0.48) - 0.5) * 4.2;
-                        float g = abs(gyroid(q + uTime * 0.18));
+                        float g = abs(gyroid(q + uTime * 0.18 + uLayerOffset));
                         float fbm = noise(p * 1.55) + 0.5 * noise(p * 3.2 - uTime * 0.22);
-                        ${if (loadTier == 2) "fbm += 0.25 * noise(p * 6.4 + uTime * 0.35);" else ""}
+                        ${if (spec.use3OctaveFbm) "fbm += 0.25 * noise(p * 6.4 + uTime * 0.35 + uLayerOffset);" else ""}
                         float caustic = exp(-g * 3.6);
                         float density = max(0.0, fbm - 0.58) * 0.85 + caustic * 0.42;
                         vec3 tint = mix(
                             vec3(0.03, 0.46, 0.72),
                             vec3(0.84, 0.10, 0.46),
-                            sin(d * 2.1 + g + uTime * 0.55) * 0.5 + 0.5
+                            sin(d * 2.1 + g + uTime * 0.55 + uLayerOffset) * 0.5 + 0.5
                         );
-                        acc += tint * density * ${if (loadTier == 2) "0.038" else if (loadTier == 1) "0.056" else "0.088"};
+                        acc += tint * density * $gainStr;
                         d += stepLen;
                     }
                     vec3 tone = acc / (vec3(1.0) + acc * 0.65);
-                    gl_FragColor = vec4(vec3(0.02, 0.03, 0.07) + tone, 1.0);
+                    gl_FragColor = vec4((vec3(0.02, 0.03, 0.07) + tone) * uWeight, 1.0);
                 }
             """.trimIndent()
             plasmaProgram = linkProgram(plasmaVs, plasmaFs)
@@ -892,25 +930,40 @@ object DiagnosticsEngine {
             val now = System.nanoTime()
             val dtMs = (now - lastFrameNs) / 1_000_000.0
             lastFrameNs = now
-            if (dtMs in 1.0..500.0) onFrameMs(dtMs)
+            if (dtMs in 1.0..3000.0) onFrameMs(dtMs)
 
             angle = (angle + 1.05f) % 360f
             timeSec += 0.016f
 
-            // Pass 1: Volumetric Gyroid + Fractal FBM Plasma background
+            // Pass 1: Multi-Pass Volumetric Gyroid + Fractal FBM Plasma background
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
             GLES20.glDisable(GLES20.GL_DEPTH_TEST)
-            GLES20.glDisable(GLES20.GL_BLEND)
             GLES20.glUseProgram(plasmaProgram)
             val plPos = GLES20.glGetAttribLocation(plasmaProgram, "aPos")
-            GLES20.glUniform1f(GLES20.glGetUniformLocation(plasmaProgram, "uTime"), timeSec)
-            GLES20.glUniform1f(GLES20.glGetUniformLocation(plasmaProgram, "uAspect"), aspect)
+            val plTime = GLES20.glGetUniformLocation(plasmaProgram, "uTime")
+            val plAspect = GLES20.glGetUniformLocation(plasmaProgram, "uAspect")
+            val plOffset = GLES20.glGetUniformLocation(plasmaProgram, "uLayerOffset")
+            val plWeight = GLES20.glGetUniformLocation(plasmaProgram, "uWeight")
+            GLES20.glUniform1f(plTime, timeSec)
+            GLES20.glUniform1f(plAspect, aspect)
+            val passWeight = 1.0f / spec.raymarchPasses.coerceAtLeast(1)
+            GLES20.glUniform1f(plWeight, passWeight)
             GLES20.glEnableVertexAttribArray(plPos)
             GLES20.glVertexAttribPointer(plPos, 2, GLES20.GL_FLOAT, false, 0, quadVertices)
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+            for (pass in 0 until spec.raymarchPasses) {
+                if (pass == 0) {
+                    GLES20.glDisable(GLES20.GL_BLEND)
+                } else {
+                    GLES20.glEnable(GLES20.GL_BLEND)
+                    GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE)
+                }
+                GLES20.glUniform1f(plOffset, pass * 0.37f)
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+            }
+            GLES20.glDisable(GLES20.GL_BLEND)
             GLES20.glDisableVertexAttribArray(plPos)
 
-            // Pass 2: 3 / 4 / 6 Nested High-Poly Torus Knots (33.6k / 44.8k / 67.2k tris)
+            // Pass 2: Dynamic 3..24 Nested High-Poly Torus Knots (33.6k -> 268.8k tris)
             GLES20.glEnable(GLES20.GL_DEPTH_TEST)
             GLES20.glUseProgram(knotProgram)
             val kMvp = GLES20.glGetUniformLocation(knotProgram, "uMVP")
@@ -927,9 +980,30 @@ object DiagnosticsEngine {
             GLES20.glEnableVertexAttribArray(kNor)
             GLES20.glVertexAttribPointer(kNor, 3, GLES20.GL_FLOAT, false, 0, knotNormals)
 
-            fun drawKnot(scale: Float, rotSpeed: Float, ax: Float, ay: Float, base: FloatArray, rim: FloatArray) {
+            val palette = arrayOf(
+                floatArrayOf(0.06f, 0.62f, 0.88f) to floatArrayOf(0.0f, 0.95f, 1.0f),
+                floatArrayOf(0.86f, 0.14f, 0.45f) to floatArrayOf(1.0f, 0.42f, 0.74f),
+                floatArrayOf(0.42f, 0.20f, 0.82f) to floatArrayOf(0.76f, 0.52f, 1.0f),
+                floatArrayOf(0.10f, 0.82f, 0.56f) to floatArrayOf(0.25f, 1.0f, 0.72f),
+                floatArrayOf(0.96f, 0.56f, 0.08f) to floatArrayOf(1.0f, 0.82f, 0.25f),
+                floatArrayOf(0.92f, 0.16f, 0.28f) to floatArrayOf(1.0f, 0.45f, 0.55f)
+            )
+            for (idx in 0 until spec.knotCount) {
+                val scale = when (idx) {
+                    0 -> 0.92f
+                    1 -> 0.60f
+                    2 -> 1.24f
+                    3 -> 0.38f
+                    4 -> 1.48f
+                    5 -> 0.78f
+                    else -> 0.44f + ((idx % 6) * 0.22f)
+                }
+                val speed = (if (idx % 2 == 0) 1f else -1f) * (0.45f + (idx % 5) * 0.36f)
+                val ax = kotlin.math.cos(idx * 1.13).toFloat()
+                val ay = kotlin.math.sin(idx * 0.87).toFloat()
+                val (base, rim) = palette[idx % palette.size]
                 Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.rotateM(modelMatrix, 0, angle * rotSpeed, ax, ay, 0.35f)
+                Matrix.rotateM(modelMatrix, 0, angle * speed + idx * 29f, ax, ay, 0.35f)
                 Matrix.scaleM(modelMatrix, 0, scale, scale, scale)
                 Matrix.multiplyMM(tempMatrix, 0, viewMatrix, 0, modelMatrix, 0)
                 Matrix.multiplyMM(mvpMatrix, 0, projMatrix, 0, tempMatrix, 0)
@@ -940,44 +1014,29 @@ object DiagnosticsEngine {
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, knotVertexCount)
             }
 
-            // Tier 0 (10×): 3 knots = 33,600 tris
-            drawKnot(0.92f, 1.0f, 0.7f, 1.0f, floatArrayOf(0.06f, 0.62f, 0.88f), floatArrayOf(0.0f, 0.95f, 1.0f))
-            drawKnot(0.60f, -1.55f, 0.3f, -0.9f, floatArrayOf(0.86f, 0.14f, 0.45f), floatArrayOf(1.0f, 0.42f, 0.74f))
-            drawKnot(1.24f, 0.58f, -0.8f, 0.5f, floatArrayOf(0.42f, 0.20f, 0.82f), floatArrayOf(0.76f, 0.52f, 1.0f))
-
-            // Tier 1 (30×): +1 knot = 44,800 tris
-            if (loadTier >= 1) {
-                drawKnot(0.38f, 2.15f, -0.5f, -0.8f, floatArrayOf(0.10f, 0.82f, 0.56f), floatArrayOf(0.25f, 1.0f, 0.72f))
-            }
-            // Tier 2 (60× Hủy diệt): +2 knots = 67,200 tris
-            if (loadTier >= 2) {
-                drawKnot(1.48f, -0.42f, 0.9f, -0.35f, floatArrayOf(0.96f, 0.56f, 0.08f), floatArrayOf(1.0f, 0.82f, 0.25f))
-                drawKnot(0.78f, -1.18f, -0.4f, 0.95f, floatArrayOf(0.92f, 0.16f, 0.28f), floatArrayOf(1.0f, 0.45f, 0.55f))
-            }
-
             GLES20.glDisableVertexAttribArray(kPos)
             GLES20.glDisableVertexAttribArray(kNor)
 
-            // Pass 3: 32k / 48k / 64k Additive Glowing Particles
+            // Pass 3: Multi-Shell Additive Glowing Particles (32k -> 256k total particles)
             GLES20.glEnable(GLES20.GL_BLEND)
             GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
             GLES20.glDepthMask(false)
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.rotateM(modelMatrix, 0, -angle * 0.45f, 0.15f, 1f, 0.12f)
-            Matrix.multiplyMM(tempMatrix, 0, viewMatrix, 0, modelMatrix, 0)
-            Matrix.multiplyMM(mvpMatrix, 0, projMatrix, 0, tempMatrix, 0)
-
             GLES20.glUseProgram(particleProgram)
             val pMvp = GLES20.glGetUniformLocation(particleProgram, "uMVP")
             val pPos = GLES20.glGetAttribLocation(particleProgram, "aPos")
             val pCol = GLES20.glGetAttribLocation(particleProgram, "aColor")
-
-            GLES20.glUniformMatrix4fv(pMvp, 1, false, mvpMatrix, 0)
             GLES20.glEnableVertexAttribArray(pPos)
             GLES20.glVertexAttribPointer(pPos, 3, GLES20.GL_FLOAT, false, 0, particlePositions)
             GLES20.glEnableVertexAttribArray(pCol)
             GLES20.glVertexAttribPointer(pCol, 4, GLES20.GL_FLOAT, false, 0, particleColors)
-            GLES20.glDrawArrays(GLES20.GL_POINTS, 0, particleCount)
+            for (pPass in 0 until spec.particlePasses) {
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.rotateM(modelMatrix, 0, -angle * (0.45f + pPass * 0.22f) + pPass * 47f, 0.15f + pPass * 0.12f, 1f, 0.12f)
+                Matrix.multiplyMM(tempMatrix, 0, viewMatrix, 0, modelMatrix, 0)
+                Matrix.multiplyMM(mvpMatrix, 0, projMatrix, 0, tempMatrix, 0)
+                GLES20.glUniformMatrix4fv(pMvp, 1, false, mvpMatrix, 0)
+                GLES20.glDrawArrays(GLES20.GL_POINTS, 0, particleCount)
+            }
             GLES20.glDisableVertexAttribArray(pPos)
             GLES20.glDisableVertexAttribArray(pCol)
             GLES20.glDepthMask(true)
