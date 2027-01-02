@@ -82,9 +82,14 @@ import com.infodev.ui.theme.VioletAccent
 @Composable
 fun rememberAppIconBitmap(packageName: String): ImageBitmap? {
     val context = LocalContext.current
-    var iconBmp by remember(packageName) { mutableStateOf<ImageBitmap?>(null) }
+    var iconBmp by remember(packageName) { mutableStateOf(GameArtCache.getCachedIcon(packageName)) }
     LaunchedEffect(packageName) {
-        iconBmp = GameArtCache.loadAppIcon(context, packageName, 144)
+        if (iconBmp == null) {
+            Thread {
+                val loaded = GameArtCache.loadAppIcon(context, packageName, 144)
+                Handler(Looper.getMainLooper()).post { iconBmp = loaded }
+            }.start()
+        }
     }
     return iconBmp
 }

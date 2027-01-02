@@ -20,8 +20,10 @@ import kotlin.math.max
 import org.json.JSONObject
 
 object GameArtCache {
-    private val iconCache = LruCache<String, ImageBitmap>(48)
+    private val iconCache = LruCache<String, ImageBitmap>(180)
     private val bgCache = LruCache<String, ImageBitmap>(32)
+
+    fun getCachedIcon(pkg: String): ImageBitmap? = iconCache.get(pkg)
 
     private fun bgDir(context: Context): File {
         val dir = File(context.filesDir, "game_bgs")
@@ -254,7 +256,7 @@ object GameArtCache {
                 connectTimeout = 6000
                 readTimeout = 7000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "InfoDev/1.0.1")
+                setRequestProperty("User-Agent", "InfoDev/1.0.2")
             }
             if (conn.responseCode !in 200..299) {
                 conn.disconnect()

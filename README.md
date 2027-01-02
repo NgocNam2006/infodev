@@ -1,4 +1,4 @@
-# InfoDev — Thông tin thiết bị (`v1.0.1`)
+# InfoDev — Thông tin thiết bị (`v1.0.2`)
 
 **InfoDev** (`com.infodev`) là ứng dụng Android Native viết bằng **Kotlin**, **Jetpack Compose (Material 3)** và **Jetpack Glance**, sử dụng ngôn ngữ thiết kế **Dark Bento 2.0** với Theme AMOLED & song ngữ VI/EN để giám sát phần cứng, kiểm tra ROM Mod/Stock + Bootloader TEE, Inspector Máy cũ 7 bước, Stress Test, Game Space 1.0 và **10 Widget màn hình chính**.
 

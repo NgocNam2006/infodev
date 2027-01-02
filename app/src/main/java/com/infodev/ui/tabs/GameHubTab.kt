@@ -269,18 +269,63 @@ fun GameHubTab(state: DeviceDashboardState) {
     // Dialog: App Picker
     if (showAppPicker) {
         var filterGameOnly by remember { mutableStateOf(gameOnlyApps.isNotEmpty()) }
-        val displayedApps = if (filterGameOnly && gameOnlyApps.isNotEmpty()) gameOnlyApps else userApps
+        var pickerQuery by remember { mutableStateOf("") }
+        val baseList = if (filterGameOnly && gameOnlyApps.isNotEmpty()) gameOnlyApps else userApps
+        val displayedApps = remember(baseList, pickerQuery) {
+            val q = pickerQuery.trim()
+            if (q.isEmpty()) baseList
+            else baseList.filter {
+                it.name.contains(q, ignoreCase = true) ||
+                    it.packageName.contains(q, ignoreCase = true)
+            }
+        }
         Dialog(onDismissRequest = { showAppPicker = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(520.dp)
+                    .height(540.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .background(BentoCardBg)
                     .padding(16.dp)
             ) {
-                Text("Chọn danh sách Game", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("Tự nhận diện theo CATEGORY_GAME (${gameOnlyApps.size} game).", color = TextSecondary, fontSize = 12.sp)
+                Text("Chọn danh sách Game", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text("Tự nhận diện theo CATEGORY_GAME (${gameOnlyApps.size} game).", color = TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(ObsidianBg)
+                        .border(1.dp, CyanAccent.copy(alpha = 0.22f), RoundedCornerShape(11.dp))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Outlined.Search, contentDescription = null, tint = CyanAccent, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (pickerQuery.isEmpty()) {
+                            Text("Tìm tên game / app hoặc package...", color = TextSecondary.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        BasicTextField(
+                            value = pickerQuery,
+                            onValueChange = { pickerQuery = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = TextPrimary, fontSize = 12.5.sp),
+                            cursorBrush = SolidColor(CyanAccent),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (pickerQuery.isNotEmpty()) {
+                        Icon(
+                            Icons.Outlined.Close,
+                            contentDescription = "Xóa",
+                            tint = TextSecondary,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clickable { pickerQuery = "" }
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(
@@ -324,6 +369,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                 LazyColumn(modifier = Modifier.weight(1f)) {
                     items(displayedApps, key = { it.packageName }) { app ->
                         val checked = suiteCfg.gamePackages.contains(app.packageName)
+                        val iconBmp = rememberAppIconBitmap(app.packageName)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -341,6 +387,26 @@ fun GameHubTab(state: DeviceDashboardState) {
                                 onCheckedChange = null,
                                 colors = CheckboxDefaults.colors(checkedColor = EmeraldAccent)
                             )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(BentoCardAlt),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (iconBmp != null) {
+                                    Image(
+                                        bitmap = iconBmp,
+                                        contentDescription = app.name,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clip(RoundedCornerShape(9.dp))
+                                    )
+                                } else {
+                                    Icon(Icons.Outlined.SportsEsports, contentDescription = null, tint = CyanAccent, modifier = Modifier.size(18.dp))
+                                }
+                            }
                             Spacer(modifier = Modifier.width(8.dp))
                             Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
                                 Text(app.name, color = TextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,8 +24,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Android
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -48,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.infodev.model.AppCounts
 import com.infodev.model.InstalledAppInfo
 import com.infodev.ui.components.ChipTag
+import com.infodev.ui.components.rememberAppIconBitmap
 import com.infodev.ui.theme.BentoBorder
 import com.infodev.ui.theme.BentoCardAlt
 import com.infodev.ui.theme.BentoCardBg
@@ -83,8 +87,15 @@ fun AppsTab(apps: List<InstalledAppInfo>, counts: AppCounts) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Tìm tên ứng dụng hoặc package...", color = TextSecondary, fontSize = 13.sp) },
+                placeholder = { Text("Tìm tên ứng dụng hoặc package...", color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = CyanAccent) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Xóa tìm kiếm", tint = TextSecondary)
+                        }
+                    }
+                },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -136,6 +147,7 @@ fun AppsTab(apps: List<InstalledAppInfo>, counts: AppCounts) {
 
         items(filtered, key = { it.packageName }) { app ->
             val accent = if (app.isSystemApp) VioletAccent else EmeraldAccent
+            val iconBmp = rememberAppIconBitmap(app.packageName)
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -155,12 +167,22 @@ fun AppsTab(apps: List<InstalledAppInfo>, counts: AppCounts) {
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(accent.copy(alpha = 0.14f)),
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(if (iconBmp != null) BentoCardAlt else accent.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Outlined.Android, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+                        if (iconBmp != null) {
+                            Image(
+                                bitmap = iconBmp,
+                                contentDescription = app.name,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(11.dp))
+                            )
+                        } else {
+                            Icon(Icons.Outlined.Android, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+                        }
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -187,7 +209,9 @@ fun AppsTab(apps: List<InstalledAppInfo>, counts: AppCounts) {
                                 text = "v${app.versionName} • ${String.format("%.1f MB", app.sizeMb)}",
                                 color = TextSecondary,
                                 fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
