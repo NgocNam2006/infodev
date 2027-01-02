@@ -502,6 +502,7 @@ class GameSpaceOverlayService : Service() {
         handlePillRef = null
         val appCtx = applicationContext
         VisualStyleOverlayHelper.clear(appCtx)
+        EdgeTouchGuardHelper.clear(appCtx)
         Thread {
             GameSpaceRestoreManager.restoreAll(appCtx)
         }.start()

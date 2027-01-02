@@ -2,7 +2,9 @@ package com.infodev
 
 import com.infodev.data.GameProfileManager
 import com.infodev.data.PerGameProfile
+import com.infodev.service.EdgeTouchGuardHelper
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class GameProfilePresetTest {
@@ -44,5 +46,9 @@ class GameProfilePresetTest {
         assertEquals(1, p.touchTrackingLevel)
         assertEquals(1, p.touchAntiJitterLevel)
         assertEquals(1, p.edgeRejectLevel)
+        assertFalse(p.rootTouchBoostEnabled)
+        assertEquals(12, EdgeTouchGuardHelper.edgeGuardWidthDp(0))
+        assertEquals(22, EdgeTouchGuardHelper.edgeGuardWidthDp(1))
+        assertEquals(34, EdgeTouchGuardHelper.edgeGuardWidthDp(2))
     }
 }

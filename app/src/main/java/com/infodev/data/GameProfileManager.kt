@@ -4,6 +4,7 @@ import android.app.usage.StorageStatsManager
 import android.content.Context
 import android.os.Build
 import android.os.storage.StorageManager
+import com.infodev.service.EdgeTouchGuardHelper
 import com.infodev.service.VisualStyleOverlayHelper
 import org.json.JSONObject
 import java.io.File
@@ -49,7 +50,8 @@ data class PerGameProfile(
     val touchAntiJitterEnabled: Boolean = false,
     val touchAntiJitterLevel: Int = 1, // 0: Thấp, 1: Trung bình, 2: Cao
     val edgeRejectEnabled: Boolean = false,
-    val edgeRejectLevel: Int = 1 // 0: Nhỏ, 1: Trung bình, 2: Lớn
+    val edgeRejectLevel: Int = 1, // 0: Nhỏ (12dp), 1: Vừa (22dp), 2: Lớn (34dp)
+    val rootTouchBoostEnabled: Boolean = false // Root kernel touch sample-rate / game mode
 )
 
 data class AppStorageBreakdown(
@@ -125,7 +127,8 @@ object GameProfileManager {
                     touchAntiJitterEnabled = o.optBoolean("touchAntiJitterEnabled", false),
                     touchAntiJitterLevel = o.optInt("touchAntiJitterLevel", 1).coerceIn(0, 2),
                     edgeRejectEnabled = o.optBoolean("edgeRejectEnabled", false),
-                    edgeRejectLevel = o.optInt("edgeRejectLevel", 1).coerceIn(0, 2)
+                    edgeRejectLevel = o.optInt("edgeRejectLevel", 1).coerceIn(0, 2),
+                    rootTouchBoostEnabled = o.optBoolean("rootTouchBoostEnabled", false)
                 )
             }
         }
@@ -174,6 +177,7 @@ object GameProfileManager {
                 put("touchAntiJitterLevel", p.touchAntiJitterLevel.coerceIn(0, 2))
                 put("edgeRejectEnabled", p.edgeRejectEnabled)
                 put("edgeRejectLevel", p.edgeRejectLevel.coerceIn(0, 2))
+                put("rootTouchBoostEnabled", p.rootTouchBoostEnabled)
             })
         }
         context.getSharedPreferences(PREF_PROFILES, Context.MODE_PRIVATE)
@@ -226,6 +230,13 @@ object GameProfileManager {
             }
         } else {
             VisualStyleOverlayHelper.clear(context)
+        }
+
+        // Physical palm-rejection edge overlay works on EVERY device (with or without Shizuku/Root)
+        if (profile.edgeRejectEnabled) {
+            EdgeTouchGuardHelper.applyGuard(context, profile.edgeRejectLevel, previewVisible = false)
+        } else {
+            EdgeTouchGuardHelper.clear(context)
         }
 
         val hasElev = ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()
@@ -287,7 +298,7 @@ object GameProfileManager {
                 }
             }
 
-            // Real touch tracking / anti-jitter / edge reject tuning
+            // Real touch feedback / edge Back gesture / mouse pointer tuning
             if (profile.touchTrackingEnabled || profile.touchAntiJitterEnabled || profile.edgeRejectEnabled) {
                 if (ShizukuHelper.applyTouchTuningElevated(
                         profile.touchTrackingEnabled,
@@ -303,6 +314,12 @@ object GameProfileManager {
             } else if (profile.touchBoost) {
                 ShizukuHelper.setTouchAndEdgeProtection(true)
                 restoreSp.putBoolean("changedTouch", true)
+            }
+
+            if (profile.rootTouchBoostEnabled && hasRoot) {
+                if (ShizukuHelper.setRootKernelTouchBoost(true)) {
+                    restoreSp.putBoolean("changedRootTouch", true)
+                }
             }
 
             if (profile.disableAnimations) {
@@ -334,6 +351,7 @@ object GameProfileManager {
 
     fun restoreAfterGame(context: Context) {
         VisualStyleOverlayHelper.clear(context)
+        EdgeTouchGuardHelper.clear(context)
         val sp = context.getSharedPreferences(PREF_RESTORE, Context.MODE_PRIVATE)
         if (!sp.getBoolean("active", false)) return
         val pkg = sp.getString("pkg", "").orEmpty()
@@ -368,6 +386,9 @@ object GameProfileManager {
             }
             if (sp.getBoolean("changedTouchTuning", false)) {
                 ShizukuHelper.restoreTouchTuningElevated(vtSnapMap)
+            }
+            if (sp.getBoolean("changedRootTouch", false)) {
+                ShizukuHelper.setRootKernelTouchBoost(false)
             }
             if (sp.getBoolean("changedHz", false)) ShizukuHelper.setPeakRefreshRate(0)
             if (sp.getBoolean("changedAnim", false)) ShizukuHelper.setAnimationScale("1")

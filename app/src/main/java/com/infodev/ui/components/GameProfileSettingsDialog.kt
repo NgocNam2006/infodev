@@ -83,6 +83,7 @@ import com.infodev.data.GameProfileManager
 import com.infodev.data.PerGameProfile
 import com.infodev.data.ShizukuHelper
 import com.infodev.data.SystemProManager
+import com.infodev.service.EdgeTouchGuardHelper
 import com.infodev.service.VisualStyleOverlayHelper
 import com.infodev.ui.theme.AmberAccent
 import com.infodev.ui.theme.BentoCardAlt
@@ -540,35 +541,63 @@ fun GameProfileSettingsDialog(
                                 }
 
                                 // =========================================
-                                // TAB 2: CẢM ỨNG (3 Stepper Cards)
+                                // TAB 2: CẢM ỨNG (100% Real-Effect Controls)
                                 // =========================================
                                 2 -> {
                                     TouchStepperCard(
-                                        title = "Theo dõi cử chỉ",
-                                        subtitle = "Phạm vi theo dõi cử chỉ: cao để bám sát hơn, thấp để chuyển động mượt hơn.",
+                                        title = "Chặn chạm vô tình 2 cạnh [Chuẩn + Shizuku]",
+                                        subtitle = "Dựng dải chắn chạm vật lý vô hình ở 2 mép màn hình (12 / 22 / 34 dp) + thu hẹp vuốt Back. Chạm mức để xem trước vùng chặn.",
+                                        checked = prof.edgeRejectEnabled,
+                                        level = prof.edgeRejectLevel,
+                                        labels = listOf("Nhỏ (12dp)", "Vừa (22dp)", "Lớn (34dp)"),
+                                        onCheckedChange = { enabled ->
+                                            prof = prof.copy(edgeRejectEnabled = enabled)
+                                            if (enabled) {
+                                                EdgeTouchGuardHelper.applyGuard(context, prof.edgeRejectLevel, previewVisible = true)
+                                                Handler(Looper.getMainLooper()).postDelayed({
+                                                    EdgeTouchGuardHelper.clear(context)
+                                                }, 1300L)
+                                            } else {
+                                                EdgeTouchGuardHelper.clear(context)
+                                            }
+                                        },
+                                        onLevelChange = { lvl ->
+                                            prof = prof.copy(edgeRejectLevel = lvl)
+                                            EdgeTouchGuardHelper.applyGuard(context, lvl, previewVisible = true)
+                                            Handler(Looper.getMainLooper()).postDelayed({
+                                                EdgeTouchGuardHelper.clear(context)
+                                            }, 1300L)
+                                        }
+                                    )
+                                    TouchStepperCard(
+                                        title = "Phản hồi chạm & Thời gian nhấn [Shizuku]",
+                                        subtitle = "Chỉnh ngưỡng nhấn giữ / đa chạm (200 / 300 / 450 ms) và tắt rung/âm thanh chạm khi chơi để giảm độ trễ thao tác.",
+                                        checked = prof.touchAntiJitterEnabled,
+                                        level = prof.touchAntiJitterLevel,
+                                        labels = listOf("200ms", "300ms", "450ms"),
+                                        onCheckedChange = { prof = prof.copy(touchAntiJitterEnabled = it) },
+                                        onLevelChange = { prof = prof.copy(touchAntiJitterLevel = it) }
+                                    )
+                                    StudioSwitchCard(
+                                        title = if (hasRoot) "Tăng quét cảm ứng Kernel [Root]" else "Tăng quét cảm ứng Kernel [Root 🔒]",
+                                        subtitle = "Ghi trực tiếp node driver cảm ứng (bump_sample_rate / game_switch_enable). Chỉ hoạt động trên máy đã Root (su uid=0).",
+                                        checked = hasRoot && prof.rootTouchBoostEnabled,
+                                        onCheckedChange = { next ->
+                                            if (!hasRoot) {
+                                                Toast.makeText(context, "Tính năng ghi node Kernel Touch yêu cầu quyền Root (su uid=0)", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                prof = prof.copy(rootTouchBoostEnabled = next)
+                                            }
+                                        }
+                                    )
+                                    TouchStepperCard(
+                                        title = "Tốc độ con trỏ (Chuột / Touchpad) [Shizuku]",
+                                        subtitle = "Chỉ tác động đến chuột Bluetooth/OTG hoặc bàn di chuột — không đổi độ nhạy cảm ứng ngón tay.",
                                         checked = prof.touchTrackingEnabled,
                                         level = prof.touchTrackingLevel,
                                         labels = listOf("Thấp", "Trung bình", "Cao"),
                                         onCheckedChange = { prof = prof.copy(touchTrackingEnabled = it) },
                                         onLevelChange = { prof = prof.copy(touchTrackingLevel = it) }
-                                    )
-                                    TouchStepperCard(
-                                        title = "Thuật toán chống rung",
-                                        subtitle = "Giảm rung giật khi chạm/vuốt và tăng độ ổn định điều khiển.",
-                                        checked = prof.touchAntiJitterEnabled,
-                                        level = prof.touchAntiJitterLevel,
-                                        labels = listOf("Thấp", "Trung bình", "Cao"),
-                                        onCheckedChange = { prof = prof.copy(touchAntiJitterEnabled = it) },
-                                        onLevelChange = { prof = prof.copy(touchAntiJitterLevel = it) }
-                                    )
-                                    TouchStepperCard(
-                                        title = "Bỏ qua chạm vô tình trên các cạnh",
-                                        subtitle = "Tùy chỉnh phạm vi chống chạm nhầm để giảm chạm nhầm khi cầm máy.",
-                                        checked = prof.edgeRejectEnabled,
-                                        level = prof.edgeRejectLevel,
-                                        labels = listOf("Nhỏ", "Trung bình", "Lớn"),
-                                        onCheckedChange = { prof = prof.copy(edgeRejectEnabled = it) },
-                                        onLevelChange = { prof = prof.copy(edgeRejectLevel = it) }
                                     )
                                 }
 

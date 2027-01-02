@@ -122,6 +122,7 @@ class AutoGameWatcherService : Service() {
                                 GameProfileManager.restoreAfterGame(this@AutoGameWatcherService)
                                 GameSpaceRestoreManager.restoreAll(this@AutoGameWatcherService)
                                 VisualStyleOverlayHelper.clear(this@AutoGameWatcherService)
+                                EdgeTouchGuardHelper.clear(this@AutoGameWatcherService)
                                 if (GameSessionManager.isRecording) {
                                     val saved = GameSessionManager.stopAndSave(this@AutoGameWatcherService)
                                     if (saved != null) {

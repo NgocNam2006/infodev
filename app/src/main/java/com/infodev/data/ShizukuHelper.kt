@@ -1531,6 +1531,9 @@ object ShizukuHelper {
             "echo screen_color_level=\$(settings get system screen_color_level 2>/dev/null); " +
             "echo pointer_speed=\$(settings get system pointer_speed 2>/dev/null); " +
             "echo long_press_timeout=\$(settings get secure long_press_timeout 2>/dev/null); " +
+            "echo multi_press_timeout=\$(settings get secure multi_press_timeout 2>/dev/null); " +
+            "echo haptic_feedback_enabled=\$(settings get system haptic_feedback_enabled 2>/dev/null); " +
+            "echo sound_effects_enabled=\$(settings get system sound_effects_enabled 2>/dev/null); " +
             "echo back_left=\$(settings get secure back_gesture_inset_scale_left 2>/dev/null); " +
             "echo back_right=\$(settings get secure back_gesture_inset_scale_right 2>/dev/null)"
         val out = runElevatedCommand(script) ?: return emptyMap()
@@ -1579,30 +1582,33 @@ object ShizukuHelper {
     }
 
     fun applyTouchTuningElevated(
-        trackingEnabled: Boolean,
-        trackingLevel: Int,
-        antiJitterEnabled: Boolean,
-        antiJitterLevel: Int,
+        mousePointerEnabled: Boolean,
+        mousePointerLevel: Int,
+        touchResponseEnabled: Boolean,
+        touchResponseLevel: Int,
         edgeEnabled: Boolean,
         edgeLevel: Int
     ): Boolean {
         if (!hasPermission() && !hasVerifiedRootAccess()) return false
         val sb = StringBuilder()
-        if (trackingEnabled) {
-            val speed = when (trackingLevel.coerceIn(0, 2)) {
+        if (mousePointerEnabled) {
+            val speed = when (mousePointerLevel.coerceIn(0, 2)) {
                 0 -> -2
                 1 -> 2
                 else -> 6
             }
             sb.append("settings put system pointer_speed $speed >/dev/null 2>&1; ")
         }
-        if (antiJitterEnabled) {
-            val timeoutMs = when (antiJitterLevel.coerceIn(0, 2)) {
-                0 -> 250
-                1 -> 350
-                else -> 480
+        if (touchResponseEnabled) {
+            val timeoutMs = when (touchResponseLevel.coerceIn(0, 2)) {
+                0 -> 200
+                1 -> 300
+                else -> 450
             }
             sb.append("settings put secure long_press_timeout $timeoutMs >/dev/null 2>&1; ")
+            sb.append("settings put secure multi_press_timeout $timeoutMs >/dev/null 2>&1; ")
+            sb.append("settings put system haptic_feedback_enabled 0 >/dev/null 2>&1; ")
+            sb.append("settings put system sound_effects_enabled 0 >/dev/null 2>&1; ")
         }
         if (edgeEnabled) {
             val scale = when (edgeLevel.coerceIn(0, 2)) {
@@ -1622,7 +1628,25 @@ object ShizukuHelper {
         if (!hasPermission() && !hasVerifiedRootAccess()) return
         if (snap.containsKey("pointer_speed")) restoreSettingValue("system", "pointer_speed", snap["pointer_speed"])
         if (snap.containsKey("long_press_timeout")) restoreSettingValue("secure", "long_press_timeout", snap["long_press_timeout"])
+        if (snap.containsKey("multi_press_timeout")) restoreSettingValue("secure", "multi_press_timeout", snap["multi_press_timeout"])
+        if (snap.containsKey("haptic_feedback_enabled")) restoreSettingValue("system", "haptic_feedback_enabled", snap["haptic_feedback_enabled"])
+        if (snap.containsKey("sound_effects_enabled")) restoreSettingValue("system", "sound_effects_enabled", snap["sound_effects_enabled"])
         if (snap.containsKey("back_left")) restoreSettingValue("secure", "back_gesture_inset_scale_left", snap["back_left"])
         if (snap.containsKey("back_right")) restoreSettingValue("secure", "back_gesture_inset_scale_right", snap["back_right"])
+    }
+
+    fun setRootKernelTouchBoost(enable: Boolean): Boolean {
+        if (!hasVerifiedRootAccess()) return false
+        val v = if (enable) "1" else "0"
+        val cmd =
+            "WROTE=0; " +
+            "for p in " +
+            "/sys/class/touch/touch_dev/bump_sample_rate " +
+            "/sys/devices/virtual/touch/touch_dev/bump_sample_rate " +
+            "/proc/touchpanel/game_switch_enable " +
+            "/sys/devices/platform/goodix_ts.0/game_mode; do " +
+            "  if [ -w \"\$p\" ]; then echo $v > \"\$p\" 2>/dev/null && WROTE=1; fi; " +
+            "done; echo WROTE=\$WROTE"
+        return runRootOnlyCommand(cmd)?.contains("WROTE=1") == true
     }
 }

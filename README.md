@@ -1,4 +1,4 @@
-# InfoDev — Thông tin thiết bị (`v1.3.4`)
+# InfoDev — Thông tin thiết bị (`v1.3.4.1`)
 
 **InfoDev** (`com.infodev`) là ứng dụng Android Native viết bằng **Kotlin**, **Jetpack Compose (Material 3)** và **Jetpack Glance**, sử dụng ngôn ngữ thiết kế **Bento 3.0** (`Bento 3.0 / Glassmorphism / Cyber Dot-Matrix`), hỗ trợ **Tối / Sáng / Hệ thống / Material You (Monet)**, **Floating Bottom Bar**, **Bản đồ nhiệt độ**, **Biểu đồ tương tác chạm-kéo** và **10 Widget màn hình chính**.
 
