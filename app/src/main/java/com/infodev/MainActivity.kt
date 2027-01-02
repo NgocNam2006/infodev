@@ -302,7 +302,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                             ) {
                                 Text(
-                                    text = "v1.3.4.3",
+                                    text = "v1.3.4.4",
                                     color = EmeraldAccent,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
@@ -433,27 +433,59 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                     Text(
                                         text = navItems.getOrNull(selectedTab)?.topBarTitle ?: "InfoDev",
                                         color = TextPrimary,
-                                        fontSize = 17.sp,
+                                        fontSize = 16.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        maxLines = 2,
+                                        maxLines = 1,
+                                        softWrap = false,
                                         modifier = Modifier.weight(1f, fill = false)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = EmeraldAccent.copy(alpha = 0.14f),
-                                        border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
-                                    ) {
-                                        Text(
-                                            text = "v1.3.4.3",
-                                            color = EmeraldAccent,
-                                            fontSize = 10.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                                        )
+                                    if (otaRelease?.isUpdateAvailable == true) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = EmeraldAccent.copy(alpha = 0.18f),
+                                            border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.55f)),
+                                            modifier = Modifier.clickable { showOtaDialog = true }
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.SystemUpdate,
+                                                    contentDescription = "OTA Update",
+                                                    tint = EmeraldAccent,
+                                                    modifier = Modifier.size(11.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(3.dp))
+                                                Text(
+                                                    text = otaRelease!!.tagName,
+                                                    color = EmeraldAccent,
+                                                    fontSize = 10.sp,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = EmeraldAccent.copy(alpha = 0.14f),
+                                            border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
+                                        ) {
+                                            Text(
+                                                text = "v1.3.4.4",
+                                                color = EmeraldAccent,
+                                                fontSize = 10.sp,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                            )
+                                        }
                                     }
                                 }
                                 AnimatedVisibility(
@@ -475,38 +507,8 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            if (otaRelease?.isUpdateAvailable == true) {
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = EmeraldAccent.copy(alpha = 0.16f),
-                                    border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.5f)),
-                                    modifier = Modifier.clickable { showOtaDialog = true }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.SystemUpdate,
-                                            contentDescription = "OTA Update",
-                                            tint = EmeraldAccent,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = otaRelease!!.tagName,
-                                            color = EmeraldAccent,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            fontFamily = FontFamily.Monospace,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                    }
-                                }
-                            }
                             IconButton(
                                 onClick = { ReportExporter.shareReport(context, state) },
                                 modifier = Modifier.size(34.dp)

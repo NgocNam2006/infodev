@@ -222,7 +222,7 @@ private fun parseInlineMarkdown(text: String) = buildAnnotatedString {
             val end = text.indexOf("**", i + 2)
             if (end != -1) {
                 withStyle(SpanStyle(color = TextPrimary, fontWeight = FontWeight.Bold)) {
-                    append(text.substring(i + 2, end))
+                    append(text.substring(i + 2, end).replace("`", ""))
                 }
                 i = end + 2
                 continue

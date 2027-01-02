@@ -113,6 +113,7 @@ async function loadReleases() {
 
     const latest = releases.find((r) => !r.prerelease && !r.draft) || releases[0];
     const latestApk = (latest.assets || []).find((a) => a.name.endsWith('.apk')) || (latest.assets || [])[0];
+    const latestSha = (latest.assets || []).find((a) => a.name.endsWith('.sha256'));
     const totalDownloads = releases.reduce(
       (sum, r) => sum + (r.assets || []).reduce((s, a) => s + (a.download_count || 0), 0),
       0
@@ -160,6 +161,7 @@ async function loadReleases() {
         </div>
         <div class="rel-actions">
           <a href="${esc(latestDlHref)}" class="release-download primary">${esc(latestDlLabel)}</a>
+          ${latestSha ? `<a href="${esc(latestSha.browser_download_url)}" class="release-download" target="_blank" rel="noopener">SHA-256</a>` : ''}
           <a href="${esc(latest.html_url)}" target="_blank" rel="noopener" class="release-download">Xem trên GitHub</a>
         </div>
       </div>

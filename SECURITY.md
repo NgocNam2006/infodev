@@ -6,8 +6,8 @@
 
 | Phiên bản | Trạng thái hỗ trợ |
 | :--- | :--- |
-| `v1.3.x` | Đang hỗ trợ đầy đủ & khuyến nghị (bản mới nhất: `v1.3.4.3`) |
-| `v1.0.x – v1.2.x` | Hỗ trợ giới hạn — Khuyến nghị cập nhật OTA lên `v1.3.4.3` |
+| `v1.3.x` | Đang hỗ trợ đầy đủ & khuyến nghị (bản mới nhất: `v1.3.4.4`) |
+| `v1.0.x – v1.2.x` | Hỗ trợ giới hạn — Khuyến nghị cập nhật OTA lên `v1.3.4.4` |
 | `< v1.0.0` | Ngừng hỗ trợ |
 
 ---
@@ -28,7 +28,7 @@
 3. **Xác thực chuỗi cập nhật OTA (`OtaUpdater`)**:
    - **Whitelist tên miền GitHub chính thức**: Chỉ chấp nhận HTTPS từ `github.com`, `api.github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` và kiểm tra lại ở **từng bước chuyển hướng (tối đa 4 redirect)**, chặn URL chứa thông tin xác thực (`user:pass@`).
    - **Chống Path Traversal & Giới hạn dung lượng**: Làm sạch tên tệp `.apk` trước khi lưu vào thư mục `cache/ota/`, xác minh `canonicalPath` và giới hạn kích thước tải xuống tối đa **150 MB**.
-   - **Đối chiếu gói & chữ ký số SHA-256 trước khi cài đặt**: Xác minh `packageName == "com.infodev"` và so khớp chứng chỉ **SHA-256** của APK tải về với ứng dụng InfoDev đang cài. Nếu sai lệch chữ ký, tệp bị xóa ngay lập tức và chặn cài đặt.
+   - **Đối chiếu gói & mã băm `.apk.sha256` trước khi cài đặt**: Tự động tải tệp `.sha256` kèm theo bản phát hành trên GitHub Releases (nếu có), kiểm tra khớp đúng mã **SHA-256** của tệp APK tải về và xác minh `packageName == "com.infodev"`. Nếu sai lệch SHA-256 hoặc hỏng gói, tệp bị xóa ngay lập tức và chặn cài đặt. *(Bảo vệ chữ ký số liên tục giữa các bản cập nhật do Android PackageInstaller đảm nhiệm khi đã cấu hình keystore cố định `KEYSTORE_BASE64`.)*
 4. **Chống SSRF & OOM khi tải ảnh nền Game Hub (`GameArtCache`)**:
    - Chỉ chấp nhận liên kết **HTTPS công khai**; chặn toàn bộ `http://`, `localhost`, `*.local`, `*.localhost`, `*.internal`, IP nội bộ/loopback/link-local (`127.*`, `10.*`, `192.168.*`, `172.16.*–172.31.*`, `169.254.*`, `0.*`, IPv6 `::1`, `::`, `fe80:*`, `fc*`, `fd*`) và IPv4 dạng số nguyên không dấu chấm ở mọi bước chuyển hướng (tối đa 3 hop).
    - Giới hạn dung lượng đọc ảnh tối đa **8 MB** để tránh tràn bộ nhớ (OOM).

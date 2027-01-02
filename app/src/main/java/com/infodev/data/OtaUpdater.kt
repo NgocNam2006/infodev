@@ -28,13 +28,15 @@ data class OtaReleaseInfo(
     val apkName: String,
     val apkSizeBytes: Long,
     val publishedAt: String,
-    val isUpdateAvailable: Boolean
+    val isUpdateAvailable: Boolean,
+    val sha256Url: String = ""
 )
 
 object OtaUpdater {
 
     private const val RELEASES_API = "https://api.github.com/repos/NgocNam2006/infodev/releases"
     private const val MAX_APK_BYTES = 150L * 1024L * 1024L
+    private const val MAX_SHA256_BYTES = 4096
     private const val MAX_REDIRECTS = 4
     private val TRUSTED_OTA_HOSTS = setOf(
         "github.com",
@@ -65,6 +67,10 @@ object OtaUpdater {
         val fallbackTag = tagName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "latest" }
         val resolved = if (base.isBlank()) "InfoDev-$fallbackTag" else base
         return if (resolved.endsWith(".apk", ignoreCase = true)) resolved else "$resolved.apk"
+    }
+
+    internal fun parseExpectedSha256(content: String): String? {
+        return Regex("\\b([a-fA-F0-9]{64})\\b").find(content)?.groupValues?.get(1)?.lowercase(Locale.US)
     }
 
     fun getCurrentVersionName(context: Context): String {
@@ -111,14 +117,16 @@ object OtaUpdater {
             var apkUrl = ""
             var apkName = ""
             var apkSize = 0L
+            var sha256Url = ""
             for (i in 0 until assets.length()) {
                 val a = assets.getJSONObject(i)
                 val name = a.optString("name", "")
-                if (name.endsWith(".apk", ignoreCase = true)) {
+                if (apkUrl.isEmpty() && name.endsWith(".apk", ignoreCase = true)) {
                     apkUrl = a.optString("browser_download_url", "")
                     apkName = name
                     apkSize = a.optLong("size", 0L)
-                    break
+                } else if (sha256Url.isEmpty() && name.endsWith(".sha256", ignoreCase = true)) {
+                    sha256Url = a.optString("browser_download_url", "")
                 }
             }
 
@@ -131,7 +139,8 @@ object OtaUpdater {
                 apkName = apkName,
                 apkSizeBytes = apkSize,
                 publishedAt = rel.optString("published_at", "").take(10),
-                isUpdateAvailable = compareSemVer(remoteVer, currentVer) > 0
+                isUpdateAvailable = compareSemVer(remoteVer, currentVer) > 0,
+                sha256Url = sha256Url
             )
         }
     }
@@ -156,37 +165,8 @@ object OtaUpdater {
                 throw SecurityException("Tên tệp APK không hợp lệ.")
             }
 
-            var currentUrl = release.apkUrl.trim()
-            var conn: HttpURLConnection? = null
-            var redirects = 0
-            while (true) {
-                if (!isTrustedOtaUrl(currentUrl)) {
-                    throw SecurityException("Chuyển hướng tải OTA tới máy chủ không được tin cậy.")
-                }
-                val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-                    instanceFollowRedirects = false
-                    connectTimeout = 15000
-                    readTimeout = 30000
-                }
-                val code = c.responseCode
-                if (code in listOf(301, 302, 303, 307, 308)) {
-                    val loc = c.getHeaderField("Location").orEmpty().trim()
-                    c.disconnect()
-                    if (loc.isEmpty() || redirects >= MAX_REDIRECTS) {
-                        throw SecurityException("Quá số lần chuyển hướng hoặc thiếu Location khi tải OTA.")
-                    }
-                    currentUrl = URI(currentUrl).resolve(loc).toString()
-                    redirects++
-                    continue
-                }
-                if (code !in 200..299) {
-                    c.disconnect()
-                    throw IllegalStateException("Tải OTA thất bại (HTTP $code).")
-                }
-                conn = c
-                break
-            }
-
+            val conn = openTrustedConnection(release.apkUrl.trim())
+            val digest = MessageDigest.getInstance("SHA-256")
             try {
                 val total = conn.contentLengthLong.takeIf { it > 0 } ?: release.apkSizeBytes
                 if (total > MAX_APK_BYTES) {
@@ -204,6 +184,7 @@ object OtaUpdater {
                             if (downloaded > MAX_APK_BYTES) {
                                 throw SecurityException("Kích thước APK tải về vượt quá giới hạn an toàn 150 MB.")
                             }
+                            digest.update(buf, 0, read)
                             output.write(buf, 0, read)
                             if (total > 0) {
                                 val pct = ((downloaded * 100) / total).toInt().coerceIn(0, 100)
@@ -222,20 +203,78 @@ object OtaUpdater {
                 conn.disconnect()
             }
 
-            verifyApkSignatureMatchesCurrentApp(context, outFile)
+            val actualSha256 = digest.digest().joinToString("") { "%02x".format(it) }
+            if (release.sha256Url.isNotBlank() && isTrustedOtaUrl(release.sha256Url)) {
+                val expectedSha256 = fetchExpectedSha256(release.sha256Url)
+                if (expectedSha256 != null && !expectedSha256.equals(actualSha256, ignoreCase = true)) {
+                    if (outFile.exists()) outFile.delete()
+                    throw SecurityException("Mã SHA-256 của tệp APK không khớp với bản phát hành chính thức! Đã hủy cài đặt.")
+                }
+            }
+
+            verifyDownloadedApkPackage(context, outFile)
             outFile
         }
     }
 
-    private fun verifyApkSignatureMatchesCurrentApp(context: Context, apkFile: File) {
-        val pm = context.packageManager
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            PackageManager.GET_SIGNING_CERTIFICATES
-        } else {
-            @Suppress("DEPRECATION")
-            PackageManager.GET_SIGNATURES
+    private fun openTrustedConnection(initialUrl: String, maxRedirects: Int = MAX_REDIRECTS): HttpURLConnection {
+        var currentUrl = initialUrl.trim()
+        var redirects = 0
+        while (true) {
+            if (!isTrustedOtaUrl(currentUrl)) {
+                throw SecurityException("Chuyển hướng tải OTA tới máy chủ không được tin cậy.")
+            }
+            val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                connectTimeout = 15000
+                readTimeout = 30000
+            }
+            val code = c.responseCode
+            if (code in listOf(301, 302, 303, 307, 308)) {
+                val loc = c.getHeaderField("Location").orEmpty().trim()
+                c.disconnect()
+                if (loc.isEmpty() || redirects >= maxRedirects) {
+                    throw SecurityException("Quá số lần chuyển hướng hoặc thiếu Location khi tải OTA.")
+                }
+                currentUrl = URI(currentUrl).resolve(loc).toString()
+                redirects++
+                continue
+            }
+            if (code !in 200..299) {
+                c.disconnect()
+                throw IllegalStateException("Tải OTA thất bại (HTTP $code).")
+            }
+            return c
         }
-        val archiveInfo = pm.getPackageArchiveInfo(apkFile.absolutePath, flags)
+    }
+
+    private fun fetchExpectedSha256(shaUrl: String): String? {
+        return try {
+            val conn = openTrustedConnection(shaUrl)
+            try {
+                val buf = ByteArray(MAX_SHA256_BYTES)
+                val read = conn.inputStream.use { input ->
+                    var offset = 0
+                    while (offset < buf.size) {
+                        val n = input.read(buf, offset, buf.size - offset)
+                        if (n == -1) break
+                        offset += n
+                    }
+                    offset
+                }
+                val text = String(buf, 0, read.coerceAtLeast(0), Charsets.UTF_8)
+                parseExpectedSha256(text)
+            } finally {
+                conn.disconnect()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun verifyDownloadedApkPackage(context: Context, apkFile: File) {
+        val pm = context.packageManager
+        val archiveInfo = pm.getPackageArchiveInfo(apkFile.absolutePath, 0)
             ?: run {
                 apkFile.delete()
                 throw SecurityException("Tệp APK tải về không hợp lệ hoặc bị hỏng.")
@@ -244,33 +283,6 @@ object OtaUpdater {
             apkFile.delete()
             throw SecurityException("Gói APK không khớp với com.infodev!")
         }
-        val installedHashes = extractSignatureSha256Set(pm.getPackageInfo(context.packageName, flags))
-        val archiveHashes = extractSignatureSha256Set(archiveInfo)
-        if (installedHashes.isNotEmpty() && archiveHashes.isNotEmpty() &&
-            installedHashes.intersect(archiveHashes).isEmpty()
-        ) {
-            apkFile.delete()
-            throw SecurityException("Chữ ký số APK không khớp với InfoDev chính chủ! Đã chặn cài đặt.")
-        }
-    }
-
-    private fun extractSignatureSha256Set(pkgInfo: android.content.pm.PackageInfo): Set<String> {
-        val sigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val signingInfo = pkgInfo.signingInfo ?: return emptySet()
-            if (signingInfo.hasMultipleSigners()) {
-                signingInfo.apkContentsSigners
-            } else {
-                signingInfo.signingCertificateHistory
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            pkgInfo.signatures
-        } ?: return emptySet()
-        val digest = MessageDigest.getInstance("SHA-256")
-        return sigs.mapNotNull { sig ->
-            val bytes = sig?.toByteArray() ?: return@mapNotNull null
-            digest.digest(bytes).joinToString("") { "%02x".format(it) }
-        }.toSet()
     }
 
     fun installApk(context: Context, apkFile: File) {
