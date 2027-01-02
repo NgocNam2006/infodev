@@ -443,6 +443,22 @@ class GameSpaceOverlayService : Service() {
                     }
                 }
             }
+        } else if (reqMode == 0 && perfModeLevel > 0 && !bgExecutor.isShutdown) {
+            bgExecutor.execute {
+                GameSpaceRestoreManager.restoreAll(this@GameSpaceOverlayService)
+                fixedPerfActive = false
+                wifiLowLatActive = false
+                blurDisabled = false
+                handler.post {
+                    triggerModeTransition(0)
+                    updateEdgeHandleVisual()
+                    if (isPanelOpen) {
+                        applyModeThemeUi(1f)
+                        updateModeButtonsUi()
+                        updateTabButtonsUi()
+                    }
+                }
+            }
         }
         return super.onStartCommand(intent, flags, startId)
     }
@@ -485,6 +501,7 @@ class GameSpaceOverlayService : Service() {
         handleView = null
         handlePillRef = null
         val appCtx = applicationContext
+        VisualStyleOverlayHelper.clear(appCtx)
         Thread {
             GameSpaceRestoreManager.restoreAll(appCtx)
         }.start()

@@ -7,6 +7,16 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -106,6 +116,7 @@ import com.infodev.service.FloatingMonitorService
 import com.infodev.service.GameSpaceOverlayService
 import com.infodev.ui.components.BentoCard
 import com.infodev.ui.components.GameBgPickerDialog
+import com.infodev.ui.components.GameProfileSettingsDialog
 import com.infodev.ui.components.GameSpaceBannerCard
 import com.infodev.ui.components.GameSpaceGridCard
 import com.infodev.ui.components.HudLivePreviewBox
@@ -223,8 +234,12 @@ fun GameHubTab(state: DeviceDashboardState) {
             return
         }
         Thread { GameProfileManager.applyProfile(context, prof) }.start()
-        if (suiteCfg.autoGameSpace && !GameSpaceOverlayService.isRunning) {
-            context.startService(Intent(context, GameSpaceOverlayService::class.java))
+        if (suiteCfg.autoGameSpace) {
+            val gsIntent = Intent(context, GameSpaceOverlayService::class.java).apply {
+                putExtra(GameSpaceOverlayService.EXTRA_DEFAULT_MODE, prof.defaultOverlayMode)
+                putExtra(GameSpaceOverlayService.EXTRA_GAME_PKG, game.packageName)
+            }
+            context.startService(gsIntent)
             gameSpaceRunning = true
         }
         if (prof.autoHud && !FloatingMonitorService.isRunning) {
@@ -560,294 +575,25 @@ fun GameHubTab(state: DeviceDashboardState) {
         )
     }
 
-    // Dialog: Per-Game Profile
+    // Dialog: Per-Game Performance Settings Studio (v1.3.4)
     if (editingProfilePkg != null) {
         val pkg = editingProfilePkg!!
-        var prof by remember(pkg) {
-            mutableStateOf(profiles[pkg] ?: GameProfileManager.getProfile(context, pkg))
-        }
-        val sb = storageCache[pkg]
-        var artInfo by remember(pkg) { mutableStateOf<ArtCompileInfo?>(null) }
-        LaunchedEffect(pkg) {
-            Thread {
-                val info = SystemProManager.queryArtCompileStatus(pkg)
-                Handler(Looper.getMainLooper()).post { artInfo = info }
-            }.start()
-        }
-        Dialog(onDismissRequest = { editingProfilePkg = null }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(BentoCardBg)
-                    .padding(16.dp)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Text("Hồ sơ riêng: $editingProfileName", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2)
-                Text(pkg, color = CyanAccent, fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 2)
-                if (sb != null && sb.totalMb > 0) {
-                    Text(
-                        text = String.format("Dung lượng: %.2f GB (APK %.0fMB • Data %.0fMB • Cache %.0fMB)", sb.totalMb / 1024.0, sb.apkMb, sb.dataMb, sb.cacheMb),
-                        color = TextSecondary,
-                        fontSize = 11.sp
-                    )
-                }
-                artInfo?.let { art ->
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = "ART Dexopt (${art.abi}): ${art.status} • ${art.reason}",
-                        color = if (art.status.contains("speed") || art.status.contains("everything")) EmeraldAccent else AmberAccent,
-                        fontSize = 10.5.sp,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 2
-                    )
-                }
-
-                // Quick Background button inside profile too
-                val matchingGame = selectedGames.find { it.packageName == pkg }
-                if (matchingGame != null) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Button(
-                        onClick = { editingBgGame = matchingGame },
-                        colors = ButtonDefaults.buttonColors(containerColor = BentoCardAlt, contentColor = CyanAccent),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Outlined.Image, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Đổi nền thẻ Game (Logo Web / Upload ảnh)", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                Text("Tần số quét màn hình", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(0 to "Auto", 60 to "60Hz", 90 to "90Hz", 120 to "120Hz").forEach { (hz, lbl) ->
-                        val active = prof.refreshRateHz == hz
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (active) CyanAccent.copy(alpha = 0.22f) else BentoCardAlt)
-                                .clickable { prof = prof.copy(refreshRateHz = hz) }
-                                .padding(vertical = 7.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(lbl, color = if (active) CyanAccent else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                Text("Chế độ Không gian game tự động", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val rootOk = rootState.hasRoot
-                    listOf(
-                        Triple(0, "Cân bằng", EmeraldAccent),
-                        Triple(1, "Boost ⚡", AmberAccent),
-                        Triple(2, if (rootOk) "Ultra" else "Ultra 🔒", VioletAccent)
-                    ).forEach { (modeIdx, lbl, accent) ->
-                        val active = prof.defaultOverlayMode == modeIdx
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(
-                                    when {
-                                        modeIdx == 2 && !rootOk -> BentoCardAlt.copy(alpha = 0.55f)
-                                        active -> accent.copy(alpha = 0.24f)
-                                        else -> BentoCardAlt
-                                    }
-                                )
-                                .clickable {
-                                    if (modeIdx == 2 && !rootOk) {
-                                        Toast.makeText(context, "Ultra cần quyền Root (su uid=0)", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        prof = prof.copy(defaultOverlayMode = modeIdx)
-                                    }
-                                }
-                                .padding(vertical = 7.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                lbl,
-                                color = when {
-                                    modeIdx == 2 && !rootOk -> TextSecondary.copy(alpha = 0.5f)
-                                    active -> accent
-                                    else -> TextSecondary
-                                },
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                Text("Game Mode", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("performance" to "Hiệu năng", "standard" to "Cân bằng", "battery" to "Tiết kiệm").forEach { (m, l) ->
-                        val active = prof.gameMode == m
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (active) EmeraldAccent.copy(alpha = 0.22f) else BentoCardAlt)
-                                .clickable { prof = prof.copy(gameMode = m) }
-                                .padding(vertical = 7.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(l, color = if (active) EmeraldAccent else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                Text("Độ phân giải Render (Downscale)", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(1.0f to "100%", 0.85f to "85%", 0.70f to "70%", 0.60f to "60%").forEach { (r, l) ->
-                        val active = kotlin.math.abs(prof.downscaleRatio - r) < 0.02f
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (active) VioletAccent.copy(alpha = 0.22f) else BentoCardAlt)
-                                .clickable { prof = prof.copy(downscaleRatio = r) }
-                                .padding(vertical = 7.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(l, color = if (active) VioletAccent else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                Text("Driver đồ họa [Shizuku]", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("default" to "Mặc định", "prerelease" to "Prerelease", "angle" to "ANGLE").forEach { (d, l) ->
-                        val active = prof.driverMode == d
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (active) CyanAccent.copy(alpha = 0.22f) else BentoCardAlt)
-                                .clickable { prof = prof.copy(driverMode = d) }
-                                .padding(vertical = 7.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(l, color = if (active) CyanAccent else TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                Text("Tối ưu & Tự động (DND/Sáng/Xoay chạy không cần Shizuku)", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(6.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    GameChip("Tắt hiệu ứng 0x", prof.disableAnimations) { prof = prof.copy(disableAnimations = !prof.disableAnimations) }
-                    GameChip("Tắt Blur nền", prof.disableWindowBlurs) { prof = prof.copy(disableWindowBlurs = !prof.disableWindowBlurs) }
-                    GameChip("Fixed Perf", prof.fixedPerformanceMode) { prof = prof.copy(fixedPerformanceMode = !prof.fixedPerformanceMode) }
-                    GameChip("Wi-Fi Low-Latency", prof.wifiLowLatency) { prof = prof.copy(wifiLowLatency = !prof.wifiLowLatency) }
-                    GameChip("Tạm dừng Sync", prof.pauseAutoSync) { prof = prof.copy(pauseAutoSync = !prof.pauseAutoSync) }
-                    GameChip("Khóa xoay", prof.lockRotation) { prof = prof.copy(lockRotation = !prof.lockRotation) }
-                    GameChip("Chạm & Cạnh", prof.touchBoost) { prof = prof.copy(touchBoost = !prof.touchBoost) }
-                    GameChip("DND", prof.enableDnd) { prof = prof.copy(enableDnd = !prof.enableDnd) }
-                    GameChip("Khóa sáng", prof.lockBrightness) { prof = prof.copy(lockBrightness = !prof.lockBrightness) }
-                    GameChip("Hạn chế MXH", prof.restrictSocialApps) { prof = prof.copy(restrictSocialApps = !prof.restrictSocialApps) }
-                    GameChip("Giữ sáng MH", prof.keepScreenOn) { prof = prof.copy(keepScreenOn = !prof.keepScreenOn) }
-                    GameChip("Tâm ngắm ảo", prof.enableCrosshair) { prof = prof.copy(enableCrosshair = !prof.enableCrosshair) }
-                    GameChip("Tự bật HUD", prof.autoHud) { prof = prof.copy(autoHud = !prof.autoHud) }
-                    GameChip("Tự ghi log FPS", prof.autoRecord) { prof = prof.copy(autoRecord = !prof.autoRecord) }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Button(
-                        onClick = {
-                            Toast.makeText(context, "Đang compile speed-profile...", Toast.LENGTH_SHORT).show()
-                            Thread {
-                                val ok = ShizukuHelper.compileGameProfile(pkg, "speed-profile")
-                                Handler(Looper.getMainLooper()).post {
-                                    Toast.makeText(context, if (ok) "Compile speed-profile OK!" else "Cần Shizuku/Root", Toast.LENGTH_SHORT).show()
-                                }
-                            }.start()
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = BentoCardAlt, contentColor = AmberAccent),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Compile Profile", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                    }
-                    Button(
-                        onClick = {
-                            Toast.makeText(context, "Đang compile toàn bộ AOT...", Toast.LENGTH_SHORT).show()
-                            Thread {
-                                val ok = ShizukuHelper.compileGameProfile(pkg, "everything")
-                                Handler(Looper.getMainLooper()).post {
-                                    Toast.makeText(context, if (ok) "Compile Everything AOT OK!" else "Cần Shizuku/Root", Toast.LENGTH_SHORT).show()
-                                }
-                            }.start()
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = BentoCardAlt, contentColor = EmeraldAccent),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Compile Full AOT", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                    }
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Button(
-                    onClick = {
-                        Thread {
-                            val (_, msg) = SystemProManager.clearSingleGameCache(pkg)
-                            val updatedStorage = GameProfileManager.queryAppStorage(context, pkg)
-                            Handler(Looper.getMainLooper()).post {
-                                storageCache = storageCache + (pkg to updatedStorage)
-                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                            }
-                        }.start()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = BentoCardAlt, contentColor = CyanAccent),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Outlined.CleaningServices, contentDescription = null, modifier = Modifier.size(15.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Dọn Cache / Shader Game [Shizuku]", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = { editingProfilePkg = null },
-                        colors = ButtonDefaults.buttonColors(containerColor = BentoCardAlt, contentColor = TextSecondary),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Đóng", maxLines = 1)
-                    }
-                    Button(
-                        onClick = {
-                            GameProfileManager.saveProfile(context, prof)
-                            profiles = GameProfileManager.loadAllProfiles(context)
-                            editingProfilePkg = null
-                            Toast.makeText(context, "Đã lưu hồ sơ $editingProfileName", Toast.LENGTH_SHORT).show()
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldAccent, contentColor = ObsidianBg),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Lưu hồ sơ", fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
-                }
-            }
-        }
+        val initialProf = profiles[pkg] ?: GameProfileManager.getProfile(context, pkg)
+        val matchingGame = selectedGames.find { it.packageName == pkg }
+        GameProfileSettingsDialog(
+            packageName = pkg,
+            gameName = editingProfileName,
+            initialProfile = initialProf,
+            storage = storageCache[pkg],
+            hasRoot = rootState.hasRoot,
+            onOpenBgPicker = matchingGame?.let { g -> { editingBgGame = g } },
+            onStorageUpdated = { upd -> storageCache = storageCache + (pkg to upd) },
+            onSave = { _ ->
+                profiles = GameProfileManager.loadAllProfiles(context)
+                editingProfilePkg = null
+            },
+            onDismiss = { editingProfilePkg = null }
+        )
     }
 
     // Main Game Space Layout (Header + Icon Dock + 4 SubTabs + Tab Content)
@@ -937,8 +683,13 @@ fun GameHubTab(state: DeviceDashboardState) {
                 }
             }
 
-            // Optional expandable Search Bar
-            if (showSearchBar) {
+            // Optional expandable Search Bar (smooth animation)
+            AnimatedVisibility(
+                visible = showSearchBar,
+                enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+                exit = shrinkVertically(tween(180)) + fadeOut(tween(150))
+            ) {
+                Column {
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(
                     modifier = Modifier
@@ -974,6 +725,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                 .clickable { searchQuery = "" }
                         )
                     }
+                }
                 }
             }
 
@@ -1081,18 +833,28 @@ fun GameHubTab(state: DeviceDashboardState) {
                     3 to "Nhật ký"
                 ).forEach { (idx, title) ->
                     val selected = activeSubTab == idx
+                    val pillBg by animateColorAsState(
+                        targetValue = if (selected) CyanAccent.copy(alpha = 0.22f) else Color.Transparent,
+                        animationSpec = tween(220),
+                        label = "subTabBg_$idx"
+                    )
+                    val pillTxt by animateColorAsState(
+                        targetValue = if (selected) CyanAccent else TextSecondary,
+                        animationSpec = tween(220),
+                        label = "subTabTxt_$idx"
+                    )
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(9.dp))
-                            .background(if (selected) CyanAccent.copy(alpha = 0.2f) else Color.Transparent)
+                            .background(pillBg)
                             .clickable { activeSubTab = idx }
                             .padding(vertical = 7.dp, horizontal = 4.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = title,
-                            color = if (selected) CyanAccent else TextSecondary,
+                            color = pillTxt,
                             fontSize = 10.5.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 2,
@@ -1103,15 +865,24 @@ fun GameHubTab(state: DeviceDashboardState) {
             }
         }
 
-        // Sub-tab Content Area
-        LazyColumn(
+        // Sub-tab Content Area (smooth AnimatedContent transition)
+        AnimatedContent(
+            targetState = activeSubTab,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
+            transitionSpec = {
+                val dir = if (targetState >= initialState) 1 else -1
+                (fadeIn(tween(220)) + slideInHorizontally(tween(220)) { dir * it / 16 }) togetherWith fadeOut(tween(150))
+            },
+            label = "gameHubSubTabAnim"
+        ) { tabIdx ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            when (activeSubTab) {
+            when (tabIdx) {
                 // ==========================================
                 // SUBTAB 0: THƯ VIỆN GAME (WIDE BANNER CARDS)
                 // ==========================================
@@ -2873,6 +2644,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                     }
                 }
             }
+        }
         }
     }
 }

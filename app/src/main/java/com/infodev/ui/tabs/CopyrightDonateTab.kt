@@ -408,7 +408,7 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        onClick = { exportBackupLauncher.launch("infodev_backup_v1.3.3.1.json") },
+                        onClick = { exportBackupLauncher.launch("infodev_backup_v1.3.4.json") },
                         colors = ButtonDefaults.buttonColors(containerColor = CyanAccent, contentColor = ObsidianBg),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 9.dp),
                         shape = RoundedCornerShape(10.dp),
@@ -561,7 +561,7 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
 
         // 1. Copyright & Author Card
         item {
-            BentoCard(title = AppPrefs.tr("Bản quyền & Tác giả", "Copyright & Author"), accent = CyanAccent, badge = "v1.3.3.1") {
+            BentoCard(title = AppPrefs.tr("Bản quyền & Tác giả", "Copyright & Author"), accent = CyanAccent, badge = "v1.3.4") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
@@ -581,7 +581,7 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
                 Spacer(modifier = Modifier.height(12.dp))
                 TelemetryRow(AppPrefs.tr("Tác giả", "Author"), "Hồ Ngọc Nam (NgocNam2006)")
                 TelemetryRow("Package ID", "com.infodev")
-                TelemetryRow(AppPrefs.tr("Phiên bản", "Version"), "1.3.3.1 (Compact Single-Row HUD Pill)")
+                TelemetryRow(AppPrefs.tr("Phiên bản", "Version"), "1.3.4 (Game Performance Studio & Visual Styles)")
                 TelemetryRow(AppPrefs.tr("Giấy phép", "License"), "MIT License (App & Web)")
                 TelemetryRow(AppPrefs.tr("Nền tảng", "Stack"), "Kotlin • Jetpack Compose • Glance")
                 TelemetryRow("Website", "ngocnam2006.github.io/infodev", CyanAccent)

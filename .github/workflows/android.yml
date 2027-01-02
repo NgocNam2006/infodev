@@ -55,28 +55,30 @@ jobs:
       - name: Run Unit Tests & Build Signed Release APK
         run: |
           gradle testDebugUnitTest assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v1.3.3.1.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v1.3.4.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v1.3.3.1-apk
-          path: InfoDev-v1.3.3.1.apk
+          name: InfoDev-v1.3.4-apk
+          path: InfoDev-v1.3.4.apk
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v1.3.3.1"
+          name: "InfoDev v1.3.4"
           body: |
-            ### ⚡ InfoDev v1.3.3.1 — HUD chỉ số 1 hàng siêu gọn (Capsule Pill)
-            1. **Thiết kế lại hoàn toàn thành 1 hàng duy nhất, nhỏ gọn vừa mắt**:
-               - Kích thước mảnh (~22–24dp), cỡ chữ mặc định **`9.5sp`** (tùy chỉnh `7.5–13.0sp`), chấm trạng thái `9dp`, biểu đồ mini `38×13dp` có đường nền đứt nét ngay cạnh FPS.
-               - **100% Tiếng Việt / English** (không tiếng Trung): `FPS`, `CPU % °`, `GPU % °`, `RAM %`, `PIN % °`, `SẠC +W / XẢ -W`.
-            2. **Công tắc bật/tắt riêng lẻ cho từng chỉ số**:
-               - Bật/tắt độc lập từng mục (`FPS`, `Biểu đồ FPS`, `% CPU`, `°C CPU`, `% GPU`, `°C GPU`, `% RAM`, `% Pin`, `°C Pin`, `Công suất W`, `Dòng mA`, `Frame Time`, `Mạng KB/s`, `Đồng hồ trận`, `Cảnh báo nhiệt`, `Tâm ngắm ảo`) ngay trong cả tab **Kiểm tra** và **Game Hub**.
-            3. **Xem trước trực tiếp (`HudLivePreviewBox`)** đồng bộ theo thời gian thực với thanh pill thực tế.
-          files: InfoDev-v1.3.3.1.apk
+            ### 🎮 InfoDev v1.3.4 — Cài đặt Hiệu năng Studio, Phong cách hình ảnh thật & Chuyển cảnh mượt
+            1. **Giao diện Cài đặt hồ sơ từng game 2 cột (Hiệu năng / Màn hình / Cảm ứng / Tăng cường / DND / Khởi chạy)**:
+               - Biểu đồ Radar **Ngũ giác động** đổi màu theo chế độ (`Cân bằng` Cyan • `Boost ⚡` Đỏ • `Ultra 🔥` Tím).
+               - 3 chế độ áp dụng đồng bộ cả khi mở game & khôi phục sạch khi thoát.
+            2. **Phong cách hình ảnh có tác dụng thật (`Không / Bão hòa / Sáng / Độ sáng & bão hòa`)**:
+               - Kết hợp `VisualStyleOverlayHelper` (lọc màu + ép độ sáng panel khi chơi) và `screen_optimize_mode` / `display_color_mode` / `cmd color_display set-saturation` — xem trước ngay khi chạm.
+            3. **Cài đặt GPU (5 preset + Radar Tam giác động)** & **Cảm ứng (3 thanh trượt 3 mức: Theo dõi cử chỉ / Chống rung / Bỏ qua chạm cạnh)** áp dụng thật qua `pointer_speed`, `long_press_timeout`, `back_gesture_inset_scale`.
+            4. **Hiệu ứng Game Hub mượt mà** (`AnimatedVisibility`, `animateColorAsState`, `AnimatedContent`) + **sửa 3 lỗi đồng bộ chế độ khi đổi game**.
+            5. Đảm bảo **0** vị trí cắt chữ `...` trên toàn app.
+          files: InfoDev-v1.3.4.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

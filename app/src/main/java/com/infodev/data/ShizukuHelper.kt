@@ -1520,4 +1520,109 @@ object ShizukuHelper {
             true
         }.getOrDefault(false)
     }
+
+    // --- v1.3.4 Visual Style & Touch Tuning (Real System + HyperOS APIs) ---
+
+    fun readVisualAndTouchSnapshot(): Map<String, String> {
+        if (!hasPermission() && !hasVerifiedRootAccess()) return emptyMap()
+        val script =
+            "echo display_color_mode=\$(settings get system display_color_mode 2>/dev/null); " +
+            "echo screen_optimize_mode=\$(settings get system screen_optimize_mode 2>/dev/null); " +
+            "echo screen_color_level=\$(settings get system screen_color_level 2>/dev/null); " +
+            "echo pointer_speed=\$(settings get system pointer_speed 2>/dev/null); " +
+            "echo long_press_timeout=\$(settings get secure long_press_timeout 2>/dev/null); " +
+            "echo back_left=\$(settings get secure back_gesture_inset_scale_left 2>/dev/null); " +
+            "echo back_right=\$(settings get secure back_gesture_inset_scale_right 2>/dev/null)"
+        val out = runElevatedCommand(script) ?: return emptyMap()
+        val map = mutableMapOf<String, String>()
+        out.lines().forEach { line ->
+            val idx = line.indexOf('=')
+            if (idx > 0) {
+                map[line.substring(0, idx).trim()] = line.substring(idx + 1).trim()
+            }
+        }
+        return map
+    }
+
+    fun applyVisualStyleElevated(style: String): Boolean {
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
+        val cmd = when (style) {
+            "saturated" ->
+                "settings put system screen_optimize_mode 1 >/dev/null 2>&1; " +
+                "settings put system display_color_mode 258 >/dev/null 2>&1; " +
+                "cmd color_display set-saturation 100 >/dev/null 2>&1; " +
+                "echo OK"
+            "bright" ->
+                "settings put system screen_optimize_mode 2 >/dev/null 2>&1; " +
+                "settings put system screen_color_level 2 >/dev/null 2>&1; " +
+                "settings put system screen_brightness_mode 0 >/dev/null 2>&1; " +
+                "settings put system screen_brightness 224 >/dev/null 2>&1; " +
+                "echo OK"
+            "bright_saturated" ->
+                "settings put system screen_optimize_mode 1 >/dev/null 2>&1; " +
+                "settings put system display_color_mode 258 >/dev/null 2>&1; " +
+                "cmd color_display set-saturation 100 >/dev/null 2>&1; " +
+                "settings put system screen_brightness_mode 0 >/dev/null 2>&1; " +
+                "settings put system screen_brightness 240 >/dev/null 2>&1; " +
+                "echo OK"
+            else -> return false
+        }
+        return runElevatedCommand(cmd)?.contains("OK") == true
+    }
+
+    fun restoreVisualStyleElevated(snap: Map<String, String>) {
+        if (!hasPermission() && !hasVerifiedRootAccess()) return
+        if (snap.containsKey("display_color_mode")) restoreSettingValue("system", "display_color_mode", snap["display_color_mode"])
+        if (snap.containsKey("screen_optimize_mode")) restoreSettingValue("system", "screen_optimize_mode", snap["screen_optimize_mode"])
+        if (snap.containsKey("screen_color_level")) restoreSettingValue("system", "screen_color_level", snap["screen_color_level"])
+        runElevatedCommand("cmd color_display set-saturation 100 >/dev/null 2>&1")
+    }
+
+    fun applyTouchTuningElevated(
+        trackingEnabled: Boolean,
+        trackingLevel: Int,
+        antiJitterEnabled: Boolean,
+        antiJitterLevel: Int,
+        edgeEnabled: Boolean,
+        edgeLevel: Int
+    ): Boolean {
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
+        val sb = StringBuilder()
+        if (trackingEnabled) {
+            val speed = when (trackingLevel.coerceIn(0, 2)) {
+                0 -> -2
+                1 -> 2
+                else -> 6
+            }
+            sb.append("settings put system pointer_speed $speed >/dev/null 2>&1; ")
+        }
+        if (antiJitterEnabled) {
+            val timeoutMs = when (antiJitterLevel.coerceIn(0, 2)) {
+                0 -> 250
+                1 -> 350
+                else -> 480
+            }
+            sb.append("settings put secure long_press_timeout $timeoutMs >/dev/null 2>&1; ")
+        }
+        if (edgeEnabled) {
+            val scale = when (edgeLevel.coerceIn(0, 2)) {
+                0 -> "0.5"
+                1 -> "0.2"
+                else -> "0.0"
+            }
+            sb.append("settings put secure back_gesture_inset_scale_left $scale >/dev/null 2>&1; ")
+            sb.append("settings put secure back_gesture_inset_scale_right $scale >/dev/null 2>&1; ")
+        }
+        if (sb.isEmpty()) return false
+        sb.append("echo OK")
+        return runElevatedCommand(sb.toString())?.contains("OK") == true
+    }
+
+    fun restoreTouchTuningElevated(snap: Map<String, String>) {
+        if (!hasPermission() && !hasVerifiedRootAccess()) return
+        if (snap.containsKey("pointer_speed")) restoreSettingValue("system", "pointer_speed", snap["pointer_speed"])
+        if (snap.containsKey("long_press_timeout")) restoreSettingValue("secure", "long_press_timeout", snap["long_press_timeout"])
+        if (snap.containsKey("back_left")) restoreSettingValue("secure", "back_gesture_inset_scale_left", snap["back_left"])
+        if (snap.containsKey("back_right")) restoreSettingValue("secure", "back_gesture_inset_scale_right", snap["back_right"])
+    }
 }

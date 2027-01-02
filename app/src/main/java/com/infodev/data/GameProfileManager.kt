@@ -4,8 +4,16 @@ import android.app.usage.StorageStatsManager
 import android.content.Context
 import android.os.Build
 import android.os.storage.StorageManager
+import com.infodev.service.VisualStyleOverlayHelper
 import org.json.JSONObject
 import java.io.File
+
+data class GpuPresetConfig(
+    val downscaleRatio: Float,
+    val refreshRateHz: Int,
+    val gameMode: String,
+    val driverMode: String
+)
 
 data class PerGameProfile(
     val packageName: String,
@@ -27,12 +35,21 @@ data class PerGameProfile(
     val keepScreenOn: Boolean = false,
     val autoHud: Boolean = true,
     val autoRecord: Boolean = false,
-    val defaultOverlayMode: Int = 0, // 0: Balanced, 1: Boost [Shizuku], 2: Ultra [Root]
-    val bgMode: String = "web", // "web" (auto play store / iTunes / url), "custom" (gallery upload), "default" (dark cyber)
+    val defaultOverlayMode: Int = 0, // 0: Cân bằng, 1: Boost [Shizuku], 2: Ultra [Root]
+    val bgMode: String = "web", // "web", "custom", "default"
     val customBgPath: String = "",
     val customBgUrl: String = "",
     val bgDimAlpha: Float = 0.45f,
-    val bgVerticalBias: Float = 0f
+    val bgVerticalBias: Float = 0f,
+    // v1.3.4 Performance Studio fields
+    val visualStyle: String = "none", // "none", "saturated", "bright", "bright_saturated"
+    val gpuPreset: String = "default", // "default", "battery", "balanced", "high_quality", "custom"
+    val touchTrackingEnabled: Boolean = false,
+    val touchTrackingLevel: Int = 1, // 0: Thấp, 1: Trung bình, 2: Cao
+    val touchAntiJitterEnabled: Boolean = false,
+    val touchAntiJitterLevel: Int = 1, // 0: Thấp, 1: Trung bình, 2: Cao
+    val edgeRejectEnabled: Boolean = false,
+    val edgeRejectLevel: Int = 1 // 0: Nhỏ, 1: Trung bình, 2: Lớn
 )
 
 data class AppStorageBreakdown(
@@ -45,6 +62,25 @@ data class AppStorageBreakdown(
 object GameProfileManager {
     private const val PREF_PROFILES = "infodev_per_game_profiles"
     private const val PREF_RESTORE = "infodev_game_restore_state"
+
+    // Pure testable resolver
+    fun resolveGpuPreset(
+        preset: String,
+        customDownscale: Float = 1.0f,
+        customHz: Int = 0,
+        customDriver: String = "default"
+    ): GpuPresetConfig = when (preset) {
+        "battery" -> GpuPresetConfig(0.70f, 60, "battery", "default")
+        "balanced" -> GpuPresetConfig(0.85f, 90, "standard", "default")
+        "high_quality" -> GpuPresetConfig(1.0f, 120, "performance", "default")
+        "custom" -> GpuPresetConfig(
+            downscaleRatio = customDownscale.coerceIn(0.60f, 1.0f),
+            refreshRateHz = customHz,
+            gameMode = "performance",
+            driverMode = customDriver.ifBlank { "default" }
+        )
+        else -> GpuPresetConfig(1.0f, 0, "standard", "default")
+    }
 
     fun loadAllProfiles(context: Context): Map<String, PerGameProfile> {
         val sp = context.getSharedPreferences(PREF_PROFILES, Context.MODE_PRIVATE)
@@ -81,7 +117,15 @@ object GameProfileManager {
                     customBgPath = o.optString("customBgPath", ""),
                     customBgUrl = o.optString("customBgUrl", ""),
                     bgDimAlpha = o.optDouble("bgDimAlpha", 0.45).toFloat().coerceIn(0.10f, 0.85f),
-                    bgVerticalBias = o.optDouble("bgVerticalBias", 0.0).toFloat().coerceIn(-1f, 1f)
+                    bgVerticalBias = o.optDouble("bgVerticalBias", 0.0).toFloat().coerceIn(-1f, 1f),
+                    visualStyle = o.optString("visualStyle", "none"),
+                    gpuPreset = o.optString("gpuPreset", "default"),
+                    touchTrackingEnabled = o.optBoolean("touchTrackingEnabled", false),
+                    touchTrackingLevel = o.optInt("touchTrackingLevel", 1).coerceIn(0, 2),
+                    touchAntiJitterEnabled = o.optBoolean("touchAntiJitterEnabled", false),
+                    touchAntiJitterLevel = o.optInt("touchAntiJitterLevel", 1).coerceIn(0, 2),
+                    edgeRejectEnabled = o.optBoolean("edgeRejectEnabled", false),
+                    edgeRejectLevel = o.optInt("edgeRejectLevel", 1).coerceIn(0, 2)
                 )
             }
         }
@@ -122,6 +166,14 @@ object GameProfileManager {
                 put("customBgUrl", p.customBgUrl)
                 put("bgDimAlpha", p.bgDimAlpha.coerceIn(0.10f, 0.85f).toDouble())
                 put("bgVerticalBias", p.bgVerticalBias.coerceIn(-1f, 1f).toDouble())
+                put("visualStyle", p.visualStyle)
+                put("gpuPreset", p.gpuPreset)
+                put("touchTrackingEnabled", p.touchTrackingEnabled)
+                put("touchTrackingLevel", p.touchTrackingLevel.coerceIn(0, 2))
+                put("touchAntiJitterEnabled", p.touchAntiJitterEnabled)
+                put("touchAntiJitterLevel", p.touchAntiJitterLevel.coerceIn(0, 2))
+                put("edgeRejectEnabled", p.edgeRejectEnabled)
+                put("edgeRejectLevel", p.edgeRejectLevel.coerceIn(0, 2))
             })
         }
         context.getSharedPreferences(PREF_PROFILES, Context.MODE_PRIVATE)
@@ -140,6 +192,7 @@ object GameProfileManager {
     )
 
     fun applyProfile(context: Context, profile: PerGameProfile) {
+        GameSpaceRestoreManager.ensureBaselineCaptured(context)
         val restoreSp = context.getSharedPreferences(PREF_RESTORE, Context.MODE_PRIVATE).edit()
         restoreSp.putBoolean("active", true)
         restoreSp.putString("pkg", profile.packageName)
@@ -161,15 +214,97 @@ object GameProfileManager {
             restoreSp.putBoolean("changedWifi", true)
         }
 
-        if (ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()) {
-            ShizukuHelper.setGameMode(profile.packageName, profile.gameMode)
-            if (profile.downscaleRatio < 0.99f || profile.refreshRateHz > 0) {
-                ShizukuHelper.applyGameGraphicsConfig(profile.packageName, profile.downscaleRatio, profile.refreshRateHz)
+        // Visual Style overlay works on EVERY Android device (with or without Root/Shizuku)
+        if (profile.visualStyle != "none") {
+            VisualStyleOverlayHelper.applyStyle(context, profile.visualStyle)
+            restoreSp.putBoolean("changedVisualOverlay", true)
+            if (profile.visualStyle == "bright" || profile.visualStyle == "bright_saturated") {
+                val (bMode, bVal) = ShizukuHelper.readBrightnessModeAndValue(context)
+                restoreSp.putInt("origBrightMode", bMode)
+                restoreSp.putInt("origBrightVal", bVal)
+                restoreSp.putBoolean("changedVisualBright", true)
             }
-            if (profile.refreshRateHz > 0) {
-                ShizukuHelper.setPeakRefreshRate(profile.refreshRateHz)
+        } else {
+            VisualStyleOverlayHelper.clear(context)
+        }
+
+        val hasElev = ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()
+        val hasRoot = ShizukuHelper.hasVerifiedRootAccess()
+
+        if (hasElev) {
+            val vtSnap = ShizukuHelper.readVisualAndTouchSnapshot()
+            if (vtSnap.isNotEmpty()) {
+                restoreSp.putString("vtSnapJson", JSONObject(vtSnap).toString())
+            }
+
+            // Apply Performance Mode preset (Balanced / Boost / Ultra) immediately
+            if (profile.defaultOverlayMode >= 1) {
+                val keys = if (profile.defaultOverlayMode == 2 && hasRoot) {
+                    arrayOf("changedFixedPerf", "changedWifiLl", "changedBlurs", "changedAnim", "changedRefreshRate", "changedRootCpu", "changedRootGpu", "changedRootIo", "changedRootTcp")
+                } else {
+                    arrayOf("changedFixedPerf", "changedWifiLl", "changedBlurs", "changedAnim")
+                }
+                GameSpaceRestoreManager.markChanged(context, *keys, gamePkg = profile.packageName)
+                ShizukuHelper.setFixedPerformanceMode(true)
+                ShizukuHelper.setWifiLowLatency(true, context)
+                ShizukuHelper.setDisableWindowBlurs(true)
+                ShizukuHelper.setAnimationScale("0")
+                if (profile.defaultOverlayMode == 2 && hasRoot) {
+                    ShizukuHelper.setRootCpuGovernor("performance")
+                    ShizukuHelper.setRootMaxFreqPercent(100)
+                    ShizukuHelper.setRootGpuBoost(true)
+                    ShizukuHelper.setRootIoScheduler("none")
+                    ShizukuHelper.setRootTcpCongestion("bbr")
+                }
+            }
+
+            // Apply real GPU Quality Preset (Default / Battery / Balanced / High Quality / Custom)
+            val gpuCfg = resolveGpuPreset(
+                preset = profile.gpuPreset,
+                customDownscale = profile.downscaleRatio,
+                customHz = profile.refreshRateHz,
+                customDriver = profile.driverMode
+            )
+            val effGameMode = if (profile.defaultOverlayMode >= 1) "performance" else gpuCfg.gameMode
+            val effHz = if (gpuCfg.refreshRateHz > 0) gpuCfg.refreshRateHz else profile.refreshRateHz
+            ShizukuHelper.setGameMode(profile.packageName, effGameMode)
+            if (gpuCfg.downscaleRatio < 0.99f || effHz > 0) {
+                ShizukuHelper.applyGameGraphicsConfig(profile.packageName, gpuCfg.downscaleRatio, effHz)
+            }
+            if (effHz > 0) {
+                ShizukuHelper.setPeakRefreshRate(effHz)
                 restoreSp.putBoolean("changedHz", true)
             }
+            if (gpuCfg.driverMode != "default") {
+                ShizukuHelper.setGameDriverMode(profile.packageName, gpuCfg.driverMode)
+                restoreSp.putBoolean("changedDriver", true)
+            }
+
+            // Real display color/saturation enhancement
+            if (profile.visualStyle != "none") {
+                if (ShizukuHelper.applyVisualStyleElevated(profile.visualStyle)) {
+                    restoreSp.putBoolean("changedVisualSys", true)
+                }
+            }
+
+            // Real touch tracking / anti-jitter / edge reject tuning
+            if (profile.touchTrackingEnabled || profile.touchAntiJitterEnabled || profile.edgeRejectEnabled) {
+                if (ShizukuHelper.applyTouchTuningElevated(
+                        profile.touchTrackingEnabled,
+                        profile.touchTrackingLevel,
+                        profile.touchAntiJitterEnabled,
+                        profile.touchAntiJitterLevel,
+                        profile.edgeRejectEnabled,
+                        profile.edgeRejectLevel
+                    )
+                ) {
+                    restoreSp.putBoolean("changedTouchTuning", true)
+                }
+            } else if (profile.touchBoost) {
+                ShizukuHelper.setTouchAndEdgeProtection(true)
+                restoreSp.putBoolean("changedTouch", true)
+            }
+
             if (profile.disableAnimations) {
                 ShizukuHelper.setAnimationScale("0")
                 restoreSp.putBoolean("changedAnim", true)
@@ -181,14 +316,6 @@ object GameProfileManager {
             if (profile.fixedPerformanceMode) {
                 ShizukuHelper.setFixedPerformanceMode(true)
                 restoreSp.putBoolean("changedFixedPerf", true)
-            }
-            if (profile.touchBoost) {
-                ShizukuHelper.setTouchAndEdgeProtection(true)
-                restoreSp.putBoolean("changedTouch", true)
-            }
-            if (profile.driverMode != "default") {
-                ShizukuHelper.setGameDriverMode(profile.packageName, profile.driverMode)
-                restoreSp.putBoolean("changedDriver", true)
             }
             if (profile.restrictSocialApps) {
                 ShizukuHelper.setBackgroundRestricted(heavySocialPackages, true)
@@ -206,17 +333,42 @@ object GameProfileManager {
     }
 
     fun restoreAfterGame(context: Context) {
+        VisualStyleOverlayHelper.clear(context)
         val sp = context.getSharedPreferences(PREF_RESTORE, Context.MODE_PRIVATE)
         if (!sp.getBoolean("active", false)) return
         val pkg = sp.getString("pkg", "").orEmpty()
 
         if (sp.getBoolean("changedDnd", false)) ShizukuHelper.setDndStandardOrElevated(context, false)
         if (sp.getBoolean("changedBright", false)) ShizukuHelper.setBrightnessManualStandardOrElevated(context, false)
+        if (sp.getBoolean("changedVisualBright", false)) {
+            ShizukuHelper.restoreBrightnessExactStandardOrElevated(
+                context,
+                sp.getInt("origBrightMode", 1),
+                sp.getInt("origBrightVal", 128)
+            )
+        }
         if (sp.getBoolean("changedRot", false)) ShizukuHelper.setLockRotationStandardOrElevated(context, false)
         if (sp.getBoolean("changedWifi", false)) ShizukuHelper.setWifiLowLatency(false, context)
         if (sp.getBoolean("changedSync", false)) ShizukuHelper.setAutoSyncEnabled(true, context)
 
         if (ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()) {
+            val vtSnapMap = runCatching {
+                val obj = JSONObject(sp.getString("vtSnapJson", "{}") ?: "{}")
+                val map = mutableMapOf<String, String>()
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    map[k] = obj.optString(k)
+                }
+                map
+            }.getOrDefault(emptyMap())
+
+            if (sp.getBoolean("changedVisualSys", false)) {
+                ShizukuHelper.restoreVisualStyleElevated(vtSnapMap)
+            }
+            if (sp.getBoolean("changedTouchTuning", false)) {
+                ShizukuHelper.restoreTouchTuningElevated(vtSnapMap)
+            }
             if (sp.getBoolean("changedHz", false)) ShizukuHelper.setPeakRefreshRate(0)
             if (sp.getBoolean("changedAnim", false)) ShizukuHelper.setAnimationScale("1")
             if (sp.getBoolean("changedBlurs", false)) ShizukuHelper.setDisableWindowBlurs(false)

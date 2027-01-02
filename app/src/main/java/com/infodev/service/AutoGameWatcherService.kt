@@ -92,7 +92,7 @@ class AutoGameWatcherService : Service() {
                                 GameProfileManager.applyProfile(this@AutoGameWatcherService, profile)
 
                                 val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this@AutoGameWatcherService)
-                                if (cfg.autoGameSpace && canOverlay && !GameSpaceOverlayService.isRunning) {
+                                if (cfg.autoGameSpace && canOverlay) {
                                     val gsIntent = Intent(this@AutoGameWatcherService, GameSpaceOverlayService::class.java).apply {
                                         putExtra(GameSpaceOverlayService.EXTRA_DEFAULT_MODE, profile.defaultOverlayMode)
                                         putExtra(GameSpaceOverlayService.EXTRA_GAME_PKG, fgPkg)
@@ -121,6 +121,7 @@ class AutoGameWatcherService : Service() {
                                 nonGameMissCount = 0
                                 GameProfileManager.restoreAfterGame(this@AutoGameWatcherService)
                                 GameSpaceRestoreManager.restoreAll(this@AutoGameWatcherService)
+                                VisualStyleOverlayHelper.clear(this@AutoGameWatcherService)
                                 if (GameSessionManager.isRecording) {
                                     val saved = GameSessionManager.stopAndSave(this@AutoGameWatcherService)
                                     if (saved != null) {
