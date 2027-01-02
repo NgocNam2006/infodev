@@ -98,7 +98,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 @Composable
-private fun ConfigureFullscreenDialogWindow() {
+internal fun ConfigureFullscreenDialogWindow() {
     val view = LocalView.current
     DisposableEffect(view) {
         val window = (view.parent as? DialogWindowProvider)?.window

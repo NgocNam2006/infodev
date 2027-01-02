@@ -993,7 +993,7 @@ private fun GpuTriangleRadar(preset: String, downscale: Float) {
 @Composable
 private fun VisualStylePreviewThumb(style: String, modifier: Modifier = Modifier) {
     // Procedural vibrant anime-valley scene with distinct real visual style palettes
-    val (skyTop, skyBot, hillFar, hillMid, grass, water) = when (style) {
+    val pal = when (style) {
         "saturated" -> listOf(
             Color(0xFF0A6CFF), Color(0xFF4AD2FF),
             Color(0xFF1EA896), Color(0xFF28965A),
@@ -1015,6 +1015,12 @@ private fun VisualStylePreviewThumb(style: String, modifier: Modifier = Modifier
             Color(0xFF9CCB77), Color(0xFF53A1C7)
         )
     }
+    val skyTop = pal[0]
+    val skyBot = pal[1]
+    val hillFar = pal[2]
+    val hillMid = pal[3]
+    val grass = pal[4]
+    val water = pal[5]
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
