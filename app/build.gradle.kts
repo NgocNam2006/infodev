@@ -12,8 +12,8 @@ android {
         applicationId = "com.infodev"
         minSdk = 26
         targetSdk = 35
-        versionCode = 51
-        versionName = "1.3.1.3"
+        versionCode = 52
+        versionName = "1.3.2"
     }
 
     signingConfigs {
@@ -72,4 +72,5 @@ dependencies {
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20240303")
 }

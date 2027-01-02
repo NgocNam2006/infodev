@@ -163,10 +163,20 @@ object BatteryNetworkCollector {
             else -> 0.0
         }
         val rawUsbType = buildString {
+            elevatedChargerMap["qcom_real_type"]?.let { append(it).append(' ') }
+            elevatedChargerMap["oem_charger_type"]?.let { append(it).append(' ') }
             elevatedChargerMap["usb_real_type"]?.let { append(it).append(' ') }
             elevatedChargerMap["usb_usb_type"]?.let { append(it).append(' ') }
+            elevatedChargerMap["usb_type"]?.let { append(it).append(' ') }
+            elevatedChargerMap["usb_adapter_type"]?.let { append(it).append(' ') }
+            elevatedChargerMap["usb_fastcharge_mode"]?.let { if (it != "0") append("FASTCHARGE_").append(it).append(' ') }
+            elevatedChargerMap["usb_ufcs_active"]?.let { if (it != "0" && it.isNotBlank()) append("UFCS ") }
+            elevatedChargerMap["usb_voocchg_ing"]?.let { if (it != "0" && it.isNotBlank()) append("VOOC ") }
             elevatedChargerMap["usb_quick_charge_type"]?.let { if (it != "0") append("QC").append(it).append(' ') }
-            if (elevatedChargerMap["usb_pd_active"]?.let { it != "0" && it.isNotBlank() } == true) append("PD ")
+            if (elevatedChargerMap["usb_pd_active"]?.let { it != "0" && it.isNotBlank() } == true ||
+                elevatedChargerMap["usb_pd_verifed"]?.let { it != "0" && it.isNotBlank() } == true ||
+                elevatedChargerMap["usb_pd_verified"]?.let { it != "0" && it.isNotBlank() } == true
+            ) append("PD ")
             if (elevatedChargerMap["usb_pps_active"]?.let { it != "0" && it.isNotBlank() } == true) append("PPS ")
             elevatedChargerMap["bat_charge_type"]?.let { append(it) }
         }.trim()

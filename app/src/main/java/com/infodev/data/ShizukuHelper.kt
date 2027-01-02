@@ -1088,6 +1088,12 @@ object ShizukuHelper {
         "  fi; " +
         "fi"
 
+    fun execShellCommand(cmd: String): String? = runElevatedCommand(cmd)
+
+    fun execRootCommand(cmd: String): String? = runRootOnlyCommand(cmd)
+
+    fun hasShizukuOrRoot(): Boolean = hasPermission() || hasVerifiedRootAccess()
+
     private fun runElevatedCommand(cmd: String): String? {
         return when {
             hasPermission() -> runCatching {
@@ -1410,10 +1416,18 @@ object ShizukuHelper {
             "echo usb_powered=\$(printf '%s\\n' \"\$DB\" | sed -n 's/.*USB powered: *\\([a-z]*\\).*/\\1/p' | head -n1); " +
             "echo wireless_powered=\$(printf '%s\\n' \"\$DB\" | sed -n 's/.*Wireless powered: *\\([a-z]*\\).*/\\1/p' | head -n1); " +
             "echo charging_policy=\$(printf '%s\\n' \"\$DB\" | sed -n 's/.*Charging policy: *\\([0-9-]*\\).*/\\1/p' | head -n1); " +
-            "for k in real_type usb_type pd_active pps_active current_max voltage_max quick_charge_type; do " +
+            "for k in type real_type usb_type pd_active pps_active pd_verifed pd_verified fastcharge_mode ufcs_active adapter_type voocchg_ing current_max voltage_max quick_charge_type; do " +
             "  V=''; [ -r \"/sys/class/power_supply/usb/\$k\" ] && V=\$(cat \"/sys/class/power_supply/usb/\$k\" 2>/dev/null | tr '\\n' ' '); " +
             "  [ -n \"\$V\" ] && echo \"usb_\$k=\$V\"; " +
             "done; " +
+            "if [ -r /sys/class/qcom-battery/real_type ]; then " +
+            "  echo \"qcom_real_type=\$(cat /sys/class/qcom-battery/real_type 2>/dev/null | tr '\\n' ' ')\"; " +
+            "fi; " +
+            "if [ -r /sys/class/oplus_chg/usb/usb_type ]; then " +
+            "  echo \"oem_charger_type=\$(cat /sys/class/oplus_chg/usb/usb_type 2>/dev/null | tr '\\n' ' ')\"; " +
+            "elif [ -r /sys/class/hw_power/charger/charger_type ]; then " +
+            "  echo \"oem_charger_type=\$(cat /sys/class/hw_power/charger/charger_type 2>/dev/null | tr '\\n' ' ')\"; " +
+            "fi; " +
             "if [ -r /sys/class/power_supply/battery/charge_type ]; then " +
             "  echo \"bat_charge_type=\$(cat /sys/class/power_supply/battery/charge_type 2>/dev/null | tr '\\n' ' ')\"; " +
             "fi"

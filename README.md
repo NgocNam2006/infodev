@@ -1,4 +1,4 @@
-# InfoDev — Thông tin thiết bị (`v1.3.1.3`)
+# InfoDev — Thông tin thiết bị (`v1.3.2`)
 
 **InfoDev** (`com.infodev`) là ứng dụng Android Native viết bằng **Kotlin**, **Jetpack Compose (Material 3)** và **Jetpack Glance**, sử dụng ngôn ngữ thiết kế **Bento 3.0** (`Bento 3.0 / Glassmorphism / Cyber Dot-Matrix`), hỗ trợ **Tối / Sáng / Hệ thống / Material You (Monet)**, **Floating Bottom Bar**, **Bản đồ nhiệt độ**, **Biểu đồ tương tác chạm-kéo** và **10 Widget màn hình chính**.
 
@@ -29,7 +29,16 @@
       - **Root 🔒 (`su uid=0`, khóa cứng nếu chưa Root)**: `Ultra Boost 🔥`, CPU Governor (`performance`/`schedutil`), Trần xung CPU, GPU Max Boost, Dọn PageCache, I/O Scheduler, TCP Congestion (`BBR`), Sạc Bypass.
     - **Hồ sơ riêng từng game & Xuất thẻ kết quả**: Lưu cấu hình FPS/Render/Auto-HUD/Auto-Log theo từng package và xuất ảnh thẻ phiên chơi game.
 11. **Hệ thống & ROM**: Nhận diện **ROM Stock** / **ROM Mod** (`hypervs`, `hyperur`, `projectryuu`, `xiaomi.eu`, `vsteam`...) kèm `(Base: <mã gốc>)`, kiểm tra Bootloader xuyên sâu (`cmdline`, `vbmeta`, `veritymode`, **Hardware Key Attestation TEE** chống spoof Keybox), **Baseband**, **Kernel**, **Phiên bản phần cứng**, **Ngày kích hoạt thiết bị**, **Serial Fastboot**, cùng mục **IMEI 1 / IMEI 2 / S/N** mặc định ẩn (có nút Hiện & Copy).
-12. **Cài đặt 1.0, Theme Studio & Donate**: Tùy biến **4 màu Accent**, nền **AMOLED `#000000`**, giảm chuyển động, ngôn ngữ **Tiếng Việt / English**, chỉnh **độ mờ nền Widget Glance (`35%–100%`)**, bản quyền, miễn trừ trách nhiệm, QR Donate MoMo và **GitHub OTA Updater**.
+12. **Cài đặt 1.0, Theme Studio, Backup JSON & Snapshots**: Tùy biến **4 màu Accent**, nền **AMOLED `#000000`**, giảm chuyển động, ngôn ngữ **Tiếng Việt / English**, chỉnh **độ mờ nền Widget Glance (`35%–100%`)**, **Sao lưu & Khôi phục JSON toàn bộ cấu hình**, **So sánh Bản chụp Hiệu năng trước/sau (ROM & Kernel)**, bản quyền, miễn trừ trách nhiệm, QR Donate MoMo và **GitHub OTA Updater**.
+
+### Điểm mới Wave 3 (`v1.3.2` — Hệ thống Pro, Phân tích Sâu & Đồng bộ)
+- **#9 Truy vết Wakelock & App ăn CPU ngầm** (`[Shizuku]`): Quét `dumpsys batterystats` & `top`, dừng nhanh app ăn pin bằng `am force-stop`.
+- **#19 Phân tích Frametime & Xuất CSV** (`[Chuẩn]`): **0.1% Low FPS**, `%` Stutter (`>25ms`), biểu đồ Frametime (ms), lọc theo từng game và xuất `.csv`.
+- **#20 Cache / Shader & Trạng thái ART từng Game** (`[Shizuku]`): Đọc trạng thái `dexopt` (`speed-profile`/`everything`) và dọn cache riêng cho từng game.
+- **#21 Quản lý Ứng dụng Pro & Debloater an toàn** (`[Shizuku]`): Phân loại **ABI (`64-bit`/`32-bit`)**, **Đóng băng/Mở lại**, **Gỡ an toàn User 0 (`-k`)** kèm **Thùng rác khôi phục 1 chạm**.
+- **#22 Bảo mật sâu, StrongBox & Watchdog**: Điểm bảo mật 0–100 (StrongBox, Hardware Keystore, Widevine/HDCP, AVB, SELinux) + Accessibility & Overlay Watchdog.
+- **#23 Trình xem Logcat & dmesg trực tiếp** (`[Shizuku / Root 🔒]`): Lọc mức độ `E/W/I/D/V`, từ khóa/package, `dmesg` khóa Root và xuất `.log`.
+- **#24 Sao lưu & Khôi phục JSON** + **#25 So sánh Bản chụp Hiệu năng (ROM & Kernel)**.
 
 ---
 

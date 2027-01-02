@@ -90,7 +90,8 @@ fun BatteryTab(
             maxVoltageV = bat.negotiatedMaxVoltageV,
             maxCurrentMa = bat.negotiatedMaxCurrentMa,
             livePowerW = bat.powerW,
-            batteryPercent = bat.percent
+            batteryPercent = bat.percent,
+            deviceBrand = "${Build.BRAND} ${Build.MANUFACTURER}"
         )
     }
     val minsToFull = if (bat.isCharging) {
@@ -147,7 +148,27 @@ fun BatteryTab(
                             fontSize = 13.sp,
                             fontFamily = FontFamily.Monospace
                         )
-                        if (bat.chargingProtocol.isNotEmpty()) {
+                        if (bat.isCharging && chargerDetails.protocolName != "Chưa kết nối") {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = chargerDetails.protocolName,
+                                color = if (chargerDetails.protocolName.contains("chậm", true)) AmberAccent else EmeraldAccent,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (chargerDetails.subProtocol.isNotEmpty()) {
+                                Text(
+                                    text = chargerDetails.subProtocol,
+                                    color = CyanAccent.copy(alpha = 0.85f),
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        } else if (bat.chargingProtocol.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = bat.chargingProtocol,
@@ -187,24 +208,63 @@ fun BatteryTab(
             }
         }
 
-        // #10 Charger & USB-PD / PPS Cable Analyzer
+        // #10 Charger & Multi-Protocol Analyzer
         item {
             BentoCard(
-                title = "Bộ sạc & Cáp USB-PD/PPS",
+                title = "Bộ sạc & Chuẩn sạc",
                 accent = CyanAccent,
                 badge = if (bat.isCharging) String.format("%.1f W", abs(bat.powerW)) else "Chờ sạc"
             ) {
                 TelemetryRow("Nguồn cắm", chargerDetails.plugLabel, if (bat.isCharging) EmeraldAccent else TextSecondary)
-                TelemetryRow("Chuẩn sạc nhận diện", chargerDetails.protocolName, CyanAccent)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Text(
+                        text = "Chuẩn sạc",
+                        color = TextSecondary,
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        Text(
+                            text = chargerDetails.protocolName,
+                            color = CyanAccent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (chargerDetails.subProtocol.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(1.dp))
+                            Text(
+                                text = chargerDetails.subProtocol,
+                                color = TextSecondary,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
                 if (chargerDetails.negotiatedMaxWattW > 0.0) {
                     TelemetryRow(
-                        "Mức đàm phán tối đa",
+                        "Đàm phán",
                         String.format("%.1f V • %d mA (%.0f W)", chargerDetails.negotiatedMaxVoltageV, chargerDetails.negotiatedMaxCurrentMa, chargerDetails.negotiatedMaxWattW),
                         VioletAccent
                     )
                 }
                 TelemetryRow(
-                    "Đánh giá cáp & củ",
+                    "Đánh giá cáp",
                     chargerDetails.cableVerdict,
                     if (chargerDetails.cableVerdict.startsWith("Cảnh báo")) RoseAccent else EmeraldAccent
                 )
@@ -223,20 +283,20 @@ fun BatteryTab(
                         shownHealth >= 75 -> AmberAccent
                         else -> RoseAccent
                     }
-                    TelemetryRow("Độ chai pin ước tính", "$shownHealth% sức khỏe", healthColor)
+                    TelemetryRow("Độ chai pin", "$shownHealth% sức khỏe", healthColor)
                 }
                 TelemetryRow(
-                    "Thiết kế / Thực tế",
+                    "Dung lượng",
                     "${if (bat.designCapacityMah > 0) "${bat.designCapacityMah} mAh" else "--"} / ${if (bat.chargeFullMah > 0) "${bat.chargeFullMah} mAh" else "--"}",
                     CyanAccent
                 )
                 TelemetryRow(
-                    "Chu kỳ sạc (Cycle)",
+                    "Chu kỳ sạc",
                     if (bat.cycleCount >= 0) "${bat.cycleCount} chu kỳ" else "Cần Shizuku / Không hỗ trợ",
                     if (bat.cycleCount >= 0) EmeraldAccent else TextSecondary
                 )
                 TelemetryRow(
-                    "Hao pin tắt màn (Drain)",
+                    "Hao tắt màn",
                     if (labSnap.screenOffDrainPerHour >= 0.0)
                         String.format("%.2f %%/giờ (%dp)", labSnap.screenOffDrainPerHour, labSnap.lastScreenOffMinutes)
                     else "Đang tích lũy (>10 phút nghỉ)",
@@ -244,7 +304,7 @@ fun BatteryTab(
                 )
                 if (labSnap.totalSotMinutes > 0) {
                     TelemetryRow(
-                        "Thời gian sáng MH (SOT)",
+                        "Sáng MH (SOT)",
                         "${labSnap.totalSotMinutes / 60}h ${labSnap.totalSotMinutes % 60}m",
                         CyanAccent
                     )

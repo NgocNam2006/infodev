@@ -10,6 +10,8 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,14 +31,22 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Copyright
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Favorite
+import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -45,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,6 +75,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infodev.R
 import com.infodev.data.AppPrefs
+import com.infodev.data.BackupAndSnapshotManager
+import com.infodev.data.DevicePerfSnapshot
 import com.infodev.data.OtaReleaseInfo
 import com.infodev.data.OtaUpdater
 import com.infodev.model.DeviceDashboardState
@@ -71,6 +84,8 @@ import com.infodev.ui.components.BentoCard
 import com.infodev.ui.components.OtaUpdateDialog
 import com.infodev.ui.components.TelemetryRow
 import com.infodev.ui.components.WidgetLivePreviewCard
+import com.infodev.ui.theme.AmberAccent
+import com.infodev.ui.theme.BentoBorder
 import com.infodev.ui.theme.BentoCardAlt
 import com.infodev.ui.theme.CyanAccent
 import com.infodev.ui.theme.EmeraldAccent
@@ -83,6 +98,9 @@ import com.infodev.widget.refreshAllInfoDevWidgets
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
@@ -91,6 +109,45 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
     val appCfg by AppPrefs.state.collectAsState()
     var checkingOta by remember { mutableStateOf(false) }
     var otaDialogRelease by remember { mutableStateOf<OtaReleaseInfo?>(null) }
+    var snapshots by remember { mutableStateOf<List<DevicePerfSnapshot>>(BackupAndSnapshotManager.loadSnapshots(context)) }
+    var snapshotLabel by remember { mutableStateOf("") }
+    var snapIdxA by remember { mutableIntStateOf(0) }
+    var snapIdxB by remember { mutableIntStateOf(1) }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val json = BackupAndSnapshotManager.exportAllConfigJson(context)
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                }
+                Toast.makeText(context, "Đã sao lưu cấu hình InfoDev thành công!", Toast.LENGTH_SHORT).show()
+            }.onFailure { err ->
+                Toast.makeText(context, "Lỗi lưu file: ${err.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val json = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val res = BackupAndSnapshotManager.importAllConfigJson(context, json)
+                res.onSuccess { count ->
+                    scope.launch { refreshAllInfoDevWidgets(context) }
+                    Toast.makeText(context, "Đã khôi phục $count mục cấu hình!", Toast.LENGTH_SHORT).show()
+                }.onFailure { err ->
+                    Toast.makeText(context, "File không hợp lệ: ${err.message}", Toast.LENGTH_SHORT).show()
+                }
+            }.onFailure { err ->
+                Toast.makeText(context, "Lỗi đọc file: ${err.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     if (otaDialogRelease != null) {
         OtaUpdateDialog(release = otaDialogRelease!!, onDismiss = { otaDialogRelease = null })
@@ -340,9 +397,178 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
             }
         }
 
+        // 0b. #24 Backup & Restore InfoDev JSON
+        item {
+            BentoCard(
+                title = AppPrefs.tr("Sao lưu & Khôi phục JSON", "Backup & Restore JSON"),
+                accent = CyanAccent,
+                badge = "Config"
+            ) {
+                Text(
+                    text = AppPrefs.tr(
+                        "Xuất hoặc nhập toàn bộ giao diện, hồ sơ game, cấu hình HUD, ngưỡng pin, luật nhiệt & danh sách Debloater.",
+                        "Export or restore themes, game profiles, HUD settings, battery guard, thermal rules & debloat trash."
+                    ),
+                    color = TextSecondary,
+                    fontSize = 11.5.sp
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { exportBackupLauncher.launch("infodev_backup_v1.3.2.json") },
+                        colors = ButtonDefaults.buttonColors(containerColor = CyanAccent, contentColor = ObsidianBg),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 9.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Outlined.Backup, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text("Lưu JSON", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
+                    Button(
+                        onClick = { importBackupLauncher.launch(arrayOf("application/json", "text/*")) },
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldAccent.copy(alpha = 0.2f), contentColor = EmeraldAccent),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 9.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Outlined.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text("Khôi phục", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
+                    Button(
+                        onClick = {
+                            val ok = BackupAndSnapshotManager.shareBackupJson(context)
+                            if (!ok) Toast.makeText(context, "Không thể chia sẻ JSON", Toast.LENGTH_SHORT).show()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = BentoCardAlt, contentColor = TextPrimary),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(Icons.Outlined.Share, contentDescription = "Chia sẻ", modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+        }
+
+        // 0c. #25 ROM & Kernel Performance Snapshot Compare
+        item {
+            val sdf = remember { SimpleDateFormat("dd/MM HH:mm", Locale("vi", "VN")) }
+            BentoCard(
+                title = AppPrefs.tr("So sánh Bản chụp Hiệu năng", "ROM & Kernel Snapshots"),
+                accent = VioletAccent,
+                badge = "${snapshots.size} bản"
+            ) {
+                Text(
+                    text = "Lưu điểm chuẩn (CPU/GPU/UFS/Game FPS + ROM/Kernel) để so sánh trước và sau khi cập nhật ROM hoặc Kernel.",
+                    color = TextSecondary,
+                    fontSize = 11.5.sp
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = snapshotLabel,
+                        onValueChange = { snapshotLabel = it },
+                        placeholder = { Text("VD: Stock OS4 / Kernel mới", color = TextSecondary, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = VioletAccent,
+                            unfocusedBorderColor = BentoBorder,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            BackupAndSnapshotManager.captureCurrentSnapshot(context, state, snapshotLabel)
+                            snapshots = BackupAndSnapshotManager.loadSnapshots(context)
+                            snapshotLabel = ""
+                            Toast.makeText(context, "Đã lưu bản chụp hiệu năng!", Toast.LENGTH_SHORT).show()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = VioletAccent, contentColor = ObsidianBg),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Chụp", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
+                }
+
+                if (snapshots.size >= 2) {
+                    val safeA = snapIdxA.coerceIn(0, snapshots.lastIndex)
+                    val safeB = snapIdxB.coerceIn(0, snapshots.lastIndex)
+                    val sA = snapshots[safeA]
+                    val sB = snapshots[safeB]
+                    val delta = BackupAndSnapshotManager.compareSnapshots(sA, sB)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(BentoCardAlt)
+                                .clickable { snapIdxA = (safeA + 1) % snapshots.size }
+                                .padding(8.dp)
+                        ) {
+                            Text("A: ${sA.label}", color = CyanAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(BentoCardAlt)
+                                .clickable { snapIdxB = (safeB + 1) % snapshots.size }
+                                .padding(8.dp)
+                        ) {
+                            Text("B: ${sB.label}", color = AmberAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    TelemetryRow("GPU 3D Score", "${sA.gpuScore} → ${sB.gpuScore} (${if (delta.gpuScoreDiff >= 0) "+" else ""}${delta.gpuScoreDiff})", if (delta.gpuScoreDiff >= 0) EmeraldAccent else RoseAccent)
+                    TelemetryRow("CPU Throttle %", "${sA.cpuThrottleDropPct}% → ${sB.cpuThrottleDropPct}% (${if (delta.cpuThrottleDiff >= 0) "+" else ""}${delta.cpuThrottleDiff}%)", if (delta.cpuThrottleDiff <= 0) EmeraldAccent else RoseAccent)
+                    TelemetryRow("UFS Seq Read", "${String.format("%.0f", sA.seqReadMbps)} → ${String.format("%.0f", sB.seqReadMbps)} MB/s", if (delta.seqReadDiffMbps >= 0) EmeraldAccent else AmberAccent)
+                    TelemetryRow("Random 4K IOPS", "${sA.rand4kReadIops} → ${sB.rand4kReadIops}", if (delta.rand4kDiffIops >= 0) EmeraldAccent else AmberAccent)
+                    TelemetryRow("Game Avg FPS", "${String.format("%.1f", sA.lastGameAvgFps)} → ${String.format("%.1f", sB.lastGameAvgFps)}", if (delta.gameAvgFpsDiff >= 0) EmeraldAccent else RoseAccent)
+                }
+
+                if (snapshots.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    snapshots.take(6).forEach { s ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(BentoCardAlt)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+                                Text("${s.label} • ${sdf.format(Date(s.createdAtMs))}", color = TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${s.romVersion} • GPU ${s.gpuScore} • UFS ${String.format("%.0f", s.seqReadMbps)}MB/s", color = TextSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            IconButton(
+                                onClick = {
+                                    BackupAndSnapshotManager.deleteSnapshot(context, s.id)
+                                    snapshots = BackupAndSnapshotManager.loadSnapshots(context)
+                                },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(Icons.Outlined.Delete, contentDescription = "Xóa", tint = RoseAccent, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // 1. Copyright & Author Card
         item {
-            BentoCard(title = AppPrefs.tr("Bản quyền & Tác giả", "Copyright & Author"), accent = CyanAccent, badge = "v1.3.1.3") {
+            BentoCard(title = AppPrefs.tr("Bản quyền & Tác giả", "Copyright & Author"), accent = CyanAccent, badge = "v1.3.2") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
@@ -362,7 +588,7 @@ fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
                 Spacer(modifier = Modifier.height(12.dp))
                 TelemetryRow(AppPrefs.tr("Tác giả", "Author"), "Hồ Ngọc Nam (NgocNam2006)")
                 TelemetryRow("Package ID", "com.infodev")
-                TelemetryRow(AppPrefs.tr("Phiên bản", "Version"), "1.3.1.3 (60x Extreme 3D GPU Benchmark)")
+                TelemetryRow(AppPrefs.tr("Phiên bản", "Version"), "1.3.2 (Wave 3: System Pro & Sync)")
                 TelemetryRow(AppPrefs.tr("Giấy phép", "License"), "MIT License (App & Web)")
                 TelemetryRow(AppPrefs.tr("Nền tảng", "Stack"), "Kotlin • Jetpack Compose • Glance")
                 TelemetryRow("Website", "ngocnam2006.github.io/infodev", CyanAccent)

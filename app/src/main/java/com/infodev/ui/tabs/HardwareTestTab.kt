@@ -85,6 +85,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.infodev.data.AppPrefs
 import com.infodev.data.BatteryNetworkCollector
 import com.infodev.data.CameraSensorCollector
+import com.infodev.data.BackupAndSnapshotManager
 import com.infodev.data.CpuThrottleSummary
 import com.infodev.data.DiagnosticsEngine
 import com.infodev.data.FloatingHudPrefs
@@ -211,7 +212,11 @@ fun HardwareTestTab(currentBatPercent: Int = 0, state: DeviceDashboardState? = n
                 stressElapsedSec = sec
                 stressRetentionHist = stressRetentionHist + retentionPct
                 stressGipsHist = stressGipsHist + gips
-                stressSummary = DiagnosticsEngine.computeThrottlingStats(stressGipsHist, stressRetentionHist)
+                val sum = DiagnosticsEngine.computeThrottlingStats(stressGipsHist, stressRetentionHist)
+                stressSummary = sum
+                if (sec == stressDurationSec) {
+                    BackupAndSnapshotManager.recordLatestCpuBench(context, sum)
+                }
             }
         } finally {
             stopFlag.set(true)
@@ -364,7 +369,10 @@ fun HardwareTestTab(currentBatPercent: Int = 0, state: DeviceDashboardState? = n
 
     if (showGpuBench) {
         GpuBenchmarkDialog(
-            onResultSaved = { res -> lastGpuResult = res },
+            onResultSaved = { res ->
+                lastGpuResult = res
+                BackupAndSnapshotManager.recordLatestGpuBench(context, res)
+            },
             onDismiss = { showGpuBench = false }
         )
     }
@@ -598,6 +606,7 @@ fun HardwareTestTab(currentBatPercent: Int = 0, state: DeviceDashboardState? = n
                                 )
                                 if (!ioStopFlag.get() && res.seqReadMbps > 0.0) {
                                     ioBenchResult = res
+                                    BackupAndSnapshotManager.recordLatestStorageBench(context, res)
                                 }
                                 ioBenchRunning = false
                             }.start()

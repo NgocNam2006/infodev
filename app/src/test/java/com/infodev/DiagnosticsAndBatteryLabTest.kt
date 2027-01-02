@@ -63,7 +63,8 @@ class DiagnosticsAndBatteryLabTest {
             livePowerW = 55.0,
             batteryPercent = 40
         )
-        assertTrue(pps.protocolName.contains("PPS"))
+        assertEquals("Sạc siêu nhanh", pps.protocolName)
+        assertEquals("USB-PD / PPS", pps.subProtocol)
         assertEquals(66.0, pps.negotiatedMaxWattW, 0.1)
 
         val slow = BatteryLabManager.classifyChargerProtocol(
@@ -75,5 +76,62 @@ class DiagnosticsAndBatteryLabTest {
             batteryPercent = 35
         )
         assertTrue(slow.cableVerdict.startsWith("Cảnh báo"))
+    }
+
+    @Test
+    fun classifyChargerProtocol_detectsOemProtocolsAndSubtitle() {
+        val mi = BatteryLabManager.classifyChargerProtocol(
+            plugType = "ac",
+            rawUsbType = "USB_PD PPS",
+            maxVoltageV = 17.0,
+            maxCurrentMa = 4500,
+            livePowerW = 11.9,
+            batteryPercent = 70,
+            deviceBrand = "Redmi Xiaomi"
+        )
+        assertEquals("HyperCharge (MiPPS)", mi.protocolName)
+        assertTrue(mi.subProtocol.contains("PPS"))
+
+        val ufcs = BatteryLabManager.classifyChargerProtocol(
+            plugType = "ac",
+            rawUsbType = "UFCS PD",
+            maxVoltageV = 11.0,
+            maxCurrentMa = 4000,
+            livePowerW = 33.0,
+            batteryPercent = 40
+        )
+        assertEquals("UFCS", ufcs.protocolName)
+        assertTrue(ufcs.subProtocol.contains("PD"))
+
+        val vooc = BatteryLabManager.classifyChargerProtocol(
+            plugType = "ac",
+            rawUsbType = "SUPERVOOC",
+            maxVoltageV = 11.0,
+            maxCurrentMa = 6500,
+            livePowerW = 60.0,
+            batteryPercent = 30
+        )
+        assertEquals("SuperVOOC", vooc.protocolName)
+
+        val flash = BatteryLabManager.classifyChargerProtocol(
+            plugType = "ac",
+            rawUsbType = "FLASHCHARGE QC",
+            maxVoltageV = 11.0,
+            maxCurrentMa = 4000,
+            livePowerW = 36.0,
+            batteryPercent = 35
+        )
+        assertEquals("FlashCharge", flash.protocolName)
+        assertTrue(flash.subProtocol.contains("QC"))
+
+        val scp = BatteryLabManager.classifyChargerProtocol(
+            plugType = "ac",
+            rawUsbType = "SCP",
+            maxVoltageV = 10.0,
+            maxCurrentMa = 4000,
+            livePowerW = 35.0,
+            batteryPercent = 45
+        )
+        assertEquals("SuperCharge (SCP)", scp.protocolName)
     }
 }

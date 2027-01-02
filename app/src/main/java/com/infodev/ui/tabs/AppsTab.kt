@@ -33,12 +33,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.RestoreFromTrash
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
@@ -73,8 +76,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infodev.data.AppDetailsHelper
 import com.infodev.data.AppFullDetails
+import com.infodev.data.DebloatedAppEntry
+import com.infodev.data.SystemProManager
 import com.infodev.model.AppCounts
 import com.infodev.model.InstalledAppInfo
+import com.infodev.ui.components.BentoCard
 import com.infodev.ui.components.ChipTag
 import com.infodev.ui.components.ShimmerPlaceholderCard
 import com.infodev.ui.components.TelemetryRow
@@ -86,6 +92,7 @@ import com.infodev.ui.theme.BentoCardBg
 import com.infodev.ui.theme.CyanAccent
 import com.infodev.ui.theme.EmeraldAccent
 import com.infodev.ui.theme.ObsidianBg
+import com.infodev.ui.theme.RoseAccent
 import com.infodev.ui.theme.TextPrimary
 import com.infodev.ui.theme.TextSecondary
 import com.infodev.ui.theme.VioletAccent
@@ -97,6 +104,9 @@ fun AppsTab(apps: List<InstalledAppInfo>, counts: AppCounts) {
     var query by remember { mutableStateOf("") }
     var showSystemApps by remember { mutableStateOf(true) }
     var inspectingApp by remember { mutableStateOf<InstalledAppInfo?>(null) }
+    var debloatTrash by remember { mutableStateOf<List<DebloatedAppEntry>>(SystemProManager.loadDebloatTrash(context)) }
+    var expandTrash by remember { mutableStateOf(false) }
+    var confirmUninstall by remember { mutableStateOf(false) }
 
     val filtered = remember(apps, query, showSystemApps) {
         apps.filter { app ->
@@ -124,7 +134,10 @@ fun AppsTab(apps: List<InstalledAppInfo>, counts: AppCounts) {
         }
 
         ModalBottomSheet(
-            onDismissRequest = { inspectingApp = null },
+            onDismissRequest = {
+                confirmUninstall = false
+                inspectingApp = null
+            },
             sheetState = sheetState,
             containerColor = BentoCardBg,
             contentColor = TextPrimary
@@ -221,6 +234,18 @@ fun AppsTab(apps: List<InstalledAppInfo>, counts: AppCounts) {
                         TelemetryRow("Dữ liệu (Data)", String.format("%.1f MB", d.storage.dataMb))
                         TelemetryRow("Bộ nhớ đệm (Cache)", String.format("%.1f MB", d.storage.cacheMb))
                         TelemetryRow("Tổng cộng", String.format("%.1f MB", d.storage.totalMb), CyanAccent)
+                        TelemetryRow(
+                            "Kiến trúc ABI",
+                            d.abiLabel,
+                            when {
+                                d.abiLabel.startsWith("64-bit") -> EmeraldAccent
+                                d.abiLabel.startsWith("32-bit") -> AmberAccent
+                                else -> CyanAccent
+                            }
+                        )
+                        if (d.isDisabled) {
+                            TelemetryRow("Trạng thái", "Đang bị đóng băng (Disabled)", RoseAccent)
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -357,6 +382,91 @@ fun AppsTab(apps: List<InstalledAppInfo>, counts: AppCounts) {
                             Text("Cài đặt", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         }
                     }
+
+                    // #21: Shizuku Pro Freeze / Safe Uninstall
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                val nextFreeze = !d.isDisabled
+                                Thread {
+                                    val ok = SystemProManager.setPackageFrozen(target.packageName, nextFreeze)
+                                    val reloaded = if (ok) AppDetailsHelper.loadDetails(context, target) else d
+                                    Handler(Looper.getMainLooper()).post {
+                                        if (ok) {
+                                            details = reloaded
+                                            Toast.makeText(context, if (nextFreeze) "Đã đóng băng ${target.name}" else "Đã mở lại ${target.name}", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            Toast.makeText(context, "Cần quyền Shizuku/Root hoặc app hệ thống được bảo vệ", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }.start()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = AmberAccent.copy(alpha = 0.2f), contentColor = AmberAccent),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Outlined.AcUnit, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (d.isDisabled) "Mở lại [Shizuku]" else "Đóng băng", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        }
+                        Button(
+                            onClick = { confirmUninstall = !confirmUninstall },
+                            colors = ButtonDefaults.buttonColors(containerColor = RoseAccent.copy(alpha = 0.2f), contentColor = RoseAccent),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Gỡ User 0", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        }
+                    }
+
+                    if (confirmUninstall) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(RoseAccent.copy(alpha = 0.14f))
+                                .padding(10.dp)
+                        ) {
+                            Text(
+                                text = "Gỡ an toàn \"${target.name}\" cho User 0? Dữ liệu được giữ lại (-k) và có thể khôi phục 1 chạm trong Thùng rác Debloater.",
+                                color = TextPrimary,
+                                fontSize = 11.sp
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = { confirmUninstall = false },
+                                    colors = ButtonDefaults.buttonColors(containerColor = BentoCardAlt, contentColor = TextSecondary),
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Hủy", maxLines = 1, fontSize = 11.sp) }
+                                Button(
+                                    onClick = {
+                                        Thread {
+                                            val ok = SystemProManager.uninstallSafeUser0(context, target.packageName, target.name)
+                                            Handler(Looper.getMainLooper()).post {
+                                                if (ok) {
+                                                    debloatTrash = SystemProManager.loadDebloatTrash(context)
+                                                    confirmUninstall = false
+                                                    inspectingApp = null
+                                                    Toast.makeText(context, "Đã gỡ an toàn & lưu vào Thùng rác!", Toast.LENGTH_SHORT).show()
+                                                } else {
+                                                    Toast.makeText(context, "Gỡ thất bại (cần Shizuku/Root hoặc app được bảo vệ)", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        }.start()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = RoseAccent, contentColor = ObsidianBg),
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Xác nhận gỡ", maxLines = 1, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -426,6 +536,78 @@ fun AppsTab(apps: List<InstalledAppInfo>, counts: AppCounts) {
                             checkedTrackColor = CyanAccent
                         )
                     )
+                }
+            }
+        }
+
+        if (debloatTrash.isNotEmpty()) {
+            item(key = "debloat_trash") {
+                BentoCard(title = "Thùng rác Debloater", accent = RoseAccent, badge = "${debloatTrash.size} app") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { expandTrash = !expandTrash },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (expandTrash) "Bấm Khôi phục để cài lại (User 0)" else "Nhấn để xem & khôi phục 1 chạm",
+                            color = TextSecondary,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = if (expandTrash) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                            contentDescription = null,
+                            tint = RoseAccent
+                        )
+                    }
+                    if (expandTrash) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        debloatTrash.forEach { entry ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 3.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(BentoCardAlt)
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+                                    Text(entry.appName.ifBlank { entry.packageName }, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(entry.packageName, color = TextSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(EmeraldAccent.copy(alpha = 0.2f))
+                                        .clickable {
+                                            Thread {
+                                                val ok = SystemProManager.restoreDebloatedApp(context, entry.packageName)
+                                                Handler(Looper.getMainLooper()).post {
+                                                    if (ok) {
+                                                        debloatTrash = SystemProManager.loadDebloatTrash(context)
+                                                        Toast.makeText(context, "Đã khôi phục ${entry.appName}!", Toast.LENGTH_SHORT).show()
+                                                    } else {
+                                                        Toast.makeText(context, "Khôi phục thất bại (cần Shizuku/Root)", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                }
+                                            }.start()
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Icon(Icons.Outlined.RestoreFromTrash, contentDescription = null, tint = EmeraldAccent, modifier = Modifier.size(14.dp))
+                                        Text("Khôi phục", color = EmeraldAccent, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

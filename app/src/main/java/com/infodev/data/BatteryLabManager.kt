@@ -53,6 +53,7 @@ data class BatteryLabSnapshot(
 data class ChargerCableDetails(
     val plugLabel: String = "Không cắm sạc",
     val protocolName: String = "Chưa kết nối",
+    val subProtocol: String = "",
     val negotiatedMaxVoltageV: Double = 0.0,
     val negotiatedMaxCurrentMa: Int = 0,
     val negotiatedMaxWattW: Double = 0.0,
@@ -94,26 +95,48 @@ object BatteryLabManager {
         return (drop / hours).coerceIn(0.0, 100.0)
     }
 
+    private fun buildPdQcSub(
+        rawUpper: String,
+        maxVoltageV: Double,
+        maxW: Double,
+        defaultSub: String = ""
+    ): String {
+        val hasPps = rawUpper.contains("PPS") || (maxW >= 25.0 && maxVoltageV in 8.0..22.0)
+        val hasPd = rawUpper.contains("PD")
+        val hasQc = rawUpper.contains("QC") || rawUpper.contains("HVDCP")
+        return when {
+            hasPps && hasQc -> "USB-PD / PPS • QC"
+            hasPps -> "USB-PD / PPS"
+            hasPd && hasQc -> "USB-PD / QC"
+            hasPd -> "USB-PD"
+            hasQc -> "Quick Charge (QC)"
+            else -> defaultSub
+        }
+    }
+
     fun classifyChargerProtocol(
         plugType: String,
         rawUsbType: String,
         maxVoltageV: Double,
         maxCurrentMa: Int,
         livePowerW: Double,
-        batteryPercent: Int
+        batteryPercent: Int,
+        deviceBrand: String = ""
     ): ChargerCableDetails {
         val absW = abs(livePowerW)
         val maxW = if (maxVoltageV > 0.0 && maxCurrentMa > 0) {
             maxVoltageV * (maxCurrentMa / 1000.0)
         } else 0.0
         val raw = rawUsbType.uppercase()
+        val brand = deviceBrand.lowercase()
 
         if (plugType.isBlank() || plugType == "none") {
             return ChargerCableDetails(
                 plugLabel = "Không cắm sạc",
                 protocolName = "Chưa kết nối",
+                subProtocol = "",
                 livePowerW = 0.0,
-                cableVerdict = "Cắm sạc để kiểm tra chuẩn PD / PPS / cáp"
+                cableVerdict = "Cắm sạc để kiểm tra chuẩn sạc & cáp"
             )
         }
 
@@ -125,23 +148,59 @@ object BatteryLabManager {
             else -> plugType
         }
 
-        val protocol = when {
-            plugType == "wireless" && absW >= 12.0 -> "Sạc không dây nhanh (Qi Fast)"
-            plugType == "wireless" -> "Sạc không dây tiêu chuẩn (Qi)"
-            raw.contains("PPS") || (maxW >= 25.0 && maxVoltageV in 8.0..22.0) -> "USB-PD PPS / Sạc siêu nhanh"
-            raw.contains("PD") -> "USB-PD (Power Delivery)"
-            absW >= 45.0 || maxW >= 50.0 -> "HyperCharge / Turbo Charge"
-            raw.contains("QC") || raw.contains("HVDCP") || maxW >= 18.0 -> "Quick Charge / Fast Charge"
-            absW >= 14.0 -> "Sạc nhanh (Fast Charge)"
-            plugType == "usb" -> "USB tiêu chuẩn (5V)"
-            absW >= 7.5 -> "Sạc AC tiêu chuẩn (10–15W)"
-            else -> "Sạc chậm (5V)"
+        val pdQcSub = buildPdQcSub(raw, maxVoltageV, maxW)
+
+        val (protocol, subProtocol) = when {
+            plugType == "wireless" && absW >= 12.0 -> "Sạc không dây nhanh" to "Qi Fast"
+            plugType == "wireless" -> "Sạc không dây" to "Qi"
+
+            // 1. Explicit protocol tokens from sysfs / OEM HAL
+            raw.contains("UFCS") -> "UFCS" to (if (pdQcSub.isNotEmpty()) pdQcSub else "Universal Fast Charging")
+            raw.contains("SUPERVOOC") || raw.contains("SVOOC") -> "SuperVOOC" to pdQcSub
+            raw.contains("VOOC") || raw.contains("WARP") || raw.contains("DASH") -> "VOOC / Warp Charge" to pdQcSub
+            raw.contains("FLASHCHARGE") || raw.contains("VIVO") || raw.contains("DUAL_ENGINE") -> "FlashCharge" to pdQcSub
+            raw.contains("SCP") -> "SuperCharge (SCP)" to pdQcSub.ifEmpty { "Huawei / Honor SCP" }
+            raw.contains("FCP") -> "Fast Charge (FCP)" to pdQcSub
+            raw.contains("MIPPS") || raw.contains("MI_TURBO") || raw.contains("HYPERCHARGE") ->
+                "HyperCharge (MiPPS)" to pdQcSub.ifEmpty { "USB-PD / PPS" }
+            raw.contains("AFC") -> "Adaptive Fast Charge" to "Samsung AFC"
+            raw.contains("PUMP_EXPRESS") || Regex("""\bPE\+?""").containsMatchIn(raw) ->
+                "Pump Express (PE+)" to "MediaTek PE"
+
+            // 2. Brand-aware + negotiated wattage inference when OEM sysfs is SELinux-blocked
+            (brand.contains("xiaomi") || brand.contains("redmi") || brand.contains("poco")) && (maxW >= 27.0 || absW >= 25.0) ->
+                "HyperCharge (MiPPS)" to buildPdQcSub(raw, maxVoltageV, maxW, defaultSub = "USB-PD / PPS")
+            (brand.contains("xiaomi") || brand.contains("redmi") || brand.contains("poco")) && (maxW >= 18.0 || absW >= 15.0) ->
+                "Mi Turbo Charge" to buildPdQcSub(raw, maxVoltageV, maxW, defaultSub = "USB-PD / QC")
+            (brand.contains("oppo") || brand.contains("oneplus") || brand.contains("realme")) && (maxW >= 27.0 || absW >= 25.0) ->
+                "SuperVOOC" to buildPdQcSub(raw, maxVoltageV, maxW, defaultSub = "USB-PD / PPS")
+            (brand.contains("vivo") || brand.contains("iqoo")) && (maxW >= 27.0 || absW >= 25.0) ->
+                "FlashCharge" to buildPdQcSub(raw, maxVoltageV, maxW, defaultSub = "USB-PD / PPS")
+            (brand.contains("huawei") || brand.contains("honor")) && (maxW >= 22.0 || absW >= 20.0) ->
+                "SuperCharge (SCP)" to buildPdQcSub(raw, maxVoltageV, maxW, defaultSub = "SCP / USB-PD")
+            brand.contains("samsung") && (maxW >= 40.0 || absW >= 35.0) ->
+                "Super Fast Charging 2.0" to "USB-PD / PPS"
+            brand.contains("samsung") && (maxW >= 22.0 || absW >= 18.0) ->
+                "Super Fast Charging" to "USB-PD / PPS"
+            brand.contains("motorola") && (maxW >= 25.0 || absW >= 22.0) ->
+                "TurboPower" to buildPdQcSub(raw, maxVoltageV, maxW, defaultSub = "USB-PD / PPS")
+
+            // 3. Generic fallback
+            raw.contains("PPS") || (maxW >= 25.0 && maxVoltageV in 8.0..22.0) ->
+                "Sạc siêu nhanh" to "USB-PD / PPS"
+            raw.contains("PD") -> "Sạc nhanh" to (if (raw.contains("QC") || raw.contains("HVDCP")) "USB-PD / QC" else "USB-PD")
+            raw.contains("QC") || raw.contains("HVDCP") || maxW >= 18.0 ->
+                "Sạc nhanh" to "Quick Charge (QC)"
+            absW >= 14.0 -> "Sạc nhanh" to ""
+            plugType == "usb" -> "USB tiêu chuẩn (5V)" to ""
+            absW >= 7.5 -> "Sạc AC tiêu chuẩn" to ""
+            else -> "Sạc chậm (5V)" to ""
         }
 
         val verdict = when {
             maxW >= 18.0 && absW < 8.0 && batteryPercent < 80 ->
                 "Cảnh báo: Đàm phán ${String.format("%.0fW", maxW)} nhưng thực nạp ${String.format("%.1fW", absW)} — kiểm tra cáp/nhiệt độ"
-            absW >= 40.0 -> "Cáp & củ sạc hoạt động tối ưu (HyperCharge)"
+            absW >= 40.0 -> "Cáp & củ sạc hoạt động tối ưu"
             absW >= 20.0 -> "Cáp & củ sạc đạt chuẩn sạc nhanh tốt"
             absW >= 10.0 -> "Ổn định (Sạc tiêu chuẩn)"
             batteryPercent >= 85 && absW > 0.5 -> "Đang giảm dòng bảo vệ pin (CV > 85%)"
@@ -151,6 +210,7 @@ object BatteryLabManager {
         return ChargerCableDetails(
             plugLabel = plugLabel,
             protocolName = protocol,
+            subProtocol = subProtocol,
             negotiatedMaxVoltageV = maxVoltageV,
             negotiatedMaxCurrentMa = maxCurrentMa,
             negotiatedMaxWattW = maxW,

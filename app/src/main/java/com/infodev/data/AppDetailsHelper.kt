@@ -9,6 +9,7 @@ import androidx.core.content.FileProvider
 import com.infodev.model.InstalledAppInfo
 import java.io.File
 import java.security.MessageDigest
+import java.util.zip.ZipFile
 
 data class AppFullDetails(
     val packageName: String,
@@ -23,7 +24,9 @@ data class AppFullDetails(
     val sourceDir: String,
     val storage: AppStorageBreakdown,
     val permissions: List<String>,
-    val sensitivePermissions: Set<String>
+    val sensitivePermissions: Set<String>,
+    val abiLabel: String = "Không rõ",
+    val isDisabled: Boolean = false
 )
 
 object AppDetailsHelper {
@@ -83,6 +86,28 @@ object AppDetailsHelper {
         val sensitive = perms.filter { p -> SENSITIVE_KEYWORDS.any { k -> p.contains(k, ignoreCase = true) } }.toSet()
         val storage = GameProfileManager.queryAppStorage(context, app.packageName)
 
+        val srcDir = ai?.sourceDir.orEmpty()
+        val libEntries = if (srcDir.isNotBlank()) {
+            runCatching {
+                ZipFile(srcDir).use { zip ->
+                    val dirs = mutableSetOf<String>()
+                    val entries = zip.entries()
+                    while (entries.hasMoreElements()) {
+                        val name = entries.nextElement().name
+                        if (name.startsWith("lib/")) {
+                            val parts = name.split('/')
+                            if (parts.size >= 2 && parts[1].isNotBlank()) {
+                                dirs.add(parts[1])
+                            }
+                        }
+                    }
+                    dirs.toList()
+                }
+            }.getOrDefault(emptyList())
+        } else emptyList()
+        val abiLabel = SystemProManager.classifyAppAbi(libEntries, ai?.nativeLibraryDir)
+        val isDisabled = ai?.enabled == false
+
         return AppFullDetails(
             packageName = app.packageName,
             name = app.name,
@@ -93,10 +118,12 @@ object AppDetailsHelper {
             firstInstallMs = pi?.firstInstallTime ?: 0L,
             lastUpdateMs = pi?.lastUpdateTime ?: 0L,
             sha256Signature = sha256,
-            sourceDir = ai?.sourceDir.orEmpty(),
+            sourceDir = srcDir,
             storage = storage,
             permissions = perms,
-            sensitivePermissions = sensitive
+            sensitivePermissions = sensitive,
+            abiLabel = abiLabel,
+            isDisabled = isDisabled
         )
     }
 

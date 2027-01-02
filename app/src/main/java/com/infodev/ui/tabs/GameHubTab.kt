@@ -89,6 +89,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.infodev.data.AppPrefs
 import com.infodev.data.AppStorageBreakdown
 import com.infodev.data.FloatingHudPrefs
+import com.infodev.data.ArtCompileInfo
 import com.infodev.data.GameCardExporter
 import com.infodev.data.GameProfileManager
 import com.infodev.data.GameSessionManager
@@ -97,6 +98,7 @@ import com.infodev.data.GameSuitePrefs
 import com.infodev.data.NetworkLabManager
 import com.infodev.data.PerGameProfile
 import com.infodev.data.ShizukuHelper
+import com.infodev.data.SystemProManager
 import com.infodev.data.ThermalRuleEngine
 import com.infodev.model.DeviceDashboardState
 import com.infodev.model.InstalledAppInfo
@@ -150,6 +152,7 @@ fun GameHubTab(state: DeviceDashboardState) {
     var storageCache by remember { mutableStateOf<Map<String, AppStorageBreakdown>>(emptyMap()) }
     var compareIdxA by remember { mutableIntStateOf(0) }
     var compareIdxB by remember { mutableIntStateOf(if (sessions.size > 1) 1 else 0) }
+    var sessionGameFilter by remember { mutableStateOf("Tất cả") }
     var selectedGameForProfile by remember {
         mutableStateOf(suiteCfg.gamePackages.firstOrNull().orEmpty())
     }
@@ -566,6 +569,13 @@ fun GameHubTab(state: DeviceDashboardState) {
             mutableStateOf(profiles[pkg] ?: GameProfileManager.getProfile(context, pkg))
         }
         val sb = storageCache[pkg]
+        var artInfo by remember(pkg) { mutableStateOf<ArtCompileInfo?>(null) }
+        LaunchedEffect(pkg) {
+            Thread {
+                val info = SystemProManager.queryArtCompileStatus(pkg)
+                Handler(Looper.getMainLooper()).post { artInfo = info }
+            }.start()
+        }
         Dialog(onDismissRequest = { editingProfilePkg = null }) {
             Column(
                 modifier = Modifier
@@ -582,6 +592,17 @@ fun GameHubTab(state: DeviceDashboardState) {
                         text = String.format("Dung lượng: %.2f GB (APK %.0fMB • Data %.0fMB • Cache %.0fMB)", sb.totalMb / 1024.0, sb.apkMb, sb.dataMb, sb.cacheMb),
                         color = TextSecondary,
                         fontSize = 11.sp
+                    )
+                }
+                artInfo?.let { art ->
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = "ART Dexopt (${art.abi}): ${art.status} • ${art.reason}",
+                        color = if (art.status.contains("speed") || art.status.contains("everything")) EmeraldAccent else AmberAccent,
+                        fontSize = 10.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -784,6 +805,26 @@ fun GameHubTab(state: DeviceDashboardState) {
                     ) {
                         Text("Compile Full AOT", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Button(
+                    onClick = {
+                        Thread {
+                            val (_, msg) = SystemProManager.clearSingleGameCache(pkg)
+                            val updatedStorage = GameProfileManager.queryAppStorage(context, pkg)
+                            Handler(Looper.getMainLooper()).post {
+                                storageCache = storageCache + (pkg to updatedStorage)
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            }
+                        }.start()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = BentoCardAlt, contentColor = CyanAccent),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Outlined.CleaningServices, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Dọn Cache / Shader Game [Shizuku]", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -2699,21 +2740,41 @@ fun GameHubTab(state: DeviceDashboardState) {
                         }
                     }
 
+                    item(key = "sessions_filter") {
+                        val gameNames = remember(sessions) {
+                            listOf("Tất cả") + sessions.map { it.gameName.ifBlank { "Phiên Game" } }.distinct()
+                        }
+                        if (gameNames.size > 2) {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
+                            ) {
+                                items(gameNames) { gName ->
+                                    GameChip(gName, sessionGameFilter == gName) { sessionGameFilter = gName }
+                                }
+                            }
+                        }
+                    }
+
                     item(key = "sessions_history") {
                         val sdf = remember { SimpleDateFormat("dd/MM HH:mm", Locale("vi", "VN")) }
+                        val visibleSessions = remember(sessions, sessionGameFilter) {
+                            if (sessionGameFilter == "Tất cả") sessions
+                            else sessions.filter { it.gameName.ifBlank { "Phiên Game" } == sessionGameFilter }
+                        }
                         BentoCard(
                             title = "Lịch sử phiên FPS",
                             accent = EmeraldAccent,
-                            badge = "${sessions.size} phiên"
+                            badge = "${visibleSessions.size} phiên"
                         ) {
-                            if (sessions.isEmpty()) {
+                            if (visibleSessions.isEmpty()) {
                                 Text(
                                     text = "Chưa có phiên nào được ghi. Bấm nút ● trên cửa sổ nổi hoặc bật \"Tự ghi log FPS\" trong Hồ sơ của từng game.",
                                     color = TextSecondary,
                                     fontSize = 12.sp
                                 )
                             } else {
-                                sessions.forEach { s ->
+                                visibleSessions.forEach { s ->
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -2737,41 +2798,54 @@ fun GameHubTab(state: DeviceDashboardState) {
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                                 Text(
-                                                    text = "Avg ${String.format("%.1f", s.avgFps)} FPS • 1% Low ${s.onePercentLowFps} • Stability ${s.stabilityScore}%",
+                                                    text = "Avg ${String.format("%.1f", s.avgFps)} • 1% ${s.onePercentLowFps} • 0.1% ${if (s.pointOnePercentLowFps > 0) s.pointOnePercentLowFps else s.minFps}",
                                                     color = EmeraldAccent,
-                                                    fontSize = 11.5.sp,
+                                                    fontSize = 11.sp,
                                                     fontFamily = FontFamily.Monospace,
                                                     fontWeight = FontWeight.Bold,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                             }
-                                            Row {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .background(AmberAccent.copy(alpha = 0.2f))
+                                                        .clickable {
+                                                            val ok = GameSessionManager.shareSessionCsv(context, s)
+                                                            if (!ok) Toast.makeText(context, "Không thể xuất CSV", Toast.LENGTH_SHORT).show()
+                                                        }
+                                                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                                                ) {
+                                                    Text("CSV", color = AmberAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                                }
                                                 IconButton(
                                                     onClick = { GameCardExporter.exportAndShare(context, state, s) },
-                                                    modifier = Modifier.size(32.dp)
+                                                    modifier = Modifier.size(30.dp)
                                                 ) {
-                                                    Icon(Icons.Outlined.Image, contentDescription = "Xuất ảnh PNG", tint = EmeraldAccent, modifier = Modifier.size(18.dp))
+                                                    Icon(Icons.Outlined.Image, contentDescription = "Xuất ảnh PNG", tint = EmeraldAccent, modifier = Modifier.size(17.dp))
                                                 }
                                                 IconButton(
                                                     onClick = { GameSessionManager.shareSessionJson(context, s) },
-                                                    modifier = Modifier.size(32.dp)
+                                                    modifier = Modifier.size(30.dp)
                                                 ) {
-                                                    Icon(Icons.Outlined.Share, contentDescription = "Xuất JSON", tint = CyanAccent, modifier = Modifier.size(17.dp))
+                                                    Icon(Icons.Outlined.Share, contentDescription = "Xuất JSON", tint = CyanAccent, modifier = Modifier.size(16.dp))
                                                 }
                                                 IconButton(
                                                     onClick = {
                                                         GameSessionManager.deleteSession(context, s.id)
                                                         sessions = GameSessionManager.loadSessions(context)
                                                     },
-                                                    modifier = Modifier.size(32.dp)
+                                                    modifier = Modifier.size(30.dp)
                                                 ) {
-                                                    Icon(Icons.Outlined.Delete, contentDescription = "Xóa", tint = RoseAccent, modifier = Modifier.size(17.dp))
+                                                    Icon(Icons.Outlined.Delete, contentDescription = "Xóa", tint = RoseAccent, modifier = Modifier.size(16.dp))
                                                 }
                                             }
                                         }
                                         Spacer(modifier = Modifier.height(4.dp))
                                         TelemetryRow("Frame Time / Jitter", "${String.format("%.1f", s.avgFrameTimeMs)}ms ± ${String.format("%.1f", s.jitterMs)}ms • Drops ${s.frameDrops}", CyanAccent)
+                                        TelemetryRow("Stutter (>25ms) / Stability", "${String.format("%.1f%%", s.stutterPercent)} • ${s.stabilityScore}%", if (s.stutterPercent > 8.0) RoseAccent else EmeraldAccent)
                                         TelemetryRow("Nhiệt CPU / Pin đỉnh", "${String.format("%.0f°C", s.peakCpuTempC)} / ${String.format("%.1f°C", s.peakBatTempC)} • Sụt ${s.batteryDropPercent}%", AmberAccent)
                                         if (s.throttledSamples > 0) {
                                             val tCpu = s.throttleStartCpuTempC?.let { "${String.format("%.0f", it)}°C" } ?: "?"
@@ -2779,6 +2853,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                         }
                                         if (s.fpsHistory.size >= 2) {
                                             Spacer(modifier = Modifier.height(6.dp))
+                                            Text("BIỂU ĐỒ FPS", color = TextSecondary, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
                                             NeonWaveformChart(
                                                 values = s.fpsHistory,
                                                 maxValue = (s.fpsHistory.maxOrNull() ?: 60).coerceAtLeast(60).toFloat(),
@@ -2787,7 +2862,21 @@ fun GameHubTab(state: DeviceDashboardState) {
                                                 unit = " FPS",
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .height(48.dp)
+                                                    .height(46.dp)
+                                            )
+                                        }
+                                        if (s.frameTimeHistory.size >= 2) {
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Text("BIỂU ĐỒ FRAMETIME (ms)", color = TextSecondary, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                                            NeonWaveformChart(
+                                                values = s.frameTimeHistory,
+                                                maxValue = (s.frameTimeHistory.maxOrNull() ?: 33).coerceAtLeast(33).toFloat(),
+                                                lineColor = AmberAccent,
+                                                interactive = true,
+                                                unit = " ms",
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(42.dp)
                                             )
                                         }
                                     }
