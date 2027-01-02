@@ -94,8 +94,10 @@ import com.infodev.data.GameProfileManager
 import com.infodev.data.GameSessionManager
 import com.infodev.data.GameSpaceRestoreManager
 import com.infodev.data.GameSuitePrefs
+import com.infodev.data.NetworkLabManager
 import com.infodev.data.PerGameProfile
 import com.infodev.data.ShizukuHelper
+import com.infodev.data.ThermalRuleEngine
 import com.infodev.model.DeviceDashboardState
 import com.infodev.model.InstalledAppInfo
 import com.infodev.service.AutoGameWatcherService
@@ -2050,6 +2052,126 @@ fun GameHubTab(state: DeviceDashboardState) {
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text("Khôi phục cài đặt mặc định", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "opt_thermal_rules") {
+                        var trCfg by remember { mutableStateOf(ThermalRuleEngine.loadConfig(context)) }
+                        var fwCfg by remember { mutableStateOf(NetworkLabManager.loadFirewallConfig(context)) }
+                        val elevated = state.system.shizukuGranted || ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()
+                        val rootOk = rootState.hasRoot
+                        BentoCard(
+                            title = "Luật Nhiệt độ & Tường lửa",
+                            accent = if (trCfg.enabled) EmeraldAccent else CyanAccent,
+                            badge = if (trCfg.enabled) "Tự động" else "Tắt"
+                        ) {
+                            Text(
+                                text = "Tự hạ Hz / tắt Fixed Perf khi pin nóng và tự khôi phục khi máy mát (áp dụng trong Game Space).",
+                                color = TextSecondary,
+                                fontSize = 11.5.sp
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                GameChip(if (trCfg.enabled) "Luật nhiệt: BẬT" else "Bật luật nhiệt", trCfg.enabled) {
+                                    val next = trCfg.copy(enabled = !trCfg.enabled)
+                                    trCfg = next
+                                    ThermalRuleEngine.saveConfig(context, next)
+                                }
+                                GameChip("Tắt Fixed Perf", trCfg.disableFixedPerfOnHot) {
+                                    val next = trCfg.copy(disableFixedPerfOnHot = !trCfg.disableFixedPerfOnHot)
+                                    trCfg = next
+                                    ThermalRuleEngine.saveConfig(context, next)
+                                }
+                                GameChip(if (rootOk) "Hạ CPU 85% [Root]" else "CPU 85% [Root 🔒]", rootOk && trCfg.rootCapCpu85OnHot) {
+                                    if (!rootOk) {
+                                        Toast.makeText(context, "Cần quyền Root (su uid=0)", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        val next = trCfg.copy(rootCapCpu85OnHot = !trCfg.rootCapCpu85OnHot)
+                                        trCfg = next
+                                        ThermalRuleEngine.saveConfig(context, next)
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(40.0, 41.0, 42.0, 43.0).forEach { t ->
+                                    val active = kotlin.math.abs(trCfg.hotTriggerTempC - t) < 0.1
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (active) RoseAccent.copy(alpha = 0.22f) else BentoCardAlt)
+                                            .clickable {
+                                                val next = trCfg.copy(hotTriggerTempC = t, coolRestoreTempC = t - 3.5)
+                                                trCfg = next
+                                                ThermalRuleEngine.saveConfig(context, next)
+                                            }
+                                            .padding(vertical = 6.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("${t.toInt()}°C", color = if (active) RoseAccent else TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(90 to "Hạ 90Hz", 60 to "Hạ 60Hz").forEach { (hz, lbl) ->
+                                    val active = trCfg.targetDownHz == hz
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (active) AmberAccent.copy(alpha = 0.22f) else BentoCardAlt)
+                                            .clickable {
+                                                val next = trCfg.copy(targetDownHz = hz)
+                                                trCfg = next
+                                                ThermalRuleEngine.saveConfig(context, next)
+                                            }
+                                            .padding(vertical = 6.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(lbl, color = if (active) AmberAccent else TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1.2f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (fwCfg.enabled) RoseAccent.copy(alpha = 0.22f) else BentoCardAlt)
+                                        .clickable(enabled = elevated) {
+                                            val games = suiteCfg.gamePackages
+                                            Thread {
+                                                val ok = if (fwCfg.enabled) {
+                                                    NetworkLabManager.disableGamingFirewall(context, fwCfg)
+                                                } else {
+                                                    NetworkLabManager.applyGamingFirewall(context, games, fwCfg)
+                                                }
+                                                Handler(Looper.getMainLooper()).post {
+                                                    fwCfg = NetworkLabManager.loadFirewallConfig(context)
+                                                    Toast.makeText(
+                                                        context,
+                                                        if (ok) {
+                                                            if (fwCfg.enabled) "Đã bật Tường lửa mạng Gaming" else "Đã tắt Tường lửa"
+                                                        } else "Không hỗ trợ netpolicy",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            }.start()
+                                        }
+                                        .padding(vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        if (fwCfg.enabled) "Tường lửa: BẬT" else "Tường lửa [Shizuku]",
+                                        color = if (fwCfg.enabled) RoseAccent else CyanAccent,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }

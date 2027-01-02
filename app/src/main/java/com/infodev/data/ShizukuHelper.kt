@@ -1429,4 +1429,81 @@ object ShizukuHelper {
         }
         return map
     }
+
+    // --- #14 Per-App NetPolicy Firewall (Shizuku / Root) ---
+
+    fun setPerAppBackgroundNetPolicy(
+        enableGlobalRestrict: Boolean,
+        whitelistPackages: List<String>,
+        blacklistPackages: List<String>
+    ): Boolean {
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
+        val safeWhite = (whitelistPackages + "com.infodev")
+            .map { it.replace(Regex("[^a-zA-Z0-9._]"), "") }
+            .filter { it.isNotBlank() }
+            .distinct()
+        val safeBlack = blacklistPackages
+            .map { it.replace(Regex("[^a-zA-Z0-9._]"), "") }
+            .filter { it.isNotBlank() && it != "com.infodev" && !safeWhite.contains(it) }
+            .distinct()
+
+        val sb = StringBuilder()
+        safeWhite.forEach { pkg ->
+            sb.append("UID=\$(cmd package list packages -U $pkg 2>/dev/null | sed -n 's/.*uid:\\([0-9]*\\).*/\\1/p' | head -n1); ")
+            sb.append("[ -n \"\$UID\" ] && cmd netpolicy add restrict-background-whitelist \"\$UID\" >/dev/null 2>&1; ")
+        }
+        safeBlack.forEach { pkg ->
+            sb.append("UID=\$(cmd package list packages -U $pkg 2>/dev/null | sed -n 's/.*uid:\\([0-9]*\\).*/\\1/p' | head -n1); ")
+            sb.append("[ -n \"\$UID\" ] && cmd netpolicy add restrict-background-blacklist \"\$UID\" >/dev/null 2>&1; ")
+        }
+        val target = if (enableGlobalRestrict) "true" else "false"
+        val expect = if (enableGlobalRestrict) "enabled" else "disabled"
+        sb.append("cmd netpolicy set restrict-background $target 2>&1; ")
+        sb.append("cmd netpolicy get restrict-background 2>&1")
+        val out = runElevatedCommand(sb.toString()) ?: return false
+        return out.contains(expect, ignoreCase = true)
+    }
+
+    fun resetPerAppBackgroundNetPolicy(blacklistPackages: List<String>): Boolean {
+        if (!hasPermission() && !hasVerifiedRootAccess()) return false
+        val sb = StringBuilder()
+        blacklistPackages.map { it.replace(Regex("[^a-zA-Z0-9._]"), "") }.filter { it.isNotBlank() }.distinct().forEach { pkg ->
+            sb.append("UID=\$(cmd package list packages -U $pkg 2>/dev/null | sed -n 's/.*uid:\\([0-9]*\\).*/\\1/p' | head -n1); ")
+            sb.append("[ -n \"\$UID\" ] && cmd netpolicy remove restrict-background-blacklist \"\$UID\" >/dev/null 2>&1; ")
+        }
+        sb.append("cmd netpolicy set restrict-background false 2>&1; cmd netpolicy get restrict-background 2>&1")
+        val out = runElevatedCommand(sb.toString()) ?: return false
+        return out.contains("disabled", ignoreCase = true)
+    }
+
+    // --- #16 Freeform Mini-App Launcher (Shizuku windowingMode=5 with standard fallback) ---
+
+    fun launchAppInFreeform(context: Context, packageName: String): Boolean {
+        val safePkg = packageName.replace(Regex("[^a-zA-Z0-9._]"), "")
+        if (safePkg.isBlank()) return false
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(safePkg) ?: return false
+        val comp = launchIntent.component
+        if ((hasPermission() || hasVerifiedRootAccess()) && comp != null) {
+            val cmd =
+                "settings put global enable_freeform_support 1 >/dev/null 2>&1; " +
+                "settings put global force_resizable_activities 1 >/dev/null 2>&1; " +
+                "am start --windowingMode 5 -n ${comp.packageName}/${comp.className} 2>&1"
+            val out = runElevatedCommand(cmd)
+            if (out != null && !out.contains("Error", ignoreCase = true) && !out.contains("Exception", ignoreCase = true)) {
+                return true
+            }
+        }
+        return runCatching {
+            launchIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
+            val opts = android.app.ActivityOptions.makeBasic()
+            val dm = context.resources.displayMetrics
+            val w = (dm.widthPixels * 0.56f).toInt().coerceAtLeast(360)
+            val h = (dm.heightPixels * 0.62f).toInt().coerceAtLeast(480)
+            val left = ((dm.widthPixels - w) / 2).coerceAtLeast(16)
+            val top = ((dm.heightPixels - h) / 2).coerceAtLeast(48)
+            opts.setLaunchBounds(android.graphics.Rect(left, top, left + w, top + h))
+            context.startActivity(launchIntent, opts.toBundle())
+            true
+        }.getOrDefault(false)
+    }
 }

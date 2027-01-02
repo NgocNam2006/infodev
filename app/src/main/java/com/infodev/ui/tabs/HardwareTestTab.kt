@@ -526,7 +526,7 @@ fun HardwareTestTab(currentBatPercent: Int = 0, state: DeviceDashboardState? = n
                 badge = gRes?.let { "${it.score} pts" } ?: "Sẵn sàng"
             ) {
                 Text(
-                    text = "Dựng cảnh 3D khối lập phương + 2.400 hạt động đo Avg FPS, 1% Low và biến thiên nhiệt độ.",
+                    text = "Tải nặng 10×–20×: Raymarch Volumetric Plasma + Torus Knot 15k–23k tam giác + 24.000 hạt sáng.",
                     color = TextSecondary,
                     fontSize = 12.sp
                 )

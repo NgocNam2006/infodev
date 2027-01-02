@@ -57,6 +57,8 @@ import com.infodev.data.GameSpaceRestoreManager
 import com.infodev.data.GameSuitePrefs
 import com.infodev.data.HardwareCollector
 import com.infodev.data.ShizukuHelper
+import com.infodev.data.ThermalRuleAction
+import com.infodev.data.ThermalRuleEngine
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -163,6 +165,17 @@ class GameSpaceOverlayService : Service() {
     private var currentGlowPhase = 0f
     private var activeBoostedGamePkg: String? = null
     private var boostExitMissCount = 0
+    private var thermalRuleSteppedDown = false
+    private var afkView: FrameLayout? = null
+    private var afkWatermark: TextView? = null
+    private var afkLastTapMs = 0L
+    private var afkDriftRunnable: Runnable? = null
+    private var cooldownPillView: TextView? = null
+    private var cooldownRunning = false
+    private var cooldownRemainingSec = 90
+    private var cooldownPresetIdx = 1
+    private val cooldownPresets = intArrayOf(60, 90, 180, 300, 480)
+    private var cooldownTickRunnable: Runnable? = null
 
     private fun isIgnoredSysPkg(pkg: String): Boolean {
         return pkg == "com.android.systemui" ||
@@ -284,6 +297,7 @@ class GameSpaceOverlayService : Service() {
                                 rootHwOverlaysDisabled = false
                                 bgLimitActive = false
                                 powerThrottleDisabled = false
+                                thermalRuleSteppedDown = false
                                 handler.post {
                                     if (isRunning) {
                                         if (wasBoostOrUltra || restored) {
@@ -306,6 +320,49 @@ class GameSpaceOverlayService : Service() {
 
                     shizukuReady = ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()
                     rootVerified = ShizukuHelper.hasVerifiedRootAccess()
+
+                    // #17 Dynamic Thermal Auto-Profile Rule evaluation
+                    if (currentBatTemp > 0.0) {
+                        val trCfg = ThermalRuleEngine.loadConfig(this@GameSpaceOverlayService)
+                        when (ThermalRuleEngine.evaluateThermalRule(trCfg, currentBatTemp, thermalRuleSteppedDown)) {
+                            ThermalRuleAction.STEP_DOWN_HOT -> {
+                                thermalRuleSteppedDown = true
+                                if (shizukuReady) {
+                                    GameSpaceRestoreManager.markChanged(
+                                        this@GameSpaceOverlayService,
+                                        "changedRefreshRate",
+                                        "changedFixedPerf"
+                                    )
+                                    ShizukuHelper.setPeakRefreshRate(trCfg.targetDownHz)
+                                    if (trCfg.disableFixedPerfOnHot) {
+                                        ShizukuHelper.setFixedPerformanceMode(false)
+                                        fixedPerfActive = false
+                                    }
+                                    if (trCfg.rootCapCpu85OnHot && rootVerified) {
+                                        GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedRootCpu")
+                                        ShizukuHelper.setRootMaxFreqPercent(85)
+                                    }
+                                    handler.post { toast("❄️ Luật nhiệt (${String.format("%.1f°C", currentBatTemp)}): Hạ ${trCfg.targetDownHz}Hz") }
+                                }
+                            }
+                            ThermalRuleAction.RESTORE_COOL -> {
+                                thermalRuleSteppedDown = false
+                                if (shizukuReady) {
+                                    ShizukuHelper.setPeakRefreshRate(120)
+                                    if (trCfg.disableFixedPerfOnHot && perfModeLevel > 0) {
+                                        ShizukuHelper.setFixedPerformanceMode(true)
+                                        fixedPerfActive = true
+                                    }
+                                    if (trCfg.rootCapCpu85OnHot && rootVerified) {
+                                        ShizukuHelper.setRootMaxFreqPercent(100)
+                                    }
+                                    handler.post { toast("🔥 Máy đã mát (${String.format("%.1f°C", currentBatTemp)}): Trả 120Hz") }
+                                }
+                            }
+                            ThermalRuleAction.NONE -> {}
+                        }
+                    }
+
                     if (isPanelOpen && rootVerified) {
                         rootState = ShizukuHelper.readRootControlState()
                     }
@@ -422,6 +479,8 @@ class GameSpaceOverlayService : Service() {
         liveLerpAnimator?.cancel()
         liveLerpAnimator = null
         bgExecutor.shutdownNow()
+        closeAfkBlackScreen()
+        hideCooldownTimerPill()
         closePanel(restoreHandle = false, immediate = true)
         handleView?.let { runCatching { windowManager?.removeView(it) } }
         handleView = null
@@ -1555,6 +1614,259 @@ class GameSpaceOverlayService : Service() {
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         root.addView(bottomRow)
+
+        // #18 AFK Black Screen (OLED) + Floating Cooldown Timer Pill
+        val utilRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        utilRow.addView(
+            makeToolTile(
+                "Màn đen AFK",
+                "Tiết kiệm pin OLED",
+                afkView != null,
+                "Chuẩn"
+            ) {
+                closePanel(restoreHandle = true, immediate = true)
+                showAfkBlackScreen()
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+        )
+        utilRow.addView(
+            makeToolTile(
+                "Đếm hồi chiêu",
+                if (cooldownPillView != null) "Đang hiển thị" else "Đồng hồ nổi 1 chạm",
+                cooldownPillView != null,
+                "Chuẩn"
+            ) {
+                if (cooldownPillView != null) {
+                    hideCooldownTimerPill()
+                    toast("Đã tắt đồng hồ hồi chiêu")
+                } else {
+                    showCooldownTimerPill()
+                    toast("Chạm để chạy/đặt lại • Giữ lâu đổi giây")
+                }
+                renderActiveTabContent()
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        root.addView(utilRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+
+        // #16 Freeform Mini-Apps (Floating Chat Strip)
+        val chatApps = listOf(
+            "com.zing.zalo" to "Zalo",
+            "com.facebook.orca" to "Mess",
+            "com.discord" to "Discord",
+            "org.telegram.messenger" to "Tele",
+            "com.android.chrome" to "Web"
+        ).filter { (pkg, _) ->
+            runCatching { packageManager.getLaunchIntentForPackage(pkg) != null }.getOrDefault(false)
+        }
+        if (chatApps.isNotEmpty()) {
+            root.addView(makeMiniLabel("Cửa sổ nổi Chat (Freeform) [${if (shizukuReady) "Shizuku" else "Chuẩn"}]"))
+            val chatRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            chatApps.take(4).forEachIndexed { idx, (pkg, lbl) ->
+                chatRow.addView(
+                    makeQuickAction(lbl, false) {
+                        closePanel(restoreHandle = true, immediate = true)
+                        if (!bgExecutor.isShutdown) {
+                            bgExecutor.execute {
+                                val ok = ShizukuHelper.launchAppInFreeform(this@GameSpaceOverlayService, pkg)
+                                handler.post {
+                                    if (!ok) toast("Không thể mở $lbl ở chế độ nổi")
+                                }
+                            }
+                        }
+                    },
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (idx < minOf(chatApps.size, 4) - 1) marginEnd = dp(4)
+                    }
+                )
+            }
+            root.addView(chatRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+    }
+
+    private fun showAfkBlackScreen() {
+        if (afkView != null || !isRunning) return
+        val container = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+        }
+        val wmTv = TextView(this).apply {
+            val sdf = SimpleDateFormat("HH:mm", Locale.getDefault())
+            text = "${sdf.format(Date())}  •  AFK OLED\nChạm đúp để mở khóa"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#6694A3B8"))
+            typeface = Typeface.MONOSPACE
+        }
+        afkWatermark = wmTv
+        container.addView(wmTv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        container.setOnClickListener {
+            val now = System.currentTimeMillis()
+            if (now - afkLastTapMs < 420L) {
+                closeAfkBlackScreen()
+                toast("Đã mở khóa màn đen AFK")
+            } else {
+                afkLastTapMs = now
+                wmTv.animate().alpha(1f).setDuration(120L).withEndAction {
+                    wmTv.animate().alpha(0.35f).setDuration(600L).start()
+                }.start()
+            }
+        }
+        val drift = object : Runnable {
+            override fun run() {
+                if (afkView == null) return
+                val sdf = SimpleDateFormat("HH:mm", Locale.getDefault())
+                wmTv.text = "${sdf.format(Date())}  •  ${currentFpsText} FPS  •  ${String.format("%.1f°C", currentBatTemp)}\nChạm đúp để mở khóa"
+                val dx = ((-60..60).random()).toFloat()
+                val dy = ((-140..140).random()).toFloat()
+                wmTv.animate().translationX(dpf(dx)).translationY(dpf(dy)).alpha(0.42f).setDuration(700L).start()
+                handler.postDelayed(this, 15_000L)
+            }
+        }
+        afkDriftRunnable = drift
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.OPAQUE
+        ).apply {
+            screenBrightness = 0.01f
+        }
+        afkView = container
+        runCatching { windowManager?.addView(container, lp) }
+        handler.post(drift)
+    }
+
+    private fun closeAfkBlackScreen() {
+        afkDriftRunnable?.let { handler.removeCallbacks(it) }
+        afkDriftRunnable = null
+        afkView?.let { runCatching { windowManager?.removeView(it) } }
+        afkView = null
+        afkWatermark = null
+    }
+
+    private fun formatCooldown(sec: Int): String {
+        val m = sec / 60
+        val s = sec % 60
+        return String.format(Locale.US, "%02d:%02d", m, s)
+    }
+
+    private fun showCooldownTimerPill() {
+        if (cooldownPillView != null || !isRunning) return
+        cooldownRemainingSec = cooldownPresets[cooldownPresetIdx]
+        cooldownRunning = false
+        val tv = TextView(this).apply {
+            text = "⏱ ${formatCooldown(cooldownRemainingSec)}"
+            textSize = 12f
+            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextColor(Color.parseColor("#00E5FF"))
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#D90F172A"))
+                cornerRadius = dpf(18f)
+                setStroke(dp(1), Color.parseColor("#8000E5FF"))
+            }
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+        }
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = dp(18)
+            y = dp(90)
+        }
+        var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var moved = false
+        var longTriggered = false
+        val longRun = Runnable {
+            if (!moved) {
+                longTriggered = true
+                cooldownPresetIdx = (cooldownPresetIdx + 1) % cooldownPresets.size
+                cooldownRunning = false
+                cooldownRemainingSec = cooldownPresets[cooldownPresetIdx]
+                tv.text = "⏱ ${formatCooldown(cooldownRemainingSec)}"
+                triggerHaptic(0)
+                toast("Hồi chiêu: ${cooldownRemainingSec}s")
+            }
+        }
+        tv.setOnTouchListener { _, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = ev.rawX; downY = ev.rawY
+                    startX = lp.x; startY = lp.y
+                    moved = false; longTriggered = false
+                    handler.postDelayed(longRun, 550L)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (ev.rawX - downX).toInt()
+                    val dy = (ev.rawY - downY).toInt()
+                    if (kotlin.math.abs(dx) > dp(6) || kotlin.math.abs(dy) > dp(6)) {
+                        moved = true
+                        handler.removeCallbacks(longRun)
+                        lp.x = startX - dx
+                        lp.y = startY + dy
+                        runCatching { windowManager?.updateViewLayout(tv, lp) }
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    handler.removeCallbacks(longRun)
+                    if (!moved && !longTriggered && ev.actionMasked == MotionEvent.ACTION_UP) {
+                        if (cooldownRunning) {
+                            cooldownRunning = false
+                            cooldownRemainingSec = cooldownPresets[cooldownPresetIdx]
+                            tv.text = "⏱ ${formatCooldown(cooldownRemainingSec)}"
+                            tv.setTextColor(Color.parseColor("#00E5FF"))
+                        } else {
+                            cooldownRunning = true
+                            cooldownRemainingSec = cooldownPresets[cooldownPresetIdx]
+                            triggerHaptic(0)
+                        }
+                    }
+                }
+            }
+            true
+        }
+        val tick = object : Runnable {
+            override fun run() {
+                if (cooldownPillView == null) return
+                if (cooldownRunning) {
+                    if (cooldownRemainingSec > 0) {
+                        cooldownRemainingSec--
+                        tv.text = "⏱ ${formatCooldown(cooldownRemainingSec)}"
+                        tv.setTextColor(
+                            when {
+                                cooldownRemainingSec <= 5 -> Color.parseColor("#F43F5E")
+                                cooldownRemainingSec <= 15 -> Color.parseColor("#F59E0B")
+                                else -> Color.parseColor("#10B981")
+                            }
+                        )
+                        if (cooldownRemainingSec == 5 || cooldownRemainingSec == 0) triggerHaptic(1)
+                    } else {
+                        cooldownRunning = false
+                        tv.text = "✓ SẴN SÀNG"
+                        tv.setTextColor(Color.parseColor("#10B981"))
+                    }
+                }
+                handler.postDelayed(this, 1000L)
+            }
+        }
+        cooldownTickRunnable = tick
+        cooldownPillView = tv
+        runCatching { windowManager?.addView(tv, lp) }
+        handler.postDelayed(tick, 1000L)
+    }
+
+    private fun hideCooldownTimerPill() {
+        cooldownTickRunnable?.let { handler.removeCallbacks(it) }
+        cooldownTickRunnable = null
+        cooldownRunning = false
+        cooldownPillView?.let { runCatching { windowManager?.removeView(it) } }
+        cooldownPillView = null
     }
 
     private fun buildOptimizeTab(root: LinearLayout) {

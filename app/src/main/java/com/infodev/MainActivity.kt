@@ -300,7 +300,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                             ) {
                                 Text(
-                                    text = "v1.3.0",
+                                    text = "v1.3.1",
                                     color = EmeraldAccent,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
@@ -417,7 +417,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                         border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                                     ) {
                                         Text(
-                                            text = "v1.3.0",
+                                            text = "v1.3.1",
                                             color = EmeraldAccent,
                                             fontSize = 10.sp,
                                             fontFamily = FontFamily.Monospace,
@@ -560,7 +560,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                             1 -> HardwareTab(state.hardware)
                             2 -> SystemMonitorTab(state)
                             3 -> BatteryTab(state.battery, state.currentHistory, state.thermalZones)
-                            4 -> NetworkTab(state.network)
+                            4 -> NetworkTab(state.network, state.installedApps, state.system.shizukuGranted)
                             5 -> SensorsTab(state.sensors, state.thermalZones, state.sensorLiveValues, state.battery.temperatureC)
                             6 -> CameraTab(state.cameras)
                             7 -> AppsTab(state.installedApps, state.appCounts)

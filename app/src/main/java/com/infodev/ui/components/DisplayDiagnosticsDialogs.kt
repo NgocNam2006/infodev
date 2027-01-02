@@ -19,8 +19,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -123,7 +126,7 @@ fun DisplayDiagnosticsDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
             when (mode) {
@@ -256,7 +259,8 @@ fun DisplayDiagnosticsDialog(
                         Row(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(bottom = 24.dp)
+                                .navigationBarsPadding()
+                                .padding(bottom = 18.dp)
                                 .clip(RoundedCornerShape(50))
                                 .background(Color.Black.copy(alpha = 0.75f))
                                 .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -329,7 +333,8 @@ fun DisplayDiagnosticsDialog(
                         Column(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(bottom = 28.dp)
+                                .navigationBarsPadding()
+                                .padding(bottom = 20.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(Color.Black.copy(alpha = 0.7f))
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -358,7 +363,8 @@ fun DisplayDiagnosticsDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)
-                    .padding(horizontal = 10.dp, vertical = 14.dp)
+                    .statusBarsPadding()
+                    .padding(horizontal = 10.dp, vertical = 10.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color.Black.copy(alpha = 0.72f))
                     .padding(horizontal = 6.dp, vertical = 5.dp),
@@ -690,8 +696,9 @@ fun GpuBenchmarkDialog(
 
     val frameTimesMs = remember { Collections.synchronizedList(mutableListOf<Double>()) }
     var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
+    var extremeMode by remember { mutableStateOf(false) }
 
-    LaunchedEffect(running, durationSec) {
+    LaunchedEffect(running, durationSec, extremeMode) {
         if (!running) return@LaunchedEffect
         frameTimesMs.clear()
         elapsedSec = 0
@@ -737,31 +744,34 @@ fun GpuBenchmarkDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         Box(modifier = Modifier.fillMaxSize().background(Color(0xFF070B14))) {
-            AndroidView(
-                factory = { ctx ->
-                    GLSurfaceView(ctx).apply {
-                        setEGLContextClientVersion(2)
-                        setRenderer(
-                            DiagnosticsEngine.GpuBenchmarkRenderer { dtMs ->
-                                if (running) frameTimesMs.add(dtMs)
-                            }
-                        )
-                        renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
-                        glViewRef = this
-                    }
-                },
-                modifier = Modifier.fillMaxSize()
-            )
+            key(extremeMode) {
+                AndroidView(
+                    factory = { ctx ->
+                        GLSurfaceView(ctx).apply {
+                            setEGLContextClientVersion(2)
+                            setRenderer(
+                                DiagnosticsEngine.GpuBenchmarkRenderer(extremeMode = extremeMode) { dtMs ->
+                                    if (running) frameTimesMs.add(dtMs)
+                                }
+                            )
+                            renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+                            glViewRef = this
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
 
-            // Top HUD
+            // Top HUD (status bar safe)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)
-                    .padding(14.dp)
+                    .statusBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color.Black.copy(alpha = 0.72f))
                     .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -769,8 +779,8 @@ fun GpuBenchmarkDialog(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
-                        text = if (running) "GPU 3D Bench • ${elapsedSec}s/${durationSec}s" else "Hoàn tất Benchmark GPU",
-                        color = CyanAccent,
+                        text = if (running) "GPU 3D ${if (extremeMode) "20×" else "10×"} • ${elapsedSec}s/${durationSec}s" else "Hoàn tất Benchmark GPU",
+                        color = if (extremeMode) RoseAccent else CyanAccent,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -789,26 +799,46 @@ fun GpuBenchmarkDialog(
                 }
             }
 
-            // Bottom duration chips OR summary result
+            // Bottom controls (navigation bar safe — never clipped!)
             val res = finalResult
             if (res == null) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
-                        .padding(16.dp)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 14.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color.Black.copy(alpha = 0.72f))
+                        .background(Color.Black.copy(alpha = 0.76f))
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     LinearProgressIndicator(
                         progress = { (elapsedSec.toFloat() / durationSec.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                        color = CyanAccent,
+                        color = if (extremeMode) RoseAccent else CyanAccent,
                         trackColor = Color.White.copy(alpha = 0.16f),
                         modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp))
                     )
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(false to "10× Cao", true to "20× Cực hạn").forEach { (isExt, lbl) ->
+                            val active = extremeMode == isExt
+                            val accent = if (isExt) RoseAccent else CyanAccent
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (active) accent.copy(alpha = 0.25f) else BentoCardAlt)
+                                    .clickable {
+                                        if (extremeMode != isExt) extremeMode = isExt
+                                    }
+                                    .padding(vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(lbl, color = if (active) accent else TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(30 to "30s", 60 to "60s", 180 to "3 phút").forEach { (sec, lbl) ->
                             val active = durationSec == sec
                             Box(
@@ -832,7 +862,8 @@ fun GpuBenchmarkDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
-                        .padding(16.dp)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 14.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(BentoCardBg.copy(alpha = 0.94f))
                         .border(1.dp, EmeraldAccent.copy(alpha = 0.45f), RoundedCornerShape(16.dp))

@@ -558,14 +558,20 @@ object DiagnosticsEngine {
         }
     }
 
-    // --- OpenGL ES 2.0 3D GPU Benchmark Renderer (#4) ---
+    // --- OpenGL ES 2.0 Heavy 3D GPU Benchmark Renderer (10×–20× Load) ---
 
     class GpuBenchmarkRenderer(
+        private val extremeMode: Boolean = false,
         private val onFrameMs: (Double) -> Unit
     ) : GLSurfaceView.Renderer {
 
-        private val particleCount = 2400
-        private var cubeProgram = 0
+        private val particleCount = 24_000
+        private val knotU = 160
+        private val knotV = 24
+        private val knotVertexCount = knotU * knotV * 6
+
+        private var plasmaProgram = 0
+        private var knotProgram = 0
         private var particleProgram = 0
 
         private val mvpMatrix = FloatArray(16)
@@ -575,86 +581,117 @@ object DiagnosticsEngine {
         private val tempMatrix = FloatArray(16)
 
         private var angle = 0f
+        private var timeSec = 0f
+        private var aspect = 1f
         private var lastFrameNs = 0L
 
-        private val cubeVertices: FloatBuffer
-        private val cubeColors: FloatBuffer
-        private val cubeNormals: FloatBuffer
+        private val quadVertices: FloatBuffer
+        private val knotVertices: FloatBuffer
+        private val knotNormals: FloatBuffer
         private val particlePositions: FloatBuffer
         private val particleColors: FloatBuffer
 
         init {
-            val vData = floatArrayOf(
-                // Front
-                -1f, 1f, 1f, -1f, -1f, 1f, 1f, 1f, 1f, -1f, -1f, 1f, 1f, -1f, 1f, 1f, 1f, 1f,
-                // Right
-                1f, 1f, 1f, 1f, -1f, 1f, 1f, 1f, -1f, 1f, -1f, 1f, 1f, -1f, -1f, 1f, 1f, -1f,
-                // Back
-                1f, 1f, -1f, 1f, -1f, -1f, -1f, 1f, -1f, 1f, -1f, -1f, -1f, -1f, -1f, -1f, 1f, -1f,
-                // Left
-                -1f, 1f, -1f, -1f, -1f, -1f, -1f, 1f, 1f, -1f, -1f, -1f, -1f, -1f, 1f, -1f, 1f, 1f,
-                // Top
-                -1f, 1f, -1f, -1f, 1f, 1f, 1f, 1f, -1f, -1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, -1f,
-                // Bottom
-                1f, -1f, -1f, 1f, -1f, 1f, -1f, -1f, -1f, 1f, -1f, 1f, -1f, -1f, 1f, -1f, -1f, -1f
+            // Pass 1: full-screen quad for raymarched volumetric FBM plasma shader
+            quadVertices = allocateBuffer(
+                floatArrayOf(
+                    -1f, -1f, 1f, -1f, -1f, 1f,
+                    -1f, 1f, 1f, -1f, 1f, 1f
+                )
             )
-            val facePalette = arrayOf(
-                floatArrayOf(0.0f, 0.90f, 1.0f, 1f),
-                floatArrayOf(0.06f, 0.73f, 0.51f, 1f),
-                floatArrayOf(0.55f, 0.36f, 0.96f, 1f),
-                floatArrayOf(0.96f, 0.25f, 0.37f, 1f),
-                floatArrayOf(0.96f, 0.62f, 0.04f, 1f),
-                floatArrayOf(0.22f, 0.74f, 0.97f, 1f)
-            )
-            val cData = FloatArray(36 * 4)
-            for (f in 0 until 6) {
-                val col = facePalette[f]
-                for (v in 0 until 6) {
-                    val base = (f * 6 + v) * 4
-                    cData[base] = col[0]
-                    cData[base + 1] = col[1]
-                    cData[base + 2] = col[2]
-                    cData[base + 3] = col[3]
-                }
+
+            // Pass 2: high-poly procedural (p=3, q=2) 3D Torus Knot with analytical normals
+            val vOut = FloatArray(knotVertexCount * 3)
+            val nOut = FloatArray(knotVertexCount * 3)
+            val tubeR = 0.24f
+            fun knotCenter(u: Double): FloatArray {
+                val p = 3.0
+                val q = 2.0
+                val r = kotlin.math.cos(q * u) + 2.0
+                return floatArrayOf(
+                    (r * kotlin.math.cos(p * u)).toFloat() * 0.62f,
+                    (r * sin(p * u)).toFloat() * 0.62f,
+                    (-sin(q * u)).toFloat() * 0.62f
+                )
             }
-            val faceNormals = arrayOf(
-                floatArrayOf(0f, 0f, 1f),
-                floatArrayOf(1f, 0f, 0f),
-                floatArrayOf(0f, 0f, -1f),
-                floatArrayOf(-1f, 0f, 0f),
-                floatArrayOf(0f, 1f, 0f),
-                floatArrayOf(0f, -1f, 0f)
-            )
-            val nData = FloatArray(36 * 3)
-            for (f in 0 until 6) {
-                val n = faceNormals[f]
-                for (v in 0 until 6) {
-                    val base = (f * 6 + v) * 3
-                    nData[base] = n[0]
-                    nData[base + 1] = n[1]
-                    nData[base + 2] = n[2]
+            fun knotFrameVertex(ui: Int, vi: Int): Pair<FloatArray, FloatArray> {
+                val u = (ui % knotU).toDouble() / knotU * (2.0 * PI)
+                val uNext = u + 0.008
+                val c = knotCenter(u)
+                val cN = knotCenter(uNext)
+                var tx = cN[0] - c[0]; var ty = cN[1] - c[1]; var tz = cN[2] - c[2]
+                val tLen = sqrt((tx * tx + ty * ty + tz * tz).toDouble()).toFloat().coerceAtLeast(1e-5f)
+                tx /= tLen; ty /= tLen; tz /= tLen
+
+                // Build stable orthonormal basis (N, B) around tangent T
+                val upX = 0f; val upY = 0f; val upZ = 1f
+                var bx = ty * upZ - tz * upY
+                var by = tz * upX - tx * upZ
+                var bz = tx * upY - ty * upX
+                var bLen = sqrt((bx * bx + by * by + bz * bz).toDouble()).toFloat()
+                if (bLen < 1e-3f) {
+                    bx = 1f; by = 0f; bz = 0f; bLen = 1f
                 }
+                bx /= bLen; by /= bLen; bz /= bLen
+                val nx0 = by * tz - bz * ty
+                val ny0 = bz * tx - bx * tz
+                val nz0 = bx * ty - by * tx
+
+                val v = (vi % knotV).toDouble() / knotV * (2.0 * PI)
+                val cv = kotlin.math.cos(v).toFloat()
+                val sv = sin(v).toFloat()
+                val nrm = floatArrayOf(
+                    nx0 * cv + bx * sv,
+                    ny0 * cv + by * sv,
+                    nz0 * cv + bz * sv
+                )
+                val pos = floatArrayOf(
+                    c[0] + tubeR * nrm[0],
+                    c[1] + tubeR * nrm[1],
+                    c[2] + tubeR * nrm[2]
+                )
+                return pos to nrm
             }
 
-            cubeVertices = allocateBuffer(vData)
-            cubeColors = allocateBuffer(cData)
-            cubeNormals = allocateBuffer(nData)
+            var ptr = 0
+            fun writeVert(pair: Pair<FloatArray, FloatArray>) {
+                vOut[ptr] = pair.first[0]; vOut[ptr + 1] = pair.first[1]; vOut[ptr + 2] = pair.first[2]
+                nOut[ptr] = pair.second[0]; nOut[ptr + 1] = pair.second[1]; nOut[ptr + 2] = pair.second[2]
+                ptr += 3
+            }
 
-            val rng = Random(1337L)
+            for (u in 0 until knotU) {
+                for (v in 0 until knotV) {
+                    val p00 = knotFrameVertex(u, v)
+                    val p10 = knotFrameVertex(u + 1, v)
+                    val p11 = knotFrameVertex(u + 1, v + 1)
+                    val p01 = knotFrameVertex(u, v + 1)
+                    writeVert(p00); writeVert(p10); writeVert(p11)
+                    writeVert(p00); writeVert(p11); writeVert(p01)
+                }
+            }
+            knotVertices = allocateBuffer(vOut)
+            knotNormals = allocateBuffer(nOut)
+
+            // Pass 3: 24,000 additive glowing orbiting particles (10× old 2,400)
+            val rng = Random(2027L)
             val pPos = FloatArray(particleCount * 3)
             val pCol = FloatArray(particleCount * 4)
             for (i in 0 until particleCount) {
                 val theta = rng.nextDouble() * 2.0 * PI
-                val radius = 1.8 + rng.nextDouble() * 2.8
-                val y = (rng.nextDouble() - 0.5) * 4.2
-                pPos[i * 3] = (radius * kotlin.math.cos(theta)).toFloat()
-                pPos[i * 3 + 1] = y.toFloat()
-                pPos[i * 3 + 2] = (radius * sin(theta)).toFloat()
+                val phi = (rng.nextDouble() - 0.5) * PI
+                val radius = 1.65 + rng.nextDouble() * 3.1
+                val cosPhi = kotlin.math.cos(phi)
+                pPos[i * 3] = (radius * cosPhi * kotlin.math.cos(theta)).toFloat()
+                pPos[i * 3 + 1] = (radius * sin(phi)).toFloat() * 0.85f
+                pPos[i * 3 + 2] = (radius * cosPhi * sin(theta)).toFloat()
                 val t = rng.nextFloat()
-                pCol[i * 4] = if (t < 0.5f) 0.0f else 0.58f
-                pCol[i * 4 + 1] = if (t < 0.5f) 0.90f else 0.35f
-                pCol[i * 4 + 2] = if (t < 0.5f) 1.0f else 0.96f
-                pCol[i * 4 + 3] = 0.85f
+                when {
+                    t < 0.34f -> { pCol[i * 4] = 0.0f; pCol[i * 4 + 1] = 0.94f; pCol[i * 4 + 2] = 1.0f }
+                    t < 0.67f -> { pCol[i * 4] = 1.0f; pCol[i * 4 + 1] = 0.16f; pCol[i * 4 + 2] = 0.52f }
+                    else -> { pCol[i * 4] = 0.62f; pCol[i * 4 + 1] = 0.38f; pCol[i * 4 + 2] = 1.0f }
+                }
+                pCol[i * 4 + 3] = 0.55f
             }
             particlePositions = allocateBuffer(pPos)
             particleColors = allocateBuffer(pCol)
@@ -667,35 +704,113 @@ object DiagnosticsEngine {
                 .apply { put(data); position(0) }
 
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-            GLES20.glClearColor(0.03f, 0.05f, 0.09f, 1.0f)
+            GLES20.glClearColor(0.02f, 0.03f, 0.07f, 1.0f)
             GLES20.glEnable(GLES20.GL_DEPTH_TEST)
             GLES20.glEnable(GLES20.GL_BLEND)
-            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
 
-            val cubeVs = """
-                uniform mat4 uMVP;
-                attribute vec4 aPos;
-                attribute vec4 aColor;
-                attribute vec3 aNormal;
-                varying vec4 vColor;
-                varying float vLight;
+            // Volumetric FBM Plasma Shader (14 or 28 raymarch iterations per pixel!)
+            val iters = if (extremeMode) 28 else 14
+            val plasmaVs = """
+                attribute vec2 aPos;
+                varying vec2 vUv;
                 void main() {
-                    gl_Position = uMVP * aPos;
-                    vec3 lightDir = normalize(vec3(0.45, 0.75, 0.90));
-                    vLight = 0.38 + 0.62 * max(dot(normalize(aNormal), lightDir), 0.0);
-                    vColor = aColor;
+                    vUv = aPos;
+                    gl_Position = vec4(aPos, 0.0, 1.0);
                 }
             """.trimIndent()
-            val cubeFs = """
+            val plasmaFs = """
+                #ifdef GL_FRAGMENT_PRECISION_HIGH
+                precision highp float;
+                #else
                 precision mediump float;
-                varying vec4 vColor;
-                varying float vLight;
+                #endif
+                varying vec2 vUv;
+                uniform float uTime;
+                uniform float uAspect;
+                float hash(vec3 p) {
+                    p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
+                    p *= 17.0;
+                    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+                }
+                float noise(vec3 x) {
+                    vec3 i = floor(x);
+                    vec3 f = fract(x);
+                    f = f * f * (3.0 - 2.0 * f);
+                    return mix(
+                        mix(mix(hash(i + vec3(0,0,0)), hash(i + vec3(1,0,0)), f.x),
+                            mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+                        mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x),
+                            mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z
+                    );
+                }
                 void main() {
-                    gl_FragColor = vec4(vColor.rgb * vLight, vColor.a);
+                    vec2 uv = vec2(vUv.x * uAspect, vUv.y);
+                    vec3 ro = vec3(0.0, 0.0, uTime * 0.35);
+                    vec3 rd = normalize(vec3(uv, 1.35));
+                    vec3 acc = vec3(0.0);
+                    float d = 0.0;
+                    for (int i = 0; i < $iters; i++) {
+                        vec3 p = ro + rd * (0.4 + d);
+                        float n = noise(p * 1.45 + vec3(sin(uTime * 0.2), cos(uTime * 0.17), 0.0));
+                        n += 0.5 * noise(p * 3.1 - uTime * 0.25);
+                        float density = max(0.0, n - 0.62);
+                        vec3 tint = mix(vec3(0.04, 0.36, 0.56), vec3(0.62, 0.08, 0.38), sin(d * 1.6 + uTime * 0.5) * 0.5 + 0.5);
+                        acc += tint * density * 0.11;
+                        d += 0.24;
+                    }
+                    gl_FragColor = vec4(vec3(0.02, 0.03, 0.07) + acc, 1.0);
                 }
             """.trimIndent()
-            cubeProgram = linkProgram(cubeVs, cubeFs)
+            plasmaProgram = linkProgram(plasmaVs, plasmaFs)
 
+            // Dual-light Blinn-Phong + Fresnel rim shader for high-poly Torus Knots
+            val knotVs = """
+                uniform mat4 uMVP;
+                uniform mat4 uModel;
+                attribute vec4 aPos;
+                attribute vec3 aNormal;
+                varying vec3 vNormal;
+                varying vec3 vWorldPos;
+                void main() {
+                    vec4 wp = uModel * aPos;
+                    vWorldPos = wp.xyz;
+                    vNormal = normalize(mat3(uModel) * aNormal);
+                    gl_Position = uMVP * aPos;
+                }
+            """.trimIndent()
+            val knotFs = """
+                #ifdef GL_FRAGMENT_PRECISION_HIGH
+                precision highp float;
+                #else
+                precision mediump float;
+                #endif
+                varying vec3 vNormal;
+                varying vec3 vWorldPos;
+                uniform vec3 uBaseColor;
+                uniform vec3 uRimColor;
+                uniform float uTime;
+                void main() {
+                    vec3 N = normalize(vNormal);
+                    vec3 V = normalize(vec3(0.0, 0.4, 5.4) - vWorldPos);
+                    vec3 L1 = normalize(vec3(0.6, 0.8, 0.9));
+                    vec3 L2 = normalize(vec3(-0.7, -0.4, 0.6));
+                    float diff1 = max(dot(N, L1), 0.0);
+                    float diff2 = max(dot(N, L2), 0.0);
+                    vec3 H1 = normalize(L1 + V);
+                    vec3 H2 = normalize(L2 + V);
+                    float spec1 = pow(max(dot(N, H1), 0.0), 42.0);
+                    float spec2 = pow(max(dot(N, H2), 0.0), 28.0);
+                    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.8);
+                    float band = 0.84 + 0.16 * sin(vWorldPos.x * 16.0 + vWorldPos.y * 16.0 + uTime * 3.0);
+                    vec3 col = uBaseColor * band * (0.20 + 0.72 * diff1 + 0.40 * diff2)
+                        + vec3(0.95, 0.98, 1.0) * (spec1 * 0.85 + spec2 * 0.45)
+                        + uRimColor * fresnel * 1.15;
+                    gl_FragColor = vec4(col, 1.0);
+                }
+            """.trimIndent()
+            knotProgram = linkProgram(knotVs, knotFs)
+
+            // Glowing additive particle shader
             val partVs = """
                 uniform mat4 uMVP;
                 attribute vec4 aPos;
@@ -703,7 +818,7 @@ object DiagnosticsEngine {
                 varying vec4 vColor;
                 void main() {
                     gl_Position = uMVP * aPos;
-                    gl_PointSize = 4.5;
+                    gl_PointSize = 3.8;
                     vColor = aColor;
                 }
             """.trimIndent()
@@ -712,21 +827,23 @@ object DiagnosticsEngine {
                 varying vec4 vColor;
                 void main() {
                     vec2 d = gl_PointCoord - vec2(0.5);
-                    if (dot(d, d) > 0.25) discard;
-                    gl_FragColor = vColor;
+                    float r2 = dot(d, d);
+                    if (r2 > 0.25) discard;
+                    float glow = (0.25 - r2) * 4.0;
+                    gl_FragColor = vec4(vColor.rgb, vColor.a * glow);
                 }
             """.trimIndent()
             particleProgram = linkProgram(partVs, partFs)
 
-            Matrix.setLookAtM(viewMatrix, 0, 0f, 1.2f, 6.6f, 0f, 0f, 0f, 0f, 1f, 0f)
+            Matrix.setLookAtM(viewMatrix, 0, 0f, 0.35f, 5.4f, 0f, 0f, 0f, 0f, 1f, 0f)
             lastFrameNs = System.nanoTime()
         }
 
         override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
             val h = height.coerceAtLeast(1)
             GLES20.glViewport(0, 0, width, h)
-            val ratio = width.toFloat() / h.toFloat()
-            Matrix.perspectiveM(projMatrix, 0, 48f, ratio, 1f, 40f)
+            aspect = width.toFloat() / h.toFloat()
+            Matrix.perspectiveM(projMatrix, 0, 50f, aspect, 0.8f, 45f)
         }
 
         override fun onDrawFrame(gl: GL10?) {
@@ -735,36 +852,67 @@ object DiagnosticsEngine {
             lastFrameNs = now
             if (dtMs in 1.0..500.0) onFrameMs(dtMs)
 
+            angle = (angle + 1.05f) % 360f
+            timeSec += 0.016f
+
+            // Pass 1: Volumetric Plasma background (depth write off)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
-            angle = (angle + 1.35f) % 360f
+            GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+            GLES20.glDisable(GLES20.GL_BLEND)
+            GLES20.glUseProgram(plasmaProgram)
+            val plPos = GLES20.glGetAttribLocation(plasmaProgram, "aPos")
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(plasmaProgram, "uTime"), timeSec)
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(plasmaProgram, "uAspect"), aspect)
+            GLES20.glEnableVertexAttribArray(plPos)
+            GLES20.glVertexAttribPointer(plPos, 2, GLES20.GL_FLOAT, false, 0, quadVertices)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+            GLES20.glDisableVertexAttribArray(plPos)
 
-            // Draw rotating lit cube
+            // Pass 2: Nested High-Poly Torus Knots (15,360 tris in 10× / 23,040 tris in 20×)
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+            GLES20.glUseProgram(knotProgram)
+            val kMvp = GLES20.glGetUniformLocation(knotProgram, "uMVP")
+            val kMod = GLES20.glGetUniformLocation(knotProgram, "uModel")
+            val kBase = GLES20.glGetUniformLocation(knotProgram, "uBaseColor")
+            val kRim = GLES20.glGetUniformLocation(knotProgram, "uRimColor")
+            val kTime = GLES20.glGetUniformLocation(knotProgram, "uTime")
+            val kPos = GLES20.glGetAttribLocation(knotProgram, "aPos")
+            val kNor = GLES20.glGetAttribLocation(knotProgram, "aNormal")
+
+            GLES20.glUniform1f(kTime, timeSec)
+            GLES20.glEnableVertexAttribArray(kPos)
+            GLES20.glVertexAttribPointer(kPos, 3, GLES20.GL_FLOAT, false, 0, knotVertices)
+            GLES20.glEnableVertexAttribArray(kNor)
+            GLES20.glVertexAttribPointer(kNor, 3, GLES20.GL_FLOAT, false, 0, knotNormals)
+
+            fun drawKnot(scale: Float, rotSpeed: Float, ax: Float, ay: Float, base: FloatArray, rim: FloatArray) {
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.rotateM(modelMatrix, 0, angle * rotSpeed, ax, ay, 0.35f)
+                Matrix.scaleM(modelMatrix, 0, scale, scale, scale)
+                Matrix.multiplyMM(tempMatrix, 0, viewMatrix, 0, modelMatrix, 0)
+                Matrix.multiplyMM(mvpMatrix, 0, projMatrix, 0, tempMatrix, 0)
+                GLES20.glUniformMatrix4fv(kMvp, 1, false, mvpMatrix, 0)
+                GLES20.glUniformMatrix4fv(kMod, 1, false, modelMatrix, 0)
+                GLES20.glUniform3fv(kBase, 1, base, 0)
+                GLES20.glUniform3fv(kRim, 1, rim, 0)
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, knotVertexCount)
+            }
+
+            drawKnot(0.92f, 1.0f, 0.7f, 1.0f, floatArrayOf(0.06f, 0.62f, 0.88f), floatArrayOf(0.0f, 0.95f, 1.0f))
+            drawKnot(0.56f, -1.55f, 0.3f, -0.9f, floatArrayOf(0.86f, 0.14f, 0.45f), floatArrayOf(1.0f, 0.42f, 0.74f))
+            if (extremeMode) {
+                drawKnot(1.26f, 0.6f, -0.8f, 0.5f, floatArrayOf(0.42f, 0.20f, 0.82f), floatArrayOf(0.76f, 0.52f, 1.0f))
+            }
+
+            GLES20.glDisableVertexAttribArray(kPos)
+            GLES20.glDisableVertexAttribArray(kNor)
+
+            // Pass 3: 24,000 Additive Glowing Particles
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
+            GLES20.glDepthMask(false)
             Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.rotateM(modelMatrix, 0, angle, 0.7f, 1.0f, 0.35f)
-            Matrix.multiplyMM(tempMatrix, 0, viewMatrix, 0, modelMatrix, 0)
-            Matrix.multiplyMM(mvpMatrix, 0, projMatrix, 0, tempMatrix, 0)
-
-            GLES20.glUseProgram(cubeProgram)
-            val cMvp = GLES20.glGetUniformLocation(cubeProgram, "uMVP")
-            val cPos = GLES20.glGetAttribLocation(cubeProgram, "aPos")
-            val cCol = GLES20.glGetAttribLocation(cubeProgram, "aColor")
-            val cNor = GLES20.glGetAttribLocation(cubeProgram, "aNormal")
-
-            GLES20.glUniformMatrix4fv(cMvp, 1, false, mvpMatrix, 0)
-            GLES20.glEnableVertexAttribArray(cPos)
-            GLES20.glVertexAttribPointer(cPos, 3, GLES20.GL_FLOAT, false, 0, cubeVertices)
-            GLES20.glEnableVertexAttribArray(cCol)
-            GLES20.glVertexAttribPointer(cCol, 4, GLES20.GL_FLOAT, false, 0, cubeColors)
-            GLES20.glEnableVertexAttribArray(cNor)
-            GLES20.glVertexAttribPointer(cNor, 3, GLES20.GL_FLOAT, false, 0, cubeNormals)
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 36)
-            GLES20.glDisableVertexAttribArray(cPos)
-            GLES20.glDisableVertexAttribArray(cCol)
-            GLES20.glDisableVertexAttribArray(cNor)
-
-            // Draw orbiting particle cloud
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.rotateM(modelMatrix, 0, -angle * 0.55f, 0f, 1f, 0.18f)
+            Matrix.rotateM(modelMatrix, 0, -angle * 0.45f, 0.15f, 1f, 0.12f)
             Matrix.multiplyMM(tempMatrix, 0, viewMatrix, 0, modelMatrix, 0)
             Matrix.multiplyMM(mvpMatrix, 0, projMatrix, 0, tempMatrix, 0)
 
@@ -781,6 +929,7 @@ object DiagnosticsEngine {
             GLES20.glDrawArrays(GLES20.GL_POINTS, 0, particleCount)
             GLES20.glDisableVertexAttribArray(pPos)
             GLES20.glDisableVertexAttribArray(pCol)
+            GLES20.glDepthMask(true)
         }
 
         private fun compileShader(type: Int, src: String): Int {
