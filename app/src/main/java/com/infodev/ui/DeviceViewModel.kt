@@ -21,7 +21,9 @@ import com.infodev.data.HardwareCollector
 import com.infodev.data.ShizukuHelper
 import com.infodev.data.SystemCollector
 import com.infodev.model.DeviceDashboardState
+import com.infodev.model.HardwareInfo
 import com.infodev.model.MonitorSample
+import com.infodev.model.SystemInfo
 import rikka.shizuku.Shizuku
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -48,6 +50,14 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
     private var cachedChargerMap: Map<String, String> = emptyMap()
     @Volatile
     private var lastChargingState: Boolean? = null
+    @Volatile
+    private var cachedStaticHardware: HardwareInfo? = null
+    @Volatile
+    private var cachedStaticSystem: SystemInfo? = null
+    @Volatile
+    private var activeTabIndex: Int = 0
+    @Volatile
+    private var sensorsRegistered: Boolean = false
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -65,6 +75,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
             viewModelScope.launch(Dispatchers.IO) {
                 cachedIds = ShizukuHelper.readElevatedIds()
                 cachedChargerMap = ShizukuHelper.readChargerProtocolDetails()
+                cachedStaticSystem = null
             }
         }
     }
@@ -78,8 +89,18 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
             }
             application.registerReceiver(screenReceiver, f)
         }
-        registerLiveSensors()
         loadStaticAndStartPolling()
+    }
+
+    fun setActiveTab(tabIndex: Int) {
+        activeTabIndex = tabIndex
+        if (tabIndex == 5 && !sensorsRegistered) {
+            registerLiveSensors()
+            sensorsRegistered = true
+        } else if (tabIndex != 5 && sensorsRegistered) {
+            sensorManager.unregisterListener(this)
+            sensorsRegistered = false
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -125,10 +146,12 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
                 val appCounts = SystemCollector.collectAppCounts(ctx)
                 val installedApps = SystemCollector.collectInstalledApps(ctx)
                 val hardware = HardwareCollector.collect(ctx)
+                cachedStaticHardware = hardware
                 val shizukuGranted = ShizukuHelper.hasPermission()
                 val ids = cachedIds
                 val serialReady = !ids?.fastbootSerial.isNullOrBlank()
                 val rawSystem = SystemCollector.collect(ctx)
+                cachedStaticSystem = rawSystem
                 val resolvedActivation = SystemCollector.formatActivationDate(ids?.activationDate)
                     ?: rawSystem.activationDate.takeIf { it.isNotBlank() }
                     ?: if (shizukuGranted || serialReady) "Không có trong hệ thống" else "N/A (Bấm cấp Shizuku / Root)"
@@ -182,28 +205,35 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
             var prevRxBytes = TrafficStats.getTotalRxBytes().coerceAtLeast(0L)
             var prevTxBytes = TrafficStats.getTotalTxBytes().coerceAtLeast(0L)
             var prevTimeMs = System.currentTimeMillis()
+            var tick = 0L
 
             while (isActive) {
-                val hardware = HardwareCollector.collect(ctx)
+                val baseHw = cachedStaticHardware ?: HardwareCollector.collect(ctx).also { cachedStaticHardware = it }
+                val hardware = HardwareCollector.collectDynamic(
+                    context = ctx,
+                    base = baseHw,
+                    refreshStorage = (tick % 20L == 0L)
+                )
                 val shizukuGranted = ShizukuHelper.hasPermission()
                 val hasElevated = shizukuGranted || ShizukuHelper.hasVerifiedRootAccess()
                 if ((shizukuGranted || ShizukuHelper.hasRootBinary()) && cachedIds == null) {
                     cachedIds = ShizukuHelper.readElevatedIds()
                 }
-                val preBat = BatteryNetworkCollector.collectBattery(
+                val battery = BatteryNetworkCollector.collectBattery(
                     context = ctx,
                     elevatedChargeFullMah = cachedIds?.batteryChargeFullMah,
                     elevatedDesignMah = cachedIds?.batteryDesignMah,
                     elevatedCycleCount = cachedIds?.batteryCycleCount,
                     elevatedChargerMap = cachedChargerMap
                 )
-                if (hasElevated && (lastChargingState != preBat.isCharging || cachedChargerMap.isEmpty())) {
+                if (hasElevated && (lastChargingState != battery.isCharging || cachedChargerMap.isEmpty())) {
                     cachedChargerMap = ShizukuHelper.readChargerProtocolDetails()
-                    lastChargingState = preBat.isCharging
+                    lastChargingState = battery.isCharging
                 }
                 val ids = cachedIds
                 val serialReady = !ids?.fastbootSerial.isNullOrBlank()
-                val rawSystem = SystemCollector.collect(ctx)
+                val baseSys = cachedStaticSystem ?: SystemCollector.collect(ctx).also { cachedStaticSystem = it }
+                val rawSystem = SystemCollector.refreshDynamicUptime(baseSys)
                 val resolvedActivation = SystemCollector.formatActivationDate(ids?.activationDate)
                     ?: rawSystem.activationDate.takeIf { it.isNotBlank() }
                     ?: if (shizukuGranted || serialReady) "Không có trong hệ thống" else "N/A (Bấm cấp Shizuku / Root)"
@@ -216,13 +246,6 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
                     activationDate = resolvedActivation,
                     selinuxStatus = ids?.selinuxMode ?: rawSystem.selinuxStatus,
                     rootModules = ids?.rootModules ?: emptyList()
-                )
-                val battery = BatteryNetworkCollector.collectBattery(
-                    context = ctx,
-                    elevatedChargeFullMah = ids?.batteryChargeFullMah,
-                    elevatedDesignMah = ids?.batteryDesignMah,
-                    elevatedCycleCount = ids?.batteryCycleCount,
-                    elevatedChargerMap = cachedChargerMap
                 )
                 BatteryLabManager.onBatterySample(ctx, battery)
                 val network = BatteryNetworkCollector.collectNetwork(ctx)
@@ -285,13 +308,14 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
                     cameras = cameras,
                     sensors = sensors,
                     thermalZones = thermalZones,
-                    sensorLiveValues = liveValues.toMap(),
+                    sensorLiveValues = if (activeTabIndex == 5) liveValues.toMap() else prev.sensorLiveValues,
                     appCounts = appCounts,
                     installedApps = installedApps,
                     cpuHistory = nextCpuHist,
                     currentHistory = nextCurHist,
                     monitorHistory = nextMonitorHist
                 )
+                tick++
                 delay(500L)
             }
         }

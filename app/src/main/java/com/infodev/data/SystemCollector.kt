@@ -491,6 +491,17 @@ object SystemCollector {
         }
     }
 
+    fun refreshDynamicUptime(base: SystemInfo): SystemInfo {
+        val uptimeMs = SystemClock.elapsedRealtime()
+        val awakeMs = SystemClock.uptimeMillis()
+        val deepSleepMs = (uptimeMs - awakeMs).coerceAtLeast(0L)
+        val deepSleepPct = if (uptimeMs > 0) ((deepSleepMs * 100) / uptimeMs).toInt() else 0
+        return base.copy(
+            uptimeFormatted = formatDuration(uptimeMs),
+            deepSleepFormatted = "${formatDuration(deepSleepMs)} ($deepSleepPct%)"
+        )
+    }
+
     private fun formatDuration(ms: Long): String {
         val totalSec = ms / 1000
         val days = totalSec / 86400

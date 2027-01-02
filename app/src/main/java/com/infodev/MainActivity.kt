@@ -186,11 +186,15 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
     val collapseConnection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < -14f && !topBarCollapsed) topBarCollapsed = true
-                else if (available.y > 14f && topBarCollapsed) topBarCollapsed = false
+                if (available.y < -28f && !topBarCollapsed) topBarCollapsed = true
+                else if (available.y > 28f && topBarCollapsed) topBarCollapsed = false
                 return Offset.Zero
             }
         }
+    }
+
+    LaunchedEffect(selectedTab) {
+        vm.setActiveTab(selectedTab)
     }
 
     LaunchedEffect(selectedTab) {
@@ -267,6 +271,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
     }
 
     fun selectTab(idx: Int) {
+        topBarCollapsed = false
         if (selectedTab != idx) {
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             selectedTab = idx
@@ -302,7 +307,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                             ) {
                                 Text(
-                                    text = "v1.3.4.4",
+                                    text = "v1.3.4.5",
                                     color = EmeraldAccent,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
@@ -476,7 +481,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                             border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                                         ) {
                                             Text(
-                                                text = "v1.3.4.4",
+                                                text = "v1.3.4.5",
                                                 color = EmeraldAccent,
                                                 fontSize = 10.sp,
                                                 fontFamily = FontFamily.Monospace,
@@ -490,8 +495,8 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 }
                                 AnimatedVisibility(
                                     visible = !topBarCollapsed || appCfg.reduceMotion,
-                                    enter = expandVertically() + fadeIn(),
-                                    exit = shrinkVertically() + fadeOut()
+                                    enter = expandVertically(tween(160)) + fadeIn(tween(160)),
+                                    exit = shrinkVertically(tween(160)) + fadeOut(tween(160))
                                 ) {
                                     if (!topBarCollapsed) {
                                         Text(

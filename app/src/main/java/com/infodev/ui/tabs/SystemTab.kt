@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BugReport
@@ -85,6 +86,8 @@ import com.infodev.ui.theme.RoseAccent
 import com.infodev.ui.theme.TextPrimary
 import com.infodev.ui.theme.TextSecondary
 import com.infodev.ui.theme.VioletAccent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -616,7 +619,10 @@ private fun LogcatViewerDialog(onDismiss: () -> Unit) {
     var usedElevated by remember { mutableStateOf(false) }
     var entries by remember { mutableStateOf<List<LogcatEntry>>(emptyList()) }
     var dmesgText by remember { mutableStateOf("") }
-    var hasRoot by remember { mutableStateOf(ShizukuHelper.hasVerifiedRootAccess()) }
+    var hasRoot by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        hasRoot = withContext(Dispatchers.IO) { ShizukuHelper.hasVerifiedRootAccess() }
+    }
 
     fun reload() {
         loading = true
@@ -770,16 +776,19 @@ private fun LogcatViewerDialog(onDismiss: () -> Unit) {
                         Text("Bị khóa: cần quyền Root (su uid=0)", color = AmberAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Text("Cấp quyền Root để xem log nhân Linux (dmesg).", color = TextSecondary, fontSize = 11.sp)
                     }
-                    mode == "dmesg" -> LazyColumn(modifier = Modifier.fillMaxSize()) {
-                        items(dmesgText.lines()) { ln ->
-                            Text(ln, color = CyanAccent, fontSize = 9.5.sp, fontFamily = FontFamily.Monospace, lineHeight = 13.sp)
+                    mode == "dmesg" -> {
+                        val dmesgLines = remember(dmesgText) { dmesgText.lines() }
+                        LazyColumn(modifier = Modifier.fillMaxSize()) {
+                            itemsIndexed(dmesgLines, key = { idx, _ -> "dmesg_$idx" }) { _, ln ->
+                                Text(ln, color = CyanAccent, fontSize = 9.5.sp, fontFamily = FontFamily.Monospace, lineHeight = 13.sp)
+                            }
                         }
                     }
                     entries.isEmpty() -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("Không có dòng log phù hợp bộ lọc.", color = TextSecondary, fontSize = 12.sp)
                     }
                     else -> LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        items(entries) { e ->
+                        itemsIndexed(entries, key = { idx, e -> "log_${idx}_${e.pid}_${e.tag}" }) { _, e ->
                             val clr = when (e.level) {
                                 'E', 'F', 'A' -> RoseAccent
                                 'W' -> AmberAccent

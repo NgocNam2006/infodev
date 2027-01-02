@@ -148,7 +148,7 @@ fun SensorsTab(
         }
 
         // Hardware Sensors List with Live Readings
-        items(filteredSensors) { sensor ->
+        items(filteredSensors, key = { "${it.type}_${it.name}_${it.vendor}" }) { sensor ->
             val values = liveValues[sensor.type]
             val accent = when {
                 sensor.isWakeUp -> VioletAccent

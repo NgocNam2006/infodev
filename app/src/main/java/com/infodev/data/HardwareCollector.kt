@@ -209,6 +209,74 @@ object HardwareCollector {
         )
     }
 
+    fun collectDynamic(
+        context: Context,
+        base: HardwareInfo,
+        elevatedCpuStatLine: String? = null,
+        refreshStorage: Boolean = false
+    ): HardwareInfo {
+        val coreCount = base.coreCount.coerceAtLeast(1)
+        val coreFreqs = readCoreFrequencies(coreCount)
+        val cpuLoad = readCpuLoadPercent(coreFreqs, elevatedCpuStatLine)
+        val governor = readFirstLine("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor") ?: base.governor
+
+        val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        @Suppress("DEPRECATION")
+        val refreshRate = wm.defaultDisplay?.refreshRate?.toInt() ?: base.screenRefreshRateHz
+
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memInfo = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(memInfo)
+        val ramTotalGb = memInfo.totalMem / (1024.0 * 1024.0 * 1024.0)
+        val ramFreeGb = memInfo.availMem / (1024.0 * 1024.0 * 1024.0)
+        val ramUsedGb = (ramTotalGb - ramFreeGb).coerceAtLeast(0.0)
+        val ramPct = if (ramTotalGb > 0) ((ramUsedGb / ramTotalGb) * 100).toInt() else 0
+        val (zramTotalGb, zramUsedGb) = readZramGb()
+
+        if (!refreshStorage) {
+            return base.copy(
+                governor = governor,
+                coreFreqs = coreFreqs,
+                cpuLoadPercent = cpuLoad,
+                screenRefreshRateHz = refreshRate,
+                ramTotalGb = ramTotalGb,
+                ramUsedGb = ramUsedGb,
+                ramFreeGb = ramFreeGb,
+                ramPercent = ramPct,
+                zramTotalGb = zramTotalGb,
+                zramUsedGb = zramUsedGb
+            )
+        }
+
+        val statData = StatFs(Environment.getDataDirectory().path)
+        val totalBytes = statData.totalBytes.toDouble()
+        val freeBytes = statData.availableBytes.toDouble()
+        val usedBytes = (totalBytes - freeBytes).coerceAtLeast(0.0)
+        val storageTotalGb = totalBytes / (1000.0 * 1000.0 * 1000.0)
+        val storageFreeGb = freeBytes / (1000.0 * 1000.0 * 1000.0)
+        val storageUsedGb = usedBytes / (1000.0 * 1000.0 * 1000.0)
+        val storagePct = if (storageTotalGb > 0) ((storageUsedGb / storageTotalGb) * 100).toInt() else 0
+
+        return base.copy(
+            governor = governor,
+            coreFreqs = coreFreqs,
+            cpuLoadPercent = cpuLoad,
+            screenRefreshRateHz = refreshRate,
+            ramTotalGb = ramTotalGb,
+            ramUsedGb = ramUsedGb,
+            ramFreeGb = ramFreeGb,
+            ramPercent = ramPct,
+            zramTotalGb = zramTotalGb,
+            zramUsedGb = zramUsedGb,
+            storageTotalGb = storageTotalGb,
+            storageUsedGb = storageUsedGb,
+            storageFreeGb = storageFreeGb,
+            storagePercent = storagePct,
+            appsDataGb = storageUsedGb * 0.92,
+            systemStorageGb = storageUsedGb * 0.08
+        )
+    }
+
     private fun readCoreFrequencies(coreCount: Int): List<CpuCoreFreq> {
         return (0 until coreCount).map { i ->
             val curKhz = readFirstLine("/sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq")?.toIntOrNull() ?: 0

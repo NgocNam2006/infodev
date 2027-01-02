@@ -79,6 +79,8 @@ import com.infodev.ui.theme.RoseAccent
 import com.infodev.ui.theme.TextPrimary
 import com.infodev.ui.theme.TextSecondary
 import com.infodev.ui.theme.VioletAccent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.exp
 
@@ -430,7 +432,14 @@ fun NetworkTab(
 
         // #14 Per-App NetPolicy Firewall (Shizuku)
         item {
-            val elevated = shizukuGranted || ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()
+            var elevated by remember(shizukuGranted) { mutableStateOf(shizukuGranted) }
+            LaunchedEffect(shizukuGranted) {
+                if (!shizukuGranted) {
+                    elevated = withContext(Dispatchers.IO) {
+                        ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()
+                    }
+                }
+            }
             BentoCard(
                 title = "Tường lửa Mạng nền (NetPolicy)",
                 accent = if (fwCfg.enabled) RoseAccent else AmberAccent,

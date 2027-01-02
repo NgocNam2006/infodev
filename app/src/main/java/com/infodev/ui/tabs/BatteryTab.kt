@@ -25,6 +25,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +58,8 @@ import com.infodev.ui.theme.RoseAccent
 import com.infodev.ui.theme.TextPrimary
 import com.infodev.ui.theme.TextSecondary
 import com.infodev.ui.theme.VioletAccent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 @Composable
@@ -69,7 +72,10 @@ fun BatteryTab(
     val accent = if (bat.isCharging) EmeraldAccent else AmberAccent
     var curveResetNonce by remember { mutableIntStateOf(0) }
     var guardCfg by remember { mutableStateOf(BatteryLabManager.loadGuardConfig(context)) }
-    val rootUnlocked = remember(bat.isCharging) { ShizukuHelper.hasVerifiedRootAccess() }
+    var rootUnlocked by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        rootUnlocked = withContext(Dispatchers.IO) { ShizukuHelper.hasVerifiedRootAccess() }
+    }
 
     val notifPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()

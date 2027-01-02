@@ -195,7 +195,7 @@ fun SystemMonitorTab(state: DeviceDashboardState) {
                     }
                     if (cpuFreqMode == 0) {
                         val clusters = state.hardware.clusters
-                        items(clusters.size) { idx ->
+                        items(clusters.size, key = { "cluster_$it" }) { idx ->
                             val c = clusters[idx]
                             val vals = samples.map { s -> (s.clusterAvgMhz.getOrNull(idx) ?: 0).toFloat() }
                             val curMhz = latest.clusterAvgMhz.getOrNull(idx) ?: 0
@@ -215,7 +215,7 @@ fun SystemMonitorTab(state: DeviceDashboardState) {
                         }
                     } else {
                         val coreCount = state.hardware.coreCount
-                        items(coreCount) { coreIdx ->
+                        items(coreCount, key = { "core_$it" }) { coreIdx ->
                             val vals = samples.map { s -> (s.coreMhz.getOrNull(coreIdx) ?: 0).toFloat() }
                             val curMhz = latest.coreMhz.getOrNull(coreIdx) ?: 0
                             MonitorChartCard(
@@ -226,6 +226,9 @@ fun SystemMonitorTab(state: DeviceDashboardState) {
                                 maxVal = 3400f,
                                 unit = "",
                                 winLabel = winLabel,
+                                timestamps = timestamps,
+                                windowStartMs = windowStartMs,
+                                windowMs = windowMs,
                                 color = CyanAccent
                             )
                         }

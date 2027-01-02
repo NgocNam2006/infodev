@@ -1866,7 +1866,16 @@ fun GameHubTab(state: DeviceDashboardState) {
                     item(key = "opt_thermal_rules") {
                         var trCfg by remember { mutableStateOf(ThermalRuleEngine.loadConfig(context)) }
                         var fwCfg by remember { mutableStateOf(NetworkLabManager.loadFirewallConfig(context)) }
-                        val elevated = state.system.shizukuGranted || ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()
+                        var elevated by remember(state.system.shizukuGranted, rootState.hasRoot) {
+                            mutableStateOf(state.system.shizukuGranted || rootState.hasRoot)
+                        }
+                        LaunchedEffect(state.system.shizukuGranted, rootState.hasRoot) {
+                            if (!elevated) {
+                                elevated = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    ShizukuHelper.hasPermission() || ShizukuHelper.hasVerifiedRootAccess()
+                                }
+                            }
+                        }
                         val rootOk = rootState.hasRoot
                         BentoCard(
                             title = "Luật Nhiệt độ & Tường lửa",
@@ -2509,7 +2518,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
                             ) {
-                                items(gameNames) { gName ->
+                                items(gameNames, key = { it }) { gName ->
                                     GameChip(gName, sessionGameFilter == gName) { sessionGameFilter = gName }
                                 }
                             }

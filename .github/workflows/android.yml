@@ -55,46 +55,50 @@ jobs:
       - name: Run Unit Tests & Build Signed Release APK
         run: |
           gradle testDebugUnitTest assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v1.3.4.4.apk
-          sha256sum InfoDev-v1.3.4.4.apk > InfoDev-v1.3.4.4.apk.sha256
-          echo "APK_SHA256=$(awk '{print $1}' InfoDev-v1.3.4.4.apk.sha256)" >> $GITHUB_ENV
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v1.3.4.5.apk
+          sha256sum InfoDev-v1.3.4.5.apk > InfoDev-v1.3.4.5.apk.sha256
+          echo "APK_SHA256=$(awk '{print $1}' InfoDev-v1.3.4.5.apk.sha256)" >> $GITHUB_ENV
           CERT_FP=""
           APKSIGNER=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1 || true)
           if [ -n "$APKSIGNER" ] && [ -x "$APKSIGNER" ]; then
-            CERT_FP=$("$APKSIGNER" verify --print-certs InfoDev-v1.3.4.4.apk 2>/dev/null | awk '/Signer #1 certificate SHA-256 digest:/ {print tolower($NF); exit}' || true)
+            CERT_FP=$("$APKSIGNER" verify --print-certs InfoDev-v1.3.4.5.apk 2>/dev/null | awk '/Signer #1 certificate SHA-256 digest:/ {print tolower($NF); exit}' || true)
           fi
           if [ -z "$CERT_FP" ] && [ -f app/infodev-release.jks ]; then
             CERT_FP=$(keytool -list -v -keystore app/infodev-release.jks -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASSWORD" 2>/dev/null | awk '/SHA256:/ {gsub(/:/,"",$2); print tolower($2); exit}' || true)
           fi
           echo "CERT_SHA256=${CERT_FP:-N/A}" >> $GITHUB_ENV
-          echo "APK_SHA256=$(awk '{print $1}' InfoDev-v1.3.4.4.apk.sha256) | CERT_SHA256=${CERT_FP:-N/A}"
+          echo "APK_SHA256=$(awk '{print $1}' InfoDev-v1.3.4.5.apk.sha256) | CERT_SHA256=${CERT_FP:-N/A}"
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v1.3.4.4-apk
+          name: InfoDev-v1.3.4.5-apk
           path: |
-            InfoDev-v1.3.4.4.apk
-            InfoDev-v1.3.4.4.apk.sha256
+            InfoDev-v1.3.4.5.apk
+            InfoDev-v1.3.4.5.apk.sha256
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v1.3.4.4"
+          name: "InfoDev v1.3.4.5"
           body: |
-            ### 🔐 InfoDev v1.3.4.4 — Kiểm tra SHA-256 tự động cho OTA & Sửa TopBar
-            1. **Bổ sung & xác thực tệp `.apk.sha256` trên GitHub Releases**: CI tự động tính `SHA-256` và `Cert SHA-256`, đính kèm `InfoDev-v1.3.4.4.apk.sha256` vào Release và website; `OtaUpdater` đối chiếu đúng mã SHA-256 của tệp APK tải về + `packageName == com.infodev`.
-            2. **Sửa lỗi chặn cập nhật OTA giả** khi repo chưa cấu hình secret `KEYSTORE_BASE64` cố định (PackageInstaller hệ thống vẫn đảm bảo bảo mật chữ ký).
-            3. **Sửa TopBar bị xuống dòng (`Tổng\nquan`)**: giữ tiêu đề TopBar trên 1 dòng gọn gàng và gộp nút cập nhật OTA vào badge phiên bản xanh cạnh tiêu đề.
-            4. **Dọn Markdown trong hộp thoại OTA**: bỏ dấu backtick lồng bên trong chữ in đậm.
+            ### ⚡ InfoDev v1.3.4.5 — Keystore cố định & Tối ưu mượt UI 120Hz
+            1. **Cố định duy nhất 1 Keystore ký số trên GitHub Secrets**: Mọi bản build và bản Release từ nay về sau dùng chung 1 chữ ký số `Cert SHA-256` duy nhất — cập nhật OTA đè trực tiếp không bao giờ xung đột chữ ký.
+            2. **Loại bỏ nguyên nhân gây khựng mỗi 0.5s (`DeviceViewModel`)**:
+               - Tách `HardwareCollector.collectDynamic` & `SystemCollector.refreshDynamicUptime`: ngừng gọi lại OpenGL EGL14, `MediaCodecList`, `Keystore TEE`, `MediaDrm Widevine` mỗi 0.5 giây.
+               - Chỉ bật 10 cảm biến `SENSOR_DELAY_UI` khi mở tab **Cảm biến**, tự tắt khi rời tab; gộp `collectBattery` còn 1 lần/vòng; `StatFs` chạy 10s/lần.
+            3. **Sửa chặn Main Thread & mượt danh sách (`LazyColumn` / `LazyRow`)**:
+               - Chuyển toàn bộ `ShizukuHelper.hasPermission()` / `hasVerifiedRootAccess()` sang `LaunchedEffect` + `Dispatchers.IO` ở `SystemTab`, `BatteryTab`, `NetworkTab`, `GameHubTab`.
+               - Bổ sung `key` ổn định cho `SensorsTab`, `SystemMonitorTab`, `SystemTab`, `GameHubTab` và sửa thiếu trục thời gian trên biểu đồ `Theo lõi`.
+               - Reset thu gọn TopBar khi đổi tab, nâng ngưỡng chống rung cuộn (`±28f`), tăng mượt `AnimatedVisibility`.
 
             ### 🔐 Kiểm tra toàn vẹn (SHA-256)
-            - **APK (`InfoDev-v1.3.4.4.apk`)**: `${{ env.APK_SHA256 }}`
+            - **APK (`InfoDev-v1.3.4.5.apk`)**: `${{ env.APK_SHA256 }}`
             - **Cert SHA-256**: `${{ env.CERT_SHA256 }}`
           files: |
-            InfoDev-v1.3.4.4.apk
-            InfoDev-v1.3.4.4.apk.sha256
+            InfoDev-v1.3.4.5.apk
+            InfoDev-v1.3.4.5.apk.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
