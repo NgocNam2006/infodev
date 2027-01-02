@@ -3,6 +3,7 @@ package com.infodev.ui.components
 import android.Manifest
 import android.content.pm.PackageManager
 import android.opengl.GLSurfaceView
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -10,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,10 +22,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -60,15 +64,19 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import com.infodev.data.BatteryNetworkCollector
 import com.infodev.data.CameraSensorCollector
 import com.infodev.data.DiagnosticsEngine
@@ -89,6 +97,22 @@ import kotlinx.coroutines.withContext
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
+
+@Composable
+private fun ConfigureFullscreenDialogWindow() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = (view.parent as? DialogWindowProvider)?.window
+        if (window != null) {
+            window.setLayout(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT
+            )
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+        }
+        onDispose {}
+    }
+}
 
 /**
  * #1 Full-screen 5-mode Display & Touch Diagnostics Suite
@@ -128,6 +152,7 @@ fun DisplayDiagnosticsDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        ConfigureFullscreenDialogWindow()
         Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
             when (mode) {
                 0 -> {
@@ -260,7 +285,7 @@ fun DisplayDiagnosticsDialog(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .navigationBarsPadding()
-                                .padding(bottom = 18.dp)
+                                .padding(bottom = 36.dp)
                                 .clip(RoundedCornerShape(50))
                                 .background(Color.Black.copy(alpha = 0.75f))
                                 .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -334,7 +359,7 @@ fun DisplayDiagnosticsDialog(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .navigationBarsPadding()
-                                .padding(bottom = 20.dp)
+                                .padding(bottom = 36.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(Color.Black.copy(alpha = 0.7f))
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -364,7 +389,7 @@ fun DisplayDiagnosticsDialog(
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(horizontal = 10.dp, vertical = 10.dp)
+                    .padding(horizontal = 10.dp, vertical = 14.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color.Black.copy(alpha = 0.72f))
                     .padding(horizontal = 6.dp, vertical = 5.dp),
@@ -697,6 +722,9 @@ fun GpuBenchmarkDialog(
     val frameTimesMs = remember { Collections.synchronizedList(mutableListOf<Double>()) }
     var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
     var extremeMode by remember { mutableStateOf(false) }
+    var showFloatingPanel by remember { mutableStateOf(true) }
+    var panelOffsetX by remember { mutableFloatStateOf(0f) }
+    var panelOffsetY by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(running, durationSec, extremeMode) {
         if (!running) return@LaunchedEffect
@@ -746,6 +774,7 @@ fun GpuBenchmarkDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        ConfigureFullscreenDialogWindow()
         Box(modifier = Modifier.fillMaxSize().background(Color(0xFF070B14))) {
             key(extremeMode) {
                 AndroidView(
@@ -794,25 +823,86 @@ fun GpuBenchmarkDialog(
                         maxLines = 1
                     )
                 }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (showFloatingPanel) CyanAccent.copy(alpha = 0.22f) else BentoCardAlt)
+                        .clickable { showFloatingPanel = !showFloatingPanel }
+                        .padding(horizontal = 9.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = if (showFloatingPanel) "Ẩn bảng" else "Điều khiển",
+                        color = if (showFloatingPanel) CyanAccent else TextPrimary,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
                 IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
                     Icon(Icons.Outlined.Close, contentDescription = "Đóng", tint = RoseAccent, modifier = Modifier.size(20.dp))
                 }
             }
 
-            // Bottom controls (navigation bar safe — never clipped!)
+            // Draggable Floating Control Window (scoped strictly inside GPU 3D Benchmark)
             val res = finalResult
-            if (res == null) {
+            if (res == null && showFloatingPanel) {
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .widthIn(max = 316.dp)
+                        .fillMaxWidth(0.86f)
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(horizontal = 14.dp, vertical = 14.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.Black.copy(alpha = 0.76f))
-                        .padding(12.dp),
+                        .padding(horizontal = 16.dp, vertical = 40.dp)
+                        .offset { IntOffset(panelOffsetX.roundToInt(), panelOffsetY.roundToInt()) }
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(BentoCardBg.copy(alpha = 0.88f))
+                        .border(1.dp, (if (extremeMode) RoseAccent else CyanAccent).copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                        .pointerInput(Unit) {
+                            detectDragGestures { change, dragAmount ->
+                                change.consume()
+                                panelOffsetX = (panelOffsetX + dragAmount.x).coerceIn(-300f, 300f)
+                                panelOffsetY = (panelOffsetY + dragAmount.y).coerceIn(-900f, 120f)
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    // Mini drag handle + header + minimize button
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(28.dp)
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(TextSecondary.copy(alpha = 0.55f))
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Điều khiển 3D (Kéo di chuyển)",
+                            color = TextSecondary,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 6.dp)
+                        )
+                        Text(
+                            text = "—",
+                            color = TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(BentoCardAlt)
+                                .clickable { showFloatingPanel = false }
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
                     LinearProgressIndicator(
                         progress = { (elapsedSec.toFloat() / durationSec.coerceAtLeast(1)).coerceIn(0f, 1f) },
                         color = if (extremeMode) RoseAccent else CyanAccent,
@@ -831,7 +921,7 @@ fun GpuBenchmarkDialog(
                                     .clickable {
                                         if (extremeMode != isExt) extremeMode = isExt
                                     }
-                                    .padding(vertical = 7.dp),
+                                    .padding(vertical = 8.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(lbl, color = if (active) accent else TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
@@ -849,7 +939,7 @@ fun GpuBenchmarkDialog(
                                     .clickable {
                                         if (durationSec != sec) durationSec = sec
                                     }
-                                    .padding(vertical = 7.dp),
+                                    .padding(vertical = 8.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(lbl, color = if (active) CyanAccent else TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
@@ -857,13 +947,13 @@ fun GpuBenchmarkDialog(
                         }
                     }
                 }
-            } else {
+            } else if (res != null) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(horizontal = 14.dp, vertical = 14.dp)
+                        .padding(horizontal = 16.dp, vertical = 40.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(BentoCardBg.copy(alpha = 0.94f))
                         .border(1.dp, EmeraldAccent.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
