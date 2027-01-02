@@ -1767,7 +1767,7 @@ class GameSpaceOverlayService : Service() {
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
         )
         rowB.addView(
-            makeToolTile("Wi-Fi Low Latency", if (wifiLowLatActive) "Đang bật" else "Giảm jitter ping", wifiLowLatActive, "Shizuku") {
+            makeToolTile("Wi-Fi Low-Lat", if (wifiLowLatActive) "Đang bật" else "Giảm jitter ping", wifiLowLatActive, "Shizuku") {
                 val next = !wifiLowLatActive
                 runShizukuAction(if (next) "Đã bật Wi-Fi Low-Latency" else "Đã tắt Wi-Fi Low-Latency") {
                     GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedWifiLl")
@@ -1812,7 +1812,7 @@ class GameSpaceOverlayService : Service() {
 
         val rowD = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         rowD.addView(
-            makeToolTile("Chạm & Chống vuốt", if (touchBoostActive) "Đang bật" else "Giảm vuốt nhầm", touchBoostActive, "Shizuku") {
+            makeToolTile("Chạm & Cạnh", if (touchBoostActive) "Đang bật" else "Giảm vuốt nhầm", touchBoostActive, "Shizuku") {
                 val next = !touchBoostActive
                 runShizukuAction(if (next) "Đã bật Touch Boost & Chống vuốt cạnh" else "Đã khôi phục mặc định") {
                     GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedTouch")
@@ -1825,7 +1825,7 @@ class GameSpaceOverlayService : Service() {
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
         )
         rowD.addView(
-            makeToolTile("Kịch bản Mát máy", "60Hz + Tắt Blur + DND", false, "Shizuku") {
+            makeToolTile("Mát máy 60Hz", "60Hz + Tắt Blur + DND", false, "Shizuku") {
                 runShizukuAction("Đã kích hoạt kịch bản Mát máy!") {
                     GameSpaceRestoreManager.markChanged(
                         this@GameSpaceOverlayService,
@@ -1851,7 +1851,7 @@ class GameSpaceOverlayService : Service() {
 
         val rowE = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         rowE.addView(
-            makeToolTile("Đóng băng App nền", if (freezerActive) "Đang bật" else "Cached Freezer", freezerActive, "Shizuku") {
+            makeToolTile("Đóng băng App", if (freezerActive) "Đang bật" else "Cached Freezer", freezerActive, "Shizuku") {
                 val next = !freezerActive
                 runShizukuAction(if (next) "Đã bật đóng băng App nền" else "Đã tắt đóng băng App nền") {
                     GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedFreezer")
@@ -1864,7 +1864,7 @@ class GameSpaceOverlayService : Service() {
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
         )
         rowE.addView(
-            makeToolTile("Tắt Quét BLE nền", if (bleScanDisabled) "Đang tắt BLE" else "BLE Scan Off", bleScanDisabled, "Shizuku") {
+            makeToolTile("Tắt BLE nền", if (bleScanDisabled) "Đang tắt BLE" else "BLE Scan Off", bleScanDisabled, "Shizuku") {
                 val next = !bleScanDisabled
                 runShizukuAction(if (next) "Đã tắt quét BLE nền" else "Đã bật lại quét BLE nền") {
                     GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedBleScan")
@@ -1880,7 +1880,7 @@ class GameSpaceOverlayService : Service() {
 
         val rowF = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         rowF.addView(
-            makeToolTile("Tắt Rung/Âm chạm", if (hapticsDisabled) "Đang tắt" else "Low-Lat Touch", hapticsDisabled, "Shizuku") {
+            makeToolTile("Tắt Rung chạm", if (hapticsDisabled) "Đang tắt" else "Low-Lat Touch", hapticsDisabled, "Shizuku") {
                 val next = !hapticsDisabled
                 runShizukuAction(if (next) "Đã tắt rung & âm chạm" else "Đã bật lại rung & âm chạm") {
                     GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedHaptics")
@@ -1909,7 +1909,7 @@ class GameSpaceOverlayService : Service() {
 
         val rowG = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         rowG.addView(
-            makeToolTile("Giới hạn 4 App nền", if (bgLimitActive) "Max Cached = 4" else "Giữ RAM trống", bgLimitActive, "Shizuku") {
+            makeToolTile("Giới hạn nền", if (bgLimitActive) "Max Cached = 4" else "Giữ RAM trống", bgLimitActive, "Shizuku") {
                 val next = !bgLimitActive
                 runShizukuAction(if (next) "Đã giới hạn tối đa 4 App nền" else "Đã khôi phục mặc định") {
                     GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedBgLimit")
@@ -1922,7 +1922,7 @@ class GameSpaceOverlayService : Service() {
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
         )
         rowG.addView(
-            makeToolTile("Tắt Hạn chế Pin", if (powerThrottleDisabled) "Đang tắt" else "No Power Throttle", powerThrottleDisabled, "Shizuku") {
+            makeToolTile("Tắt Giới hạn Pin", if (powerThrottleDisabled) "Đang tắt" else "No Power Throttle", powerThrottleDisabled, "Shizuku") {
                 val next = !powerThrottleDisabled
                 runShizukuAction(if (next) "Đã tắt hạn chế pin thích ứng" else "Đã bật lại hạn chế pin") {
                     GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedPowerThrottle")
@@ -2083,7 +2083,7 @@ class GameSpaceOverlayService : Service() {
 
         val rootRow4 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; alpha = rootAlpha }
         rootRow4.addView(
-            makeToolTile("Xung đáy CPU 50%", if (rootVerified && rootState.minFreqBoostActive) "Đang nâng đáy" else "Min-Freq Boost", rootVerified && rootState.minFreqBoostActive, "Root 🔒") {
+            makeToolTile("Xung đáy 50%", if (rootVerified && rootState.minFreqBoostActive) "Đang nâng đáy" else "Min-Freq Boost", rootVerified && rootState.minFreqBoostActive, "Root 🔒") {
                 runRootAction {
                     GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedRootMinFreq")
                     val next = !rootState.minFreqBoostActive
@@ -2094,7 +2094,7 @@ class GameSpaceOverlayService : Service() {
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
         )
         rootRow4.addView(
-            makeToolTile("Ưu tiên Game -15", "Renice + RT I/O", false, "Root 🔒") {
+            makeToolTile("Ưu tiên Game", "Renice + RT I/O", false, "Root 🔒") {
                 runRootAction {
                     if (currentPkg.isEmpty()) "Chưa nhận diện game đang chạy"
                     else {
@@ -2109,7 +2109,7 @@ class GameSpaceOverlayService : Service() {
 
         val rootRow5 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; alpha = rootAlpha }
         rootRow5.addView(
-            makeToolTile("Readahead 2048KB", "Hiện tại: ${rootState.readAheadKb}KB", rootVerified && rootState.readAheadKb >= 1024, "Root 🔒") {
+            makeToolTile("Readahead 2M", "Hiện tại: ${rootState.readAheadKb}KB", rootVerified && rootState.readAheadKb >= 1024, "Root 🔒") {
                 runRootAction {
                     GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedRootReadAhead")
                     val target = if (rootState.readAheadKb >= 1024) 128 else 2048
@@ -2134,7 +2134,7 @@ class GameSpaceOverlayService : Service() {
 
         val rootRow6 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; alpha = rootAlpha }
         rootRow6.addView(
-            makeToolTile("VM Gaming Cache", if (rootVerified && rootState.vmGamingActive) "VFS 50 • PC 0" else "Giữ cache map", rootVerified && rootState.vmGamingActive, "Root 🔒") {
+            makeToolTile("VM Gaming", if (rootVerified && rootState.vmGamingActive) "VFS 50 • PC 0" else "Giữ cache map", rootVerified && rootState.vmGamingActive, "Root 🔒") {
                 runRootAction {
                     GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedRootVm")
                     val next = !rootState.vmGamingActive
@@ -2145,7 +2145,7 @@ class GameSpaceOverlayService : Service() {
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
         )
         rootRow6.addView(
-            makeToolTile("TCP Low-Latency", if (rootVerified && rootState.tcpLowLatencyActive) "FastOpen + NoIdle" else "Giảm trễ gói", rootVerified && rootState.tcpLowLatencyActive, "Root 🔒") {
+            makeToolTile("TCP Low-Lat", if (rootVerified && rootState.tcpLowLatencyActive) "FastOpen + NoIdle" else "Giảm trễ gói", rootVerified && rootState.tcpLowLatencyActive, "Root 🔒") {
                 runRootAction {
                     GameSpaceRestoreManager.markChanged(this@GameSpaceOverlayService, "changedRootTcpLl")
                     val next = !rootState.tcpLowLatencyActive
@@ -2645,7 +2645,7 @@ class GameSpaceOverlayService : Service() {
                 setStroke(1, Color.parseColor(if (active) "#8000E5FF" else "#20FFFFFF"))
             }
             attachTactileFeedback(this, bg, active)
-            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
             setOnClickListener {
                 triggerHaptic(0)
                 onClick()
@@ -2658,7 +2658,7 @@ class GameSpaceOverlayService : Service() {
             top.addView(
                 TextView(this@GameSpaceOverlayService).apply {
                     text = title
-                    textSize = 11.5f
+                    textSize = 10.8f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(Color.parseColor(if (active) "#00E5FF" else "#F1F5F9"))
                     maxLines = 1
@@ -2671,17 +2671,18 @@ class GameSpaceOverlayService : Service() {
                 tag.contains("Shizuku") -> "#38BDF8"
                 else -> "#10B981"
             }
+            val shortTag = if (tag == "Shizuku") "Shiz" else tag
             top.addView(
                 TextView(this@GameSpaceOverlayService).apply {
-                    text = tag
-                    textSize = 8.5f
+                    text = shortTag
+                    textSize = 8f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(Color.parseColor(tagColor))
                     background = GradientDrawable().apply {
                         setColor(Color.parseColor("#CC0A0F1A"))
                         cornerRadius = dpf(6f)
                     }
-                    setPadding(dp(5), dp(2), dp(5), dp(2))
+                    setPadding(dp(4), dp(2), dp(4), dp(2))
                     maxLines = 1
                 }
             )

@@ -1035,7 +1035,7 @@ fun GameHubTab(state: DeviceDashboardState) {
             ) {
                 listOf(
                     0 to "Trò chơi",
-                    1 to "HUD & Space",
+                    1 to "HUD",
                     2 to "Tối ưu",
                     3 to "Nhật ký"
                 ).forEach { (idx, title) ->
@@ -1046,16 +1046,17 @@ fun GameHubTab(state: DeviceDashboardState) {
                             .clip(RoundedCornerShape(9.dp))
                             .background(if (selected) CyanAccent.copy(alpha = 0.2f) else Color.Transparent)
                             .clickable { activeSubTab = idx }
-                            .padding(vertical = 7.dp),
+                            .padding(vertical = 7.dp, horizontal = 4.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = title,
                             color = if (selected) CyanAccent else TextSecondary,
-                            fontSize = 11.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
-                            softWrap = false
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -1907,108 +1908,103 @@ fun GameHubTab(state: DeviceDashboardState) {
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Text("Tối ưu hiệu năng nâng cao [Shizuku] (+6)", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 Spacer(modifier = Modifier.height(6.dp))
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    listOf(
-                                        Triple("Đóng băng App", shizFreezer) {
-                                            val next = !shizFreezer
-                                            Thread {
-                                                GameSpaceRestoreManager.markChanged(context, "changedFreezer")
-                                                if (ShizukuHelper.setCachedAppsFreezer(next)) {
-                                                    Handler(Looper.getMainLooper()).post {
-                                                        shizFreezer = next
-                                                        Toast.makeText(context, if (next) "Đã bật đóng băng App nền" else "Đã tắt đóng băng App nền", Toast.LENGTH_SHORT).show()
-                                                    }
+                                val shizNewItems = listOf(
+                                    Triple("Đóng băng App", shizFreezer) {
+                                        val next = !shizFreezer
+                                        Thread {
+                                            GameSpaceRestoreManager.markChanged(context, "changedFreezer")
+                                            if (ShizukuHelper.setCachedAppsFreezer(next)) {
+                                                Handler(Looper.getMainLooper()).post {
+                                                    shizFreezer = next
+                                                    Toast.makeText(context, if (next) "Đã bật đóng băng App nền" else "Đã tắt đóng băng App nền", Toast.LENGTH_SHORT).show()
                                                 }
-                                            }.start()
-                                        },
-                                        Triple("Tắt BLE nền", shizBleOff) {
-                                            val next = !shizBleOff
-                                            Thread {
-                                                GameSpaceRestoreManager.markChanged(context, "changedBleScan")
-                                                if (ShizukuHelper.setBleScanDisabled(next)) {
-                                                    Handler(Looper.getMainLooper()).post {
-                                                        shizBleOff = next
-                                                        Toast.makeText(context, if (next) "Đã tắt quét BLE nền" else "Đã bật quét BLE nền", Toast.LENGTH_SHORT).show()
-                                                    }
+                                            }
+                                        }.start()
+                                    },
+                                    Triple("Tắt BLE nền", shizBleOff) {
+                                        val next = !shizBleOff
+                                        Thread {
+                                            GameSpaceRestoreManager.markChanged(context, "changedBleScan")
+                                            if (ShizukuHelper.setBleScanDisabled(next)) {
+                                                Handler(Looper.getMainLooper()).post {
+                                                    shizBleOff = next
+                                                    Toast.makeText(context, if (next) "Đã tắt quét BLE nền" else "Đã bật quét BLE nền", Toast.LENGTH_SHORT).show()
                                                 }
-                                            }.start()
-                                        },
-                                        Triple("Tắt Rung chạm", shizHapticsOff) {
-                                            val next = !shizHapticsOff
-                                            Thread {
-                                                GameSpaceRestoreManager.markChanged(context, "changedHaptics")
-                                                if (ShizukuHelper.setHapticsAndTouchSoundDisabled(next)) {
-                                                    Handler(Looper.getMainLooper()).post {
-                                                        shizHapticsOff = next
-                                                        Toast.makeText(context, if (next) "Đã tắt rung & âm chạm" else "Đã bật rung & âm chạm", Toast.LENGTH_SHORT).show()
-                                                    }
+                                            }
+                                        }.start()
+                                    },
+                                    Triple("Tắt Rung chạm", shizHapticsOff) {
+                                        val next = !shizHapticsOff
+                                        Thread {
+                                            GameSpaceRestoreManager.markChanged(context, "changedHaptics")
+                                            if (ShizukuHelper.setHapticsAndTouchSoundDisabled(next)) {
+                                                Handler(Looper.getMainLooper()).post {
+                                                    shizHapticsOff = next
+                                                    Toast.makeText(context, if (next) "Đã tắt rung & âm chạm" else "Đã bật rung & âm chạm", Toast.LENGTH_SHORT).show()
                                                 }
-                                            }.start()
-                                        }
-                                    ).forEach { (lbl, active, onTap) ->
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(if (active) EmeraldAccent.copy(alpha = 0.22f) else BentoCardAlt)
-                                                .clickable { onTap() }
-                                                .padding(vertical = 7.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(lbl, color = if (active) EmeraldAccent else TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                                        }
+                                            }
+                                        }.start()
+                                    },
+                                    Triple("Tắt HW Overlay", shizHwOverlayOff) {
+                                        val next = !shizHwOverlayOff
+                                        Thread {
+                                            GameSpaceRestoreManager.markChanged(context, "changedHwOverlays")
+                                            if (ShizukuHelper.setDisableHwOverlays(next)) {
+                                                Handler(Looper.getMainLooper()).post {
+                                                    shizHwOverlayOff = next
+                                                    Toast.makeText(context, if (next) "Đã tắt HW Overlays" else "Đã bật lại HW Overlays", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        }.start()
+                                    },
+                                    Triple("Giới hạn nền", shizBgLimit) {
+                                        val next = !shizBgLimit
+                                        Thread {
+                                            GameSpaceRestoreManager.markChanged(context, "changedBgLimit")
+                                            if (ShizukuHelper.setBgProcessLimit(if (next) 4 else null)) {
+                                                Handler(Looper.getMainLooper()).post {
+                                                    shizBgLimit = next
+                                                    Toast.makeText(context, if (next) "Giới hạn tối đa 4 App nền" else "Khôi phục giới hạn App nền", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        }.start()
+                                    },
+                                    Triple("Tắt Hạn chế Pin", shizNoPowerThrottle) {
+                                        val next = !shizNoPowerThrottle
+                                        Thread {
+                                            GameSpaceRestoreManager.markChanged(context, "changedPowerThrottle")
+                                            if (ShizukuHelper.setDisablePowerThrottle(next)) {
+                                                Handler(Looper.getMainLooper()).post {
+                                                    shizNoPowerThrottle = next
+                                                    Toast.makeText(context, if (next) "Đã tắt hạn chế pin thích ứng" else "Đã bật lại hạn chế pin", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        }.start()
                                     }
-                                }
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    listOf(
-                                        Triple("Tắt HW Overlay", shizHwOverlayOff) {
-                                            val next = !shizHwOverlayOff
-                                            Thread {
-                                                GameSpaceRestoreManager.markChanged(context, "changedHwOverlays")
-                                                if (ShizukuHelper.setDisableHwOverlays(next)) {
-                                                    Handler(Looper.getMainLooper()).post {
-                                                        shizHwOverlayOff = next
-                                                        Toast.makeText(context, if (next) "Đã tắt HW Overlays" else "Đã bật lại HW Overlays", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                }
-                                            }.start()
-                                        },
-                                        Triple("Giới hạn nền", shizBgLimit) {
-                                            val next = !shizBgLimit
-                                            Thread {
-                                                GameSpaceRestoreManager.markChanged(context, "changedBgLimit")
-                                                if (ShizukuHelper.setBgProcessLimit(if (next) 4 else null)) {
-                                                    Handler(Looper.getMainLooper()).post {
-                                                        shizBgLimit = next
-                                                        Toast.makeText(context, if (next) "Giới hạn tối đa 4 App nền" else "Khôi phục giới hạn App nền", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                }
-                                            }.start()
-                                        },
-                                        Triple("Tắt Hạn chế Pin", shizNoPowerThrottle) {
-                                            val next = !shizNoPowerThrottle
-                                            Thread {
-                                                GameSpaceRestoreManager.markChanged(context, "changedPowerThrottle")
-                                                if (ShizukuHelper.setDisablePowerThrottle(next)) {
-                                                    Handler(Looper.getMainLooper()).post {
-                                                        shizNoPowerThrottle = next
-                                                        Toast.makeText(context, if (next) "Đã tắt hạn chế pin thích ứng" else "Đã bật lại hạn chế pin", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                }
-                                            }.start()
-                                        }
-                                    ).forEach { (lbl, active, onTap) ->
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(if (active) EmeraldAccent.copy(alpha = 0.22f) else BentoCardAlt)
-                                                .clickable { onTap() }
-                                                .padding(vertical = 7.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(lbl, color = if (active) EmeraldAccent else TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                )
+                                shizNewItems.chunked(2).forEachIndexed { rIdx, pair ->
+                                    if (rIdx > 0) Spacer(modifier = Modifier.height(6.dp))
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        pair.forEach { (lbl, active, onTap) ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(if (active) EmeraldAccent.copy(alpha = 0.22f) else BentoCardAlt)
+                                                    .clickable { onTap() }
+                                                    .padding(horizontal = 6.dp, vertical = 7.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    lbl,
+                                                    color = if (active) EmeraldAccent else TextPrimary,
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -2132,7 +2128,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                 Text("Khóa trần xung CPU (Chống nóng / Throttle)", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    listOf(100 to "100% Max", 85 to "85% Mát", 70 to "70% Tiết kiệm").forEach { (pct, lbl) ->
+                                    listOf(100 to "100% Max", 85 to "85% Mát", 70 to "70% Pin").forEach { (pct, lbl) ->
                                         val active = isRootUnlocked && kotlin.math.abs(rootState.maxFreqPercent - pct) <= 4
                                         Box(
                                             modifier = Modifier
@@ -2157,7 +2153,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                 Text("ZRAM Swappiness", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    listOf(60 to "60 (Ít nén)", 100 to "100 (Vừa)", 160 to "160 (Nén)").forEach { (sw, lbl) ->
+                                    listOf(60 to "60 Ít nén", 100 to "100 Vừa", 160 to "160 Nén").forEach { (sw, lbl) ->
                                         val active = isRootUnlocked && rootState.swappiness == sw
                                         Box(
                                             modifier = Modifier
@@ -2229,7 +2225,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                 Text("I/O Scheduler & TCP Congestion", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    listOf("none", "kyber", "mq-deadline").forEach { sched ->
+                                    listOf("none" to "none", "kyber" to "kyber", "mq-deadline" to "deadline").forEach { (sched, lbl) ->
                                         val active = isRootUnlocked && rootState.ioScheduler == sched
                                         Box(
                                             modifier = Modifier
@@ -2242,10 +2238,10 @@ fun GameHubTab(state: DeviceDashboardState) {
                                                         refreshElevatedInfo()
                                                     }.start()
                                                 }
-                                                .padding(vertical = 7.dp),
+                                                .padding(horizontal = 3.dp, vertical = 7.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Text(sched, color = if (active) EmeraldAccent else TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                            Text(lbl, color = if (active) EmeraldAccent else TextPrimary, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                     Box(
@@ -2293,7 +2289,8 @@ fun GameHubTab(state: DeviceDashboardState) {
                                             fontSize = 10.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
-                                            softWrap = false
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                     Box(
@@ -2338,7 +2335,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                             .padding(vertical = 7.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text("Readahead ${if (rootState.readAheadKb >= 1024) "2MB ✓" else "2048KB"}", color = if (isRootUnlocked && rootState.readAheadKb >= 1024) EmeraldAccent else TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                        Text("Readahead ${if (rootState.readAheadKb >= 1024) "2MB ✓" else "2048KB"}", color = if (isRootUnlocked && rootState.readAheadKb >= 1024) EmeraldAccent else TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                     }
                                     Box(
                                         modifier = Modifier
@@ -2356,7 +2353,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                             .padding(vertical = 7.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text(if (isRootUnlocked && rootState.ioStatsDisabled) "I/O Stats: TẮT" else "Tắt I/O Stats", color = if (isRootUnlocked && rootState.ioStatsDisabled) VioletAccent else TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                        Text(if (isRootUnlocked && rootState.ioStatsDisabled) "I/O Stats: TẮT" else "Tắt I/O Stats", color = if (isRootUnlocked && rootState.ioStatsDisabled) VioletAccent else TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
@@ -2377,7 +2374,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                             .padding(vertical = 7.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text(if (isRootUnlocked && rootState.vmGamingActive) "VM Gaming: BẬT" else "VM Gaming Cache", color = if (isRootUnlocked && rootState.vmGamingActive) EmeraldAccent else TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                        Text(if (isRootUnlocked && rootState.vmGamingActive) "VM Gaming: BẬT" else "VM Gaming Cache", color = if (isRootUnlocked && rootState.vmGamingActive) EmeraldAccent else TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                     }
                                     Box(
                                         modifier = Modifier
@@ -2395,7 +2392,7 @@ fun GameHubTab(state: DeviceDashboardState) {
                                             .padding(vertical = 7.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text(if (isRootUnlocked && rootState.tcpLowLatencyActive) "TCP Low-Lat: BẬT" else "TCP Low-Latency", color = if (isRootUnlocked && rootState.tcpLowLatencyActive) CyanAccent else TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                        Text(if (isRootUnlocked && rootState.tcpLowLatencyActive) "TCP Low-Lat: BẬT" else "TCP Low-Latency", color = if (isRootUnlocked && rootState.tcpLowLatencyActive) CyanAccent else TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
 

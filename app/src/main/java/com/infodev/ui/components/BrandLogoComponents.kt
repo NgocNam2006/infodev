@@ -93,7 +93,7 @@ fun BrandLogoBadge(
     } else {
         modifier
             .height(sizeDp)
-            .widthIn(min = sizeDp * 1.45f, max = sizeDp * 2.5f)
+            .widthIn(min = sizeDp * 1.4f, max = sizeDp * 2.2f)
             .clip(shape)
             .background(Color(0xFFF4F7FB))
             .border(1.dp, BentoBorder, shape)

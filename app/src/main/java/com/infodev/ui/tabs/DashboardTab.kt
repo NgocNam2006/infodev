@@ -227,18 +227,14 @@ fun DashboardTab(
                                 Text(
                                     text = sys.deviceDisplayName.ifEmpty { "Thiết bị Android" },
                                     color = TextPrimary,
-                                    fontSize = if (compact) 16.sp else 18.sp,
+                                    fontSize = if (compact) 15.5.sp else 17.5.sp,
+                                    lineHeight = 22.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    ChipTag("Mã: ${sys.model}", EmeraldAccent)
-                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                ChipTag("Mã: ${sys.model}", EmeraldAccent)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Box(
                                     modifier = Modifier
@@ -257,34 +253,46 @@ fun DashboardTab(
                                         text = if (sys.shizukuGranted) {
                                             "Serial: ${sys.fastbootSerial} ⎘"
                                         } else {
-                                            "Serial: N/A (Cấp Shizuku/Root)"
+                                            "Serial: N/A (Cấp quyền)"
                                         },
                                         color = if (sys.shizukuGranted) CyanAccent else AmberAccent
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    if (cpuLogo != null) {
-                                        BrandLogoBadge(
-                                            resId = cpuLogo,
-                                            contentDescription = hw.socName,
-                                            isSquare = false,
-                                            sizeDp = 22.dp
-                                        )
-                                    }
-                                    Text(
-                                        text = "${hw.socName} (${hw.socCode})",
-                                        color = CyanAccent,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
+                            }
+                        }
+
+                        // Official CPU logo + full SoC name strip (prevents truncation)
+                        Spacer(modifier = Modifier.height(if (compact) 7.dp else 10.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(BentoCardAlt)
+                                .clickable { onNavigate(1, 0) }
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (cpuLogo != null) {
+                                BrandLogoBadge(
+                                    resId = cpuLogo,
+                                    contentDescription = hw.socName,
+                                    isSquare = false,
+                                    sizeDp = 24.dp
+                                )
+                            }
+                            Text(
+                                text = hw.socName,
+                                color = CyanAccent,
+                                fontSize = 12.5.sp,
+                                lineHeight = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (hw.socCode.isNotBlank()) {
+                                ChipTag(hw.socCode, CyanAccent)
                             }
                         }
 
@@ -379,23 +387,25 @@ fun DashboardTab(
                                 .clickable { onNavigate(1, 0) }
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                TelemetryGauge(percent = hw.ramPercent, color = EmeraldAccent, size = if (compact) 52.dp else 62.dp)
+                                TelemetryGauge(percent = hw.ramPercent, color = EmeraldAccent, size = if (compact) 46.dp else 52.dp, strokeWidth = 5.5.dp)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = String.format("%.1f GB", hw.ramUsedGb),
                                         color = TextPrimary,
-                                        fontSize = if (compact) 14.sp else 16.sp,
+                                        fontSize = if (compact) 13.sp else 14.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = FontFamily.Monospace,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = String.format("/ %.1f GB", hw.ramTotalGb),
                                         color = TextSecondary,
-                                        fontSize = 11.5.sp,
+                                        fontSize = 11.sp,
                                         fontFamily = FontFamily.Monospace,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -410,23 +420,25 @@ fun DashboardTab(
                                 .clickable { onNavigate(1, 0) }
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                TelemetryGauge(percent = hw.storagePercent, color = VioletAccent, size = if (compact) 52.dp else 62.dp)
+                                TelemetryGauge(percent = hw.storagePercent, color = VioletAccent, size = if (compact) 46.dp else 52.dp, strokeWidth = 5.5.dp)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = String.format("%.0f GB", hw.storageUsedGb),
                                         color = TextPrimary,
-                                        fontSize = if (compact) 14.sp else 16.sp,
+                                        fontSize = if (compact) 13.sp else 14.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = FontFamily.Monospace,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = String.format("/ %.0f GB", hw.storageTotalGb),
                                         color = TextSecondary,
-                                        fontSize = 11.5.sp,
+                                        fontSize = 11.sp,
                                         fontFamily = FontFamily.Monospace,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -515,8 +527,8 @@ fun DashboardTab(
                                 )
                             }
                             Spacer(modifier = Modifier.height(5.dp))
-                            Text("${String.format("%.1f", bat.temperatureC)}°C • ${bat.currentMa} mA", color = TextSecondary, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(bat.statusText, color = AmberAccent, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text("${String.format("%.1f", bat.temperatureC)}°C • ${bat.currentMa} mA", color = TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(bat.statusText, color = AmberAccent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
 
                         BentoCard(
@@ -543,11 +555,11 @@ fun DashboardTab(
                             Text(
                                 text = if (net.isWifiConnected) "Mbps • ${net.wifiDbm} dBm" else net.activeType,
                                 color = TextSecondary,
-                                fontSize = 11.5.sp,
+                                fontSize = 11.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Text(net.activeType, color = EmeraldAccent, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(net.activeType, color = EmeraldAccent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -571,8 +583,8 @@ fun DashboardTab(
                                 Text("${hw.screenRefreshRateHz} Hz", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                             Spacer(modifier = Modifier.height(4.dp))
-                            Text("${hw.screenWidth} × ${hw.screenHeight}", color = TextSecondary, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
-                            Text("${hw.screenPpi} ppi", color = TextSecondary, fontSize = 11.5.sp, maxLines = 1)
+                            Text("${hw.screenWidth} × ${hw.screenHeight}", color = TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${hw.screenPpi} ppi", color = TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
 
                         BentoCard(
@@ -589,8 +601,8 @@ fun DashboardTab(
                                 AnimatedIntText(value = state.appCounts.total, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                             }
                             Spacer(modifier = Modifier.height(4.dp))
-                            Text("${state.appCounts.user} người dùng", color = TextSecondary, fontSize = 11.5.sp, maxLines = 1)
-                            Text("${state.appCounts.system} hệ thống", color = TextSecondary, fontSize = 11.5.sp, maxLines = 1)
+                            Text("${state.appCounts.user} người dùng", color = TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${state.appCounts.system} hệ thống", color = TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

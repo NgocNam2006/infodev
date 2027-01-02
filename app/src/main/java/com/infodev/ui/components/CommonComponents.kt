@@ -354,24 +354,27 @@ fun TelemetryRow(label: String, value: String, valueColor: Color = TextPrimary) 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 5.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(vertical = 4.5.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
             color = TextSecondary,
-            fontSize = 13.sp,
-            modifier = Modifier.weight(0.38f)
+            fontSize = 12.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(0.34f)
         )
         Text(
             text = value,
             color = valueColor,
-            fontSize = 13.sp,
+            fontSize = 12.5.sp,
+            lineHeight = 17.sp,
             fontWeight = FontWeight.SemiBold,
             fontFamily = FontFamily.Monospace,
             textAlign = TextAlign.End,
-            modifier = Modifier.weight(0.62f)
+            modifier = Modifier.weight(0.66f)
         )
     }
 }
@@ -442,7 +445,8 @@ fun ChipTag(text: String, color: Color = CyanAccent) {
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
         )
     }
 }

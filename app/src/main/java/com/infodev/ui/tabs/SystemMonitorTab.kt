@@ -44,6 +44,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infodev.model.DeviceDashboardState
@@ -747,8 +748,8 @@ private fun MonitorChartCard(
                     .padding(start = 60.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("$winLabel trước", color = TextSecondary, fontSize = 10.sp)
-                Text("Chạm kéo xem mốc • Bây giờ", color = TextSecondary, fontSize = 9.5.sp)
+                Text("$winLabel trước", color = TextSecondary, fontSize = 10.sp, maxLines = 1)
+                Text("Kéo xem • Bây giờ", color = TextSecondary, fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

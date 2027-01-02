@@ -25,6 +25,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infodev.model.HardwareInfo
@@ -74,8 +76,11 @@ fun HardwareTab(hw: HardwareInfo) {
                     Text(
                         hw.socName,
                         color = TextPrimary,
-                        fontSize = 19.sp,
+                        fontSize = 18.5.sp,
+                        lineHeight = 23.sp,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -129,7 +134,10 @@ fun HardwareTab(hw: HardwareInfo) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f).padding(end = 6.dp)
+                            ) {
                                 Box(
                                     modifier = Modifier
                                         .size(9.dp)
@@ -137,13 +145,15 @@ fun HardwareTab(hw: HardwareInfo) {
                                         .background(Color(cluster.colorHex))
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("${cluster.coreCount}× ${cluster.name}", color = TextPrimary, fontSize = 13.sp)
+                                Text("${cluster.coreCount}× ${cluster.name}", color = TextPrimary, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Text(
                                 "${cluster.minMhz}-${cluster.maxMhz} MHz",
                                 color = CyanAccent,
-                                fontSize = 13.sp,
-                                fontFamily = FontFamily.Monospace
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -202,37 +212,47 @@ fun HardwareTab(hw: HardwareInfo) {
                                         fontSize = 9.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = FontFamily.Monospace,
+                                        textAlign = TextAlign.End,
                                         maxLines = 1,
                                         softWrap = false,
-                                        modifier = Modifier.width(64.dp)
+                                        modifier = Modifier.width(68.dp)
                                     )
                                 } else {
-                                    AnimatedIntText(
-                                        value = core.currentMhz,
-                                        suffix = " MHz",
-                                        color = if (isMax) RoseAccent else clColor,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.width(64.dp)
-                                    )
+                                    Box(
+                                        modifier = Modifier.width(68.dp),
+                                        contentAlignment = Alignment.CenterEnd
+                                    ) {
+                                        AnimatedIntText(
+                                            value = core.currentMhz,
+                                            suffix = " MHz",
+                                            color = if (isMax) RoseAccent else clColor,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
-                                if (isMax) {
-                                    Text(
-                                        text = "MAX",
-                                        color = RoseAccent,
-                                        fontSize = 8.5.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                } else {
-                                    Text(
-                                        text = clName.take(5),
-                                        color = TextSecondary,
-                                        fontSize = 9.sp,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
+                                Box(
+                                    modifier = Modifier.width(36.dp),
+                                    contentAlignment = Alignment.CenterEnd
+                                ) {
+                                    if (isMax) {
+                                        Text(
+                                            text = "MAX",
+                                            color = RoseAccent,
+                                            fontSize = 8.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    } else {
+                                        Text(
+                                            text = clName.take(5),
+                                            color = TextSecondary,
+                                            fontSize = 9.sp,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -263,8 +283,11 @@ fun HardwareTab(hw: HardwareInfo) {
                     Text(
                         hw.gpuName,
                         color = TextPrimary,
-                        fontSize = 19.sp,
+                        fontSize = 18.5.sp,
+                        lineHeight = 23.sp,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                 }
