@@ -5,9 +5,12 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.TrafficStats
@@ -15,6 +18,11 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -27,9 +35,10 @@ import com.infodev.data.CameraSensorCollector
 import com.infodev.data.FloatingHudPrefs
 import com.infodev.data.GameSessionManager
 import com.infodev.data.HardwareCollector
+import com.infodev.data.HudPillFormatter
+import com.infodev.data.HudValueTone
 import com.infodev.data.ShizukuHelper
 import java.util.concurrent.Executors
-import kotlin.math.abs
 
 class FloatingMonitorService : Service() {
 
@@ -41,10 +50,15 @@ class FloatingMonitorService : Service() {
     private var windowManager: WindowManager? = null
     private var rootView: LinearLayout? = null
     private var rootBg: GradientDrawable? = null
-    private var infoText: TextView? = null
+    private var statusDot: StatusDotView? = null
+    private var fpsText: TextView? = null
+    private var sparklineView: FpsSparklineView? = null
+    private var fpsDivider: View? = null
+    private var metricsText: TextView? = null
+    private var actDivider: View? = null
     private var recBtn: TextView? = null
     private var crossBtn: TextView? = null
-    private var sparklineView: FpsSparklineView? = null
+    private var closeBtn: TextView? = null
     private var crosshairView: CrosshairOverlayView? = null
     private val handler = Handler(Looper.getMainLooper())
     private val bgExecutor = Executors.newSingleThreadExecutor()
@@ -57,7 +71,9 @@ class FloatingMonitorService : Service() {
     private var lastNetTimeMs: Long = 0L
     private var lastBatPercent: Int = 0
     private var serviceStartMs: Long = 0L
-    private val fpsRing = ArrayDeque<Int>(30)
+    private val fpsRing = ArrayDeque<Int>(24)
+
+    private fun dp(v: Float): Int = (v * resources.displayMetrics.density).toInt().coerceAtLeast(1)
 
     private val updater = object : Runnable {
         override fun run() {
@@ -72,174 +88,203 @@ class FloatingMonitorService : Service() {
                     val bat = BatteryNetworkCollector.collectBattery(this@FloatingMonitorService)
                     val zones = CameraSensorCollector.collectThermalZones(bat.temperatureC)
                     val cpuTemp = zones.firstOrNull { it.type.contains("CPU", true) }?.tempC ?: bat.temperatureC
+                    val gpuTemp = zones.firstOrNull {
+                        it.type.contains("GPU", true) || it.type.contains("gpuss", true)
+                    }?.tempC ?: cpuTemp
                     val batTemp = bat.temperatureC
                     lastBatPercent = bat.percent
                     val throttling = HardwareCollector.isThermalThrottling(hw.coreFreqs, cpuTemp)
 
-                // Network speed KB/s
-                val curRx = TrafficStats.getTotalRxBytes().coerceAtLeast(0L)
-                val curTx = TrafficStats.getTotalTxBytes().coerceAtLeast(0L)
-                val netKbps = if (lastNetTimeMs > 0L && nowMs > lastNetTimeMs) {
-                    val dtSec = (nowMs - lastNetTimeMs) / 1000.0
-                    (((curRx - lastRxBytes).coerceAtLeast(0L) + (curTx - lastTxBytes).coerceAtLeast(0L)) / 1024.0) / dtSec
-                } else 0.0
-                lastRxBytes = curRx
-                lastTxBytes = curTx
-                lastNetTimeMs = nowMs
+                    // Network speed KB/s
+                    val curRx = TrafficStats.getTotalRxBytes().coerceAtLeast(0L)
+                    val curTx = TrafficStats.getTotalTxBytes().coerceAtLeast(0L)
+                    val netKbps = if (lastNetTimeMs > 0L && nowMs > lastNetTimeMs) {
+                        val dtSec = (nowMs - lastNetTimeMs) / 1000.0
+                        (((curRx - lastRxBytes).coerceAtLeast(0L) + (curTx - lastTxBytes).coerceAtLeast(0L)) / 1024.0) / dtSec
+                    } else 0.0
+                    lastRxBytes = curRx
+                    lastTxBytes = curTx
+                    lastNetTimeMs = nowMs
 
-                // SurfaceFlinger page flip fallback
-                val flip = metrics.pageFlipCount
-                if (flip != null) {
-                    val prevFlip = lastFlipCount
-                    val dtMs = nowMs - lastFlipTimeMs
-                    if (prevFlip != null && dtMs in 200L..5000L) {
-                        val delta = if (flip >= prevFlip) flip - prevFlip else (0x1_0000_0000L - prevFlip) + flip
-                        lastSfFlipFps = ((delta * 1000.0) / dtMs).toInt().coerceIn(0, 240)
+                    // SurfaceFlinger page flip fallback
+                    val flip = metrics.pageFlipCount
+                    if (flip != null) {
+                        val prevFlip = lastFlipCount
+                        val dtMs = nowMs - lastFlipTimeMs
+                        if (prevFlip != null && dtMs in 200L..5000L) {
+                            val delta = if (flip >= prevFlip) flip - prevFlip else (0x1_0000_0000L - prevFlip) + flip
+                            lastSfFlipFps = ((delta * 1000.0) / dtMs).toInt().coerceIn(0, 240)
+                        }
+                        lastFlipCount = flip
+                        lastFlipTimeMs = nowMs
                     }
-                    lastFlipCount = flip
-                    lastFlipTimeMs = nowMs
-                }
 
-                val realFps = metrics.latencyFps
-                    ?: metrics.timestatsFps
-                    ?: lastSfFlipFps
-                    ?: metrics.kernelFps
+                    val realFps = metrics.latencyFps
+                        ?: metrics.timestatsFps
+                        ?: lastSfFlipFps
+                        ?: metrics.kernelFps
 
-                if (realFps != null) {
-                    if (fpsRing.size >= 30) fpsRing.removeFirst()
-                    fpsRing.addLast(realFps)
-                }
-
-                if (!metrics.foregroundPackage.isNullOrEmpty() && GameSessionManager.isRecording) {
-                    val appLabel = runCatching {
-                        val pm = packageManager
-                        pm.getApplicationLabel(pm.getApplicationInfo(metrics.foregroundPackage, 0)).toString()
-                    }.getOrDefault(metrics.foregroundPackage)
-                    GameSessionManager.setActiveGame(metrics.foregroundPackage, appLabel)
-                }
-
-                if (GameSessionManager.isRecording) {
-                    GameSessionManager.addSample(
-                        fps = realFps,
-                        frameTimeMs = metrics.frameTimeMs,
-                        jitterMs = metrics.jitterMs,
-                        cpuTempC = cpuTemp,
-                        batTempC = batTemp,
-                        powerW = bat.powerW,
-                        batLevel = bat.percent,
-                        isThrottling = throttling
-                    )
-                }
-
-                val items = mutableListOf<String>()
-                if (cfg.showFps) {
-                    val fpsLabel = when {
-                        realFps != null -> "FPS $realFps"
-                        metrics.hasElevatedAccess -> "FPS ..."
-                        else -> "${hw.screenRefreshRateHz}Hz"
+                    if (realFps != null) {
+                        if (fpsRing.size >= 24) fpsRing.removeFirst()
+                        fpsRing.addLast(realFps)
                     }
-                    items.add(fpsLabel)
-                }
-                if (cfg.showFrameTime && metrics.frameTimeMs != null) {
-                    items.add("${String.format("%.1f", metrics.frameTimeMs)}ms")
-                }
-                if (cfg.showCpu) {
-                    val cpuStr = if (cfg.showCpuTemp) {
-                        "CPU ${hw.cpuLoadPercent}% (${String.format("%.0f°C", cpuTemp)})"
-                    } else {
-                        "CPU ${hw.cpuLoadPercent}%"
+
+                    if (!metrics.foregroundPackage.isNullOrEmpty() && GameSessionManager.isRecording) {
+                        val appLabel = runCatching {
+                            val pm = packageManager
+                            pm.getApplicationLabel(pm.getApplicationInfo(metrics.foregroundPackage, 0)).toString()
+                        }.getOrDefault(metrics.foregroundPackage)
+                        GameSessionManager.setActiveGame(metrics.foregroundPackage, appLabel)
                     }
-                    items.add(cpuStr)
-                } else if (cfg.showCpuTemp) {
-                    items.add("CPU ${String.format("%.0f°C", cpuTemp)}")
-                }
-                if (cfg.showGpu && metrics.gpuLoadPercent != null) {
-                    items.add("GPU ${metrics.gpuLoadPercent}%")
-                }
-                if (cfg.showRam) {
-                    items.add("RAM ${hw.ramPercent}%")
-                }
-                if (cfg.showBatTemp) {
-                    items.add("PIN ${String.format("%.1f°C", batTemp)}")
-                }
-                if (cfg.showCurrent) {
-                    items.add("${bat.currentMa}mA")
-                }
-                if (cfg.showPowerW) {
-                    items.add("${String.format("%.1fW", abs(bat.powerW))}")
-                }
-                if (cfg.showNetSpeed) {
-                    val netStr = if (netKbps >= 1024.0) {
-                        String.format("%.1fMB/s", netKbps / 1024.0)
-                    } else {
-                        String.format("%.0fKB/s", netKbps)
+
+                    if (GameSessionManager.isRecording) {
+                        GameSessionManager.addSample(
+                            fps = realFps,
+                            frameTimeMs = metrics.frameTimeMs,
+                            jitterMs = metrics.jitterMs,
+                            cpuTempC = cpuTemp,
+                            batTempC = batTemp,
+                            powerW = bat.powerW,
+                            batLevel = bat.percent,
+                            isThrottling = throttling
+                        )
                     }
-                    items.add(netStr)
-                }
-                if (cfg.showMatchTimer) {
+
                     val baseStart = if (GameSessionManager.isRecording && GameSessionManager.currentStartMs > 0L) {
                         GameSessionManager.currentStartMs
-                    } else {
-                        serviceStartMs
-                    }
+                    } else serviceStartMs
                     val elapsedSec = ((nowMs - baseStart) / 1000L).toInt().coerceAtLeast(0)
-                    items.add(String.format("%02d:%02d", elapsedSec / 60, elapsedSec % 60))
-                }
-                if (cfg.showThrottleBadge && throttling) {
-                    items.add("THROTTLE")
-                }
-                if (bat.percent in 1..14 && !bat.isCharging) {
-                    items.add("PIN YẾU ${bat.percent}%")
-                }
-                if (items.isEmpty()) items.add("InfoDev")
 
-                val hudText = when (cfg.layoutMode) {
-                    "horizontal" -> items.joinToString(" • ")
-                    "vertical" -> items.joinToString("\n")
-                    else -> {
-                        val split = (items.size + 1) / 2
-                        val line1 = items.take(split).joinToString(" • ")
-                        val line2 = items.drop(split).joinToString(" • ")
-                        if (line2.isNotEmpty()) "$line1\n$line2" else line1
+                    val pillItems = HudPillFormatter.buildSingleRowItems(
+                        cfg = cfg,
+                        cpuPct = hw.cpuLoadPercent,
+                        cpuTempC = cpuTemp,
+                        gpuPct = metrics.gpuLoadPercent,
+                        gpuTempC = gpuTemp,
+                        ramPct = hw.ramPercent,
+                        batPct = bat.percent,
+                        batTempC = batTemp,
+                        isCharging = bat.isCharging,
+                        powerW = bat.powerW,
+                        currentMa = bat.currentMa,
+                        frameTimeMs = metrics.frameTimeMs,
+                        netKbps = netKbps,
+                        matchElapsedSec = elapsedSec,
+                        throttling = throttling
+                    )
+
+                    val dotHex = when {
+                        GameSessionManager.isRecording -> "#F43F5E"
+                        throttling || batTemp >= 43.0 || (realFps != null && realFps in 1..29) -> "#F43F5E"
+                        batTemp >= 39.0 || (realFps != null && realFps in 30..49) -> "#F59E0B"
+                        else -> "#22C55E"
                     }
-                }
 
-                val isWarning = throttling || batTemp >= 42.0 || (realFps != null && realFps in 1..29) || (bat.percent in 1..14 && !bat.isCharging)
-                val sparkSnapshot = fpsRing.toList()
-                val alphaInt = (cfg.bgAlpha * 255).toInt().coerceIn(70, 250)
+                    val isWarning = throttling || batTemp >= 42.0 || (realFps != null && realFps in 1..29) || (bat.percent in 1..14 && !bat.isCharging)
+                    val sparkSnapshot = fpsRing.toList()
+                    val alphaInt = (cfg.bgAlpha * 255).toInt().coerceIn(76, 250)
 
-                handler.post {
-                    if (isRunning) {
-                        infoText?.textSize = cfg.textSizeSp
-                        infoText?.text = hudText
-                        infoText?.setTextColor(
-                            when {
-                                batTemp >= 44.0 || throttling -> Color.parseColor("#FDA4AF")
-                                else -> Color.parseColor("#F1F5F9")
-                            }
-                        )
-                        rootBg?.setColor(Color.argb(alphaInt, 13, 17, 23))
-                        rootBg?.setStroke(
-                            2,
-                            when {
-                                GameSessionManager.isRecording -> Color.parseColor("#F43F5E")
-                                isWarning -> Color.parseColor("#F59E0B")
-                                else -> Color.parseColor("#00E5FF")
-                            }
-                        )
-                        recBtn?.text = if (GameSessionManager.isRecording) " ■" else " ●"
-                        recBtn?.setTextColor(
-                            if (GameSessionManager.isRecording) Color.parseColor("#F43F5E") else Color.parseColor("#10B981")
-                        )
-                        crossBtn?.setTextColor(
-                            if (cfg.crosshairEnabled) Color.parseColor("#00E5FF") else Color.parseColor("#64748B")
-                        )
-                        crosshairView?.updateConfig(cfg.crosshairEnabled, cfg.crosshairStyle, cfg.crosshairColorHex, cfg.crosshairSizeDp)
-                        sparklineView?.visibility = if (cfg.showSparkline && sparkSnapshot.size >= 2) View.VISIBLE else View.GONE
-                        sparklineView?.updateValues(sparkSnapshot)
-                        handler.postDelayed(this, 500L)
+                    val fpsNumStr = when {
+                        realFps != null -> realFps.toString()
+                        metrics.hasElevatedAccess -> "--"
+                        else -> hw.screenRefreshRateHz.toString()
                     }
-                }
+                    val fpsUnitStr = when {
+                        realFps != null || metrics.hasElevatedAccess -> " FPS"
+                        else -> " Hz"
+                    }
+                    val fpsSpan = SpannableStringBuilder().apply {
+                        val s0 = length
+                        append(fpsNumStr)
+                        setSpan(StyleSpan(Typeface.BOLD), s0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        setSpan(RelativeSizeSpan(1.14f), s0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        setSpan(ForegroundColorSpan(Color.parseColor("#F8FAFC")), s0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+
+                        val s1 = length
+                        append(fpsUnitStr)
+                        setSpan(RelativeSizeSpan(0.76f), s1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        setSpan(ForegroundColorSpan(Color.parseColor("#94A3B8")), s1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+
+                        if (bat.isCharging) {
+                            val s2 = length
+                            append(" ⚡")
+                            setSpan(RelativeSizeSpan(0.78f), s2, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            setSpan(ForegroundColorSpan(Color.parseColor("#FACC15")), s2, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        }
+                    }
+
+                    val metricsSpan = SpannableStringBuilder()
+                    var prevGroup = -1
+                    pillItems.forEachIndexed { idx, item ->
+                        if (idx > 0) {
+                            if (item.group != prevGroup) {
+                                val d0 = metricsSpan.length
+                                metricsSpan.append("  |  ")
+                                metricsSpan.setSpan(ForegroundColorSpan(Color.parseColor("#475569")), d0, metricsSpan.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            } else {
+                                metricsSpan.append("  ")
+                            }
+                        }
+                        if (item.label.isNotEmpty()) {
+                            val l0 = metricsSpan.length
+                            metricsSpan.append(item.label)
+                            metricsSpan.setSpan(RelativeSizeSpan(0.80f), l0, metricsSpan.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            metricsSpan.setSpan(ForegroundColorSpan(Color.parseColor("#94A3B8")), l0, metricsSpan.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            metricsSpan.append(" ")
+                        }
+                        val v0 = metricsSpan.length
+                        metricsSpan.append(item.value)
+                        metricsSpan.setSpan(StyleSpan(Typeface.BOLD), v0, metricsSpan.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        val vColor = when (item.tone) {
+                            HudValueTone.EMERALD -> Color.parseColor("#34D399")
+                            HudValueTone.CYAN -> Color.parseColor("#22D3EE")
+                            HudValueTone.AMBER -> Color.parseColor("#FBBF24")
+                            HudValueTone.ROSE -> Color.parseColor("#FB7185")
+                            HudValueTone.NORMAL -> Color.parseColor("#F8FAFC")
+                        }
+                        metricsSpan.setSpan(ForegroundColorSpan(vColor), v0, metricsSpan.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        prevGroup = item.group
+                    }
+
+                    handler.post {
+                        if (isRunning) {
+                            val baseSize = cfg.textSizeSp.coerceIn(7.5f, 13.0f)
+                            statusDot?.setDotColor(Color.parseColor(dotHex))
+                            fpsText?.visibility = if (cfg.showFps) View.VISIBLE else View.GONE
+                            fpsText?.textSize = baseSize
+                            fpsText?.text = fpsSpan
+
+                            val showSpark = cfg.showSparkline
+                            sparklineView?.visibility = if (showSpark) View.VISIBLE else View.GONE
+                            sparklineView?.updateValues(
+                                if (sparkSnapshot.size >= 2) sparkSnapshot else listOf(realFps ?: 60, realFps ?: 60)
+                            )
+
+                            val hasLeft = cfg.showFps || showSpark
+                            val hasMetrics = pillItems.isNotEmpty()
+                            fpsDivider?.visibility = if (hasLeft && hasMetrics) View.VISIBLE else View.GONE
+                            metricsText?.visibility = if (hasMetrics) View.VISIBLE else View.GONE
+                            metricsText?.textSize = baseSize
+                            metricsText?.text = metricsSpan
+
+                            rootBg?.setColor(Color.argb(alphaInt, 20, 24, 32))
+                            rootBg?.setStroke(
+                                dp(1f),
+                                when {
+                                    GameSessionManager.isRecording -> Color.parseColor("#CCFB7185")
+                                    isWarning -> Color.parseColor("#CCFBBF24")
+                                    else -> Color.parseColor("#38FFFFFF")
+                                }
+                            )
+                            recBtn?.text = if (GameSessionManager.isRecording) "■" else "●"
+                            recBtn?.setTextColor(
+                                if (GameSessionManager.isRecording) Color.parseColor("#FB7185") else Color.parseColor("#34D399")
+                            )
+                            crossBtn?.visibility = if (cfg.crosshairEnabled) View.VISIBLE else View.GONE
+                            crosshairView?.updateConfig(cfg.crosshairEnabled, cfg.crosshairStyle, cfg.crosshairColorHex, cfg.crosshairSizeDp)
+                            handler.postDelayed(this, 500L)
+                        }
+                    }
                 }
             }
         }
@@ -253,12 +298,12 @@ class FloatingMonitorService : Service() {
         serviceStartMs = System.currentTimeMillis()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val initialCfg = FloatingHudPrefs.load(this)
-        val alphaInt = (initialCfg.bgAlpha * 255).toInt().coerceIn(70, 250)
+        val alphaInt = (initialCfg.bgAlpha * 255).toInt().coerceIn(76, 250)
 
         val bg = GradientDrawable().apply {
-            setColor(Color.argb(alphaInt, 13, 17, 23))
-            cornerRadius = 28f
-            setStroke(2, Color.parseColor("#00E5FF"))
+            setColor(Color.argb(alphaInt, 20, 24, 32))
+            cornerRadius = 999f
+            setStroke(dp(1f), Color.parseColor("#38FFFFFF"))
         }
         rootBg = bg
 
@@ -266,49 +311,86 @@ class FloatingMonitorService : Service() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = bg
-            setPadding(20, 12, 16, 12)
+            setPadding(dp(7f), dp(3f), dp(6f), dp(3f))
+        }
+
+        val dot = StatusDotView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(9f), dp(9f)).apply {
+                marginEnd = dp(4f)
+            }
+        }
+
+        val fpsTv = TextView(this).apply {
+            includeFontPadding = false
+            maxLines = 1
+            isSingleLine = true
+            typeface = Typeface.MONOSPACE
+            textSize = initialCfg.textSizeSp
+            setTextColor(Color.parseColor("#F8FAFC"))
+            text = "-- FPS"
         }
 
         val spark = FpsSparklineView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(76, 36).apply {
-                marginEnd = 12
+            layoutParams = LinearLayout.LayoutParams(dp(38f), dp(13f)).apply {
+                marginStart = dp(4f)
             }
-            visibility = View.GONE
         }
 
-        val tv = TextView(this).apply {
-            setTextColor(Color.parseColor("#F1F5F9"))
-            textSize = initialCfg.textSizeSp
+        val div1 = View(this).apply {
+            setBackgroundColor(Color.parseColor("#2EFFFFFF"))
+            layoutParams = LinearLayout.LayoutParams(dp(1f), dp(10f)).apply {
+                marginStart = dp(5f)
+                marginEnd = dp(5f)
+            }
+        }
+
+        val metricsTv = TextView(this).apply {
+            includeFontPadding = false
+            maxLines = 1
+            isSingleLine = true
             typeface = Typeface.MONOSPACE
-            text = "InfoDev..."
+            textSize = initialCfg.textSizeSp
+            setTextColor(Color.parseColor("#F8FAFC"))
+            text = ""
+        }
+
+        val div2 = View(this).apply {
+            setBackgroundColor(Color.parseColor("#2EFFFFFF"))
+            layoutParams = LinearLayout.LayoutParams(dp(1f), dp(10f)).apply {
+                marginStart = dp(5f)
+                marginEnd = dp(3f)
+            }
         }
 
         val cross = TextView(this).apply {
-            setTextColor(if (initialCfg.crosshairEnabled) Color.parseColor("#00E5FF") else Color.parseColor("#64748B"))
-            textSize = 14f
+            includeFontPadding = false
+            setTextColor(Color.parseColor("#22D3EE"))
+            textSize = 10.5f
             typeface = Typeface.DEFAULT_BOLD
-            text = " ⌖"
-            setPadding(8, 0, 2, 0)
+            text = "⌖"
+            setPadding(dp(2.5f), 0, dp(2.5f), 0)
+            visibility = if (initialCfg.crosshairEnabled) View.VISIBLE else View.GONE
             setOnClickListener {
                 val cur = FloatingHudPrefs.load(this@FloatingMonitorService)
                 val next = cur.copy(crosshairEnabled = !cur.crosshairEnabled)
                 FloatingHudPrefs.save(this@FloatingMonitorService, next)
                 crosshairView?.updateConfig(next.crosshairEnabled, next.crosshairStyle, next.crosshairColorHex, next.crosshairSizeDp)
-                setTextColor(if (next.crosshairEnabled) Color.parseColor("#00E5FF") else Color.parseColor("#64748B"))
+                visibility = if (next.crosshairEnabled) View.VISIBLE else View.GONE
             }
         }
 
         val rec = TextView(this).apply {
-            setTextColor(Color.parseColor("#10B981"))
-            textSize = 14f
+            includeFontPadding = false
+            setTextColor(Color.parseColor("#34D399"))
+            textSize = 10f
             typeface = Typeface.DEFAULT_BOLD
-            text = " ●"
-            setPadding(8, 0, 4, 0)
+            text = "●"
+            setPadding(dp(3f), 0, dp(2f), 0)
             setOnClickListener {
                 if (GameSessionManager.isRecording) {
                     val saved = GameSessionManager.stopAndSave(this@FloatingMonitorService)
                     val msg = if (saved != null) {
-                        "Đã lưu phiên game: Avg ${String.format("%.1f", saved.avgFps)} FPS • 1% Low ${saved.onePercentLowFps} • Stability ${saved.stabilityScore}%"
+                        "Đã lưu phiên: Avg ${String.format("%.1f", saved.avgFps)} FPS • 1% Low ${saved.onePercentLowFps}"
                     } else {
                         "Đã dừng ghi phiên game"
                     }
@@ -320,23 +402,35 @@ class FloatingMonitorService : Service() {
             }
         }
 
-        val closeBtn = TextView(this).apply {
-            setTextColor(Color.parseColor("#F43F5E"))
-            textSize = 14f
+        val close = TextView(this).apply {
+            includeFontPadding = false
+            setTextColor(Color.parseColor("#FB7185"))
+            textSize = 10.5f
             typeface = Typeface.DEFAULT_BOLD
-            text = "  ✕"
+            text = "✕"
+            setPadding(dp(3f), 0, dp(2f), 0)
             setOnClickListener { stopSelf() }
         }
 
+        container.addView(dot)
+        container.addView(fpsTv)
         container.addView(spark)
-        container.addView(tv)
+        container.addView(div1)
+        container.addView(metricsTv)
+        container.addView(div2)
         container.addView(cross)
         container.addView(rec)
-        container.addView(closeBtn)
+        container.addView(close)
+
+        statusDot = dot
+        fpsText = fpsTv
         sparklineView = spark
-        infoText = tv
+        fpsDivider = div1
+        metricsText = metricsTv
+        actDivider = div2
         crossBtn = cross
         recBtn = rec
+        closeBtn = close
         rootView = container
 
         val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -354,8 +448,8 @@ class FloatingMonitorService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = 40
-            y = 180
+            x = dp(12f)
+            y = dp(40f)
         }
 
         var initX = 0
@@ -363,30 +457,26 @@ class FloatingMonitorService : Service() {
         var touchX = 0f
         var touchY = 0f
 
-        container.setOnTouchListener(object : View.OnTouchListener {
-            override fun onTouch(v: View?, event: MotionEvent?): Boolean {
-                event ?: return false
-                if (FloatingHudPrefs.load(this@FloatingMonitorService).locked) return false
-                when (event.action) {
-                    MotionEvent.ACTION_DOWN -> {
-                        initX = params.x
-                        initY = params.y
-                        touchX = event.rawX
-                        touchY = event.rawY
-                        return true
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        params.x = initX + (event.rawX - touchX).toInt()
-                        params.y = initY + (event.rawY - touchY).toInt()
-                        windowManager?.updateViewLayout(container, params)
-                        return true
-                    }
+        container.setOnTouchListener { _, event ->
+            if (FloatingHudPrefs.load(this@FloatingMonitorService).locked) return@setOnTouchListener false
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    initX = params.x
+                    initY = params.y
+                    touchX = event.rawX
+                    touchY = event.rawY
+                    true
                 }
-                return false
+                MotionEvent.ACTION_MOVE -> {
+                    params.x = initX + (event.rawX - touchX).toInt()
+                    params.y = initY + (event.rawY - touchY).toInt()
+                    runCatching { windowManager?.updateViewLayout(container, params) }
+                    true
+                }
+                else -> false
             }
-        })
+        }
 
-        // Add non-touchable center crosshair overlay
         val crossOverlay = CrosshairOverlayView(this).apply {
             updateConfig(initialCfg.crosshairEnabled, initialCfg.crosshairStyle, initialCfg.crosshairColorHex, initialCfg.crosshairSizeDp)
         }
@@ -419,6 +509,28 @@ class FloatingMonitorService : Service() {
         bgExecutor.shutdownNow()
         rootView?.let { runCatching { windowManager?.removeView(it) } }
         crosshairView?.let { runCatching { windowManager?.removeView(it) } }
+    }
+
+    private class StatusDotView(context: Context) : View(context) {
+        private var coreColor = Color.parseColor("#22C55E")
+        private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+        fun setDotColor(color: Int) {
+            if (coreColor == color) return
+            coreColor = color
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val cx = width / 2f
+            val cy = height / 2f
+            val r = minOf(width, height) / 2f
+            haloPaint.color = Color.argb(72, Color.red(coreColor), Color.green(coreColor), Color.blue(coreColor))
+            corePaint.color = coreColor
+            canvas.drawCircle(cx, cy, r, haloPaint)
+            canvas.drawCircle(cx, cy, r * 0.56f, corePaint)
+        }
     }
 
     private class CrosshairOverlayView(context: Context) : View(context) {
@@ -482,37 +594,72 @@ class FloatingMonitorService : Service() {
 
     private class FpsSparklineView(context: Context) : View(context) {
         private var values: List<Int> = emptyList()
+        private var activeColor = Color.parseColor("#22C55E")
         private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 3f
-            color = Color.parseColor("#10B981")
+            strokeWidth = 1.4f * context.resources.displayMetrics.density
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            color = activeColor
         }
-        private val path = Path()
+        private val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1f * context.resources.displayMetrics.density
+            color = Color.parseColor("#38FFFFFF")
+            pathEffect = DashPathEffect(floatArrayOf(3f, 3f), 0f)
+        }
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+        private val linePath = Path()
+        private val fillPath = Path()
 
         fun updateValues(list: List<Int>) {
             values = list
             val latest = list.lastOrNull() ?: 60
-            linePaint.color = when {
-                latest >= 50 -> Color.parseColor("#10B981")
+            activeColor = when {
+                latest >= 50 -> Color.parseColor("#22C55E")
                 latest >= 30 -> Color.parseColor("#F59E0B")
                 else -> Color.parseColor("#F43F5E")
             }
+            linePaint.color = activeColor
             invalidate()
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            if (values.size < 2) return
             val w = width.toFloat()
             val h = height.toFloat()
+            val baseY = h - 1.5f
+            canvas.drawLine(0f, baseY, w, baseY, basePaint)
+            if (values.size < 2) return
+
             val maxV = (values.maxOrNull() ?: 60).coerceAtLeast(60).toFloat()
-            path.reset()
+            linePath.reset()
+            fillPath.reset()
             values.forEachIndexed { idx, v ->
                 val x = (idx.toFloat() / (values.size - 1)) * w
-                val y = h - ((v.coerceIn(0, maxV.toInt()) / maxV) * (h - 4f)) - 2f
-                if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                val y = (baseY - ((v.coerceIn(0, maxV.toInt()) / maxV) * (h - 4f))).coerceIn(1.5f, baseY)
+                if (idx == 0) {
+                    linePath.moveTo(x, y)
+                    fillPath.moveTo(x, baseY)
+                    fillPath.lineTo(x, y)
+                } else {
+                    linePath.lineTo(x, y)
+                    fillPath.lineTo(x, y)
+                }
             }
-            canvas.drawPath(path, linePaint)
+            fillPath.lineTo(w, baseY)
+            fillPath.close()
+
+            fillPaint.shader = LinearGradient(
+                0f, 0f, 0f, baseY,
+                Color.argb(70, Color.red(activeColor), Color.green(activeColor), Color.blue(activeColor)),
+                Color.TRANSPARENT,
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawPath(fillPath, fillPaint)
+            canvas.drawPath(linePath, linePaint)
         }
     }
 }

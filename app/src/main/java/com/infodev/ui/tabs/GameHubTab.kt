@@ -1353,18 +1353,20 @@ fun GameHubTab(state: DeviceDashboardState) {
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                GameChip("Tâm ngắm ảo", hudCfg.crosshairEnabled) {
-                                    updateHud(hudCfg.copy(crosshairEnabled = !hudCfg.crosshairEnabled))
-                                }
-                                GameChip("Frame Time (ms)", hudCfg.showFrameTime) {
-                                    updateHud(hudCfg.copy(showFrameTime = !hudCfg.showFrameTime))
-                                }
-                                GameChip("Đồng hồ trận", hudCfg.showMatchTimer) {
-                                    updateHud(hudCfg.copy(showMatchTimer = !hudCfg.showMatchTimer))
-                                }
-                                GameChip("Cảnh báo Throttle", hudCfg.showThrottleBadge) {
-                                    updateHud(hudCfg.copy(showThrottleBadge = !hudCfg.showThrottleBadge))
-                                }
+                                GameChip("FPS", hudCfg.showFps) { updateHud(hudCfg.copy(showFps = !hudCfg.showFps)) }
+                                GameChip("Biểu đồ FPS", hudCfg.showSparkline) { updateHud(hudCfg.copy(showSparkline = !hudCfg.showSparkline)) }
+                                GameChip("% CPU", hudCfg.showCpu) { updateHud(hudCfg.copy(showCpu = !hudCfg.showCpu)) }
+                                GameChip("°C CPU", hudCfg.showCpuTemp) { updateHud(hudCfg.copy(showCpuTemp = !hudCfg.showCpuTemp)) }
+                                GameChip("% GPU", hudCfg.showGpu) { updateHud(hudCfg.copy(showGpu = !hudCfg.showGpu)) }
+                                GameChip("°C GPU", hudCfg.showGpuTemp) { updateHud(hudCfg.copy(showGpuTemp = !hudCfg.showGpuTemp)) }
+                                GameChip("% RAM", hudCfg.showRam) { updateHud(hudCfg.copy(showRam = !hudCfg.showRam)) }
+                                GameChip("% Pin", hudCfg.showBatPercent) { updateHud(hudCfg.copy(showBatPercent = !hudCfg.showBatPercent)) }
+                                GameChip("°C Pin", hudCfg.showBatTemp) { updateHud(hudCfg.copy(showBatTemp = !hudCfg.showBatTemp)) }
+                                GameChip("Công suất W", hudCfg.showPowerW) { updateHud(hudCfg.copy(showPowerW = !hudCfg.showPowerW)) }
+                                GameChip("Frame Time", hudCfg.showFrameTime) { updateHud(hudCfg.copy(showFrameTime = !hudCfg.showFrameTime)) }
+                                GameChip("Đồng hồ trận", hudCfg.showMatchTimer) { updateHud(hudCfg.copy(showMatchTimer = !hudCfg.showMatchTimer)) }
+                                GameChip("Cảnh báo nhiệt", hudCfg.showThrottleBadge) { updateHud(hudCfg.copy(showThrottleBadge = !hudCfg.showThrottleBadge)) }
+                                GameChip("Tâm ngắm ảo", hudCfg.crosshairEnabled) { updateHud(hudCfg.copy(crosshairEnabled = !hudCfg.crosshairEnabled)) }
                             }
 
                             Spacer(modifier = Modifier.height(10.dp))

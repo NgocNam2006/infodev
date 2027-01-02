@@ -694,50 +694,27 @@ fun HardwareTestTab(currentBatPercent: Int = 0, state: DeviceDashboardState? = n
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
-                Text("Bố cục hiển thị", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("horizontal" to "1 dòng", "two_line" to "2 dòng", "vertical" to "Dọc").forEach { (mode, label) ->
-                        val active = hudCfg.layoutMode == mode
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (active) CyanAccent.copy(alpha = 0.2f) else BentoCardAlt)
-                                .clickable { updateHud(hudCfg.copy(layoutMode = mode)) }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (active) CyanAccent else TextSecondary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("Chỉ số hiển thị", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("Chỉ số hiển thị (1 hàng gọn)", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(6.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     HudToggleChip("FPS", hudCfg.showFps) { updateHud(hudCfg.copy(showFps = !hudCfg.showFps)) }
-                    HudToggleChip("Frame Time", hudCfg.showFrameTime) { updateHud(hudCfg.copy(showFrameTime = !hudCfg.showFrameTime)) }
-                    HudToggleChip("Sparkline FPS", hudCfg.showSparkline) { updateHud(hudCfg.copy(showSparkline = !hudCfg.showSparkline)) }
-                    HudToggleChip("CPU %", hudCfg.showCpu) { updateHud(hudCfg.copy(showCpu = !hudCfg.showCpu)) }
-                    HudToggleChip("Nhiệt CPU", hudCfg.showCpuTemp) { updateHud(hudCfg.copy(showCpuTemp = !hudCfg.showCpuTemp)) }
-                    HudToggleChip("GPU %", hudCfg.showGpu) { updateHud(hudCfg.copy(showGpu = !hudCfg.showGpu)) }
-                    HudToggleChip("RAM %", hudCfg.showRam) { updateHud(hudCfg.copy(showRam = !hudCfg.showRam)) }
-                    HudToggleChip("Nhiệt Pin", hudCfg.showBatTemp) { updateHud(hudCfg.copy(showBatTemp = !hudCfg.showBatTemp)) }
-                    HudToggleChip("Dòng mA", hudCfg.showCurrent) { updateHud(hudCfg.copy(showCurrent = !hudCfg.showCurrent)) }
+                    HudToggleChip("Biểu đồ FPS", hudCfg.showSparkline) { updateHud(hudCfg.copy(showSparkline = !hudCfg.showSparkline)) }
+                    HudToggleChip("% CPU", hudCfg.showCpu) { updateHud(hudCfg.copy(showCpu = !hudCfg.showCpu)) }
+                    HudToggleChip("°C CPU", hudCfg.showCpuTemp) { updateHud(hudCfg.copy(showCpuTemp = !hudCfg.showCpuTemp)) }
+                    HudToggleChip("% GPU", hudCfg.showGpu) { updateHud(hudCfg.copy(showGpu = !hudCfg.showGpu)) }
+                    HudToggleChip("°C GPU", hudCfg.showGpuTemp) { updateHud(hudCfg.copy(showGpuTemp = !hudCfg.showGpuTemp)) }
+                    HudToggleChip("% RAM", hudCfg.showRam) { updateHud(hudCfg.copy(showRam = !hudCfg.showRam)) }
+                    HudToggleChip("% Pin", hudCfg.showBatPercent) { updateHud(hudCfg.copy(showBatPercent = !hudCfg.showBatPercent)) }
+                    HudToggleChip("°C Pin", hudCfg.showBatTemp) { updateHud(hudCfg.copy(showBatTemp = !hudCfg.showBatTemp)) }
                     HudToggleChip("Công suất W", hudCfg.showPowerW) { updateHud(hudCfg.copy(showPowerW = !hudCfg.showPowerW)) }
+                    HudToggleChip("Dòng mA", hudCfg.showCurrent) { updateHud(hudCfg.copy(showCurrent = !hudCfg.showCurrent)) }
+                    HudToggleChip("Frame Time", hudCfg.showFrameTime) { updateHud(hudCfg.copy(showFrameTime = !hudCfg.showFrameTime)) }
                     HudToggleChip("Mạng KB/s", hudCfg.showNetSpeed) { updateHud(hudCfg.copy(showNetSpeed = !hudCfg.showNetSpeed)) }
                     HudToggleChip("Đồng hồ trận", hudCfg.showMatchTimer) { updateHud(hudCfg.copy(showMatchTimer = !hudCfg.showMatchTimer)) }
-                    HudToggleChip("Cảnh báo Throttle", hudCfg.showThrottleBadge) { updateHud(hudCfg.copy(showThrottleBadge = !hudCfg.showThrottleBadge)) }
+                    HudToggleChip("Cảnh báo nhiệt", hudCfg.showThrottleBadge) { updateHud(hudCfg.copy(showThrottleBadge = !hudCfg.showThrottleBadge)) }
                     HudToggleChip("Tâm ngắm ảo", hudCfg.crosshairEnabled) { updateHud(hudCfg.copy(crosshairEnabled = !hudCfg.crosshairEnabled)) }
                 }
 
@@ -749,7 +726,7 @@ fun HardwareTestTab(currentBatPercent: Int = 0, state: DeviceDashboardState? = n
                 Slider(
                     value = hudCfg.textSizeSp,
                     onValueChange = { updateHud(hudCfg.copy(textSizeSp = it)) },
-                    valueRange = 9.5f..15.5f,
+                    valueRange = 7.5f..13.0f,
                     colors = SliderDefaults.colors(thumbColor = CyanAccent, activeTrackColor = CyanAccent)
                 )
 

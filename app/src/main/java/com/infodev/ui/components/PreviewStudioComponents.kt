@@ -3,6 +3,7 @@ package com.infodev.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,6 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
@@ -32,14 +36,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infodev.data.AppConfig
 import com.infodev.data.FloatingHudConfig
+import com.infodev.data.HudPillFormatter
+import com.infodev.data.HudValueTone
 import com.infodev.model.DeviceDashboardState
 import com.infodev.ui.theme.AmberAccent
 import com.infodev.ui.theme.CyanAccent
 import com.infodev.ui.theme.EmeraldAccent
 import com.infodev.ui.theme.RoseAccent
-import com.infodev.ui.theme.VioletAccent
 import com.infodev.ui.theme.accentColorForPreset
-import kotlin.math.abs
 
 @Composable
 fun HudLivePreviewBox(
@@ -47,22 +51,25 @@ fun HudLivePreviewBox(
     state: DeviceDashboardState,
     modifier: Modifier = Modifier
 ) {
-    val metrics = buildList {
-        if (hudCfg.showFps) add("FPS ${state.hardware.screenRefreshRateHz}" to EmeraldAccent)
-        if (hudCfg.showFrameTime) add("16.6ms" to CyanAccent)
-        if (hudCfg.showCpu) add("CPU ${state.hardware.cpuLoadPercent}%" to CyanAccent)
-        if (hudCfg.showCpuTemp) {
-            val cTemp = state.thermalZones.firstOrNull { it.type.contains("cpu", true) }?.tempC ?: (state.battery.temperatureC + 4)
-            add("${cTemp.toInt()}°C" to AmberAccent)
-        }
-        if (hudCfg.showGpu) add("GPU 48%" to VioletAccent)
-        if (hudCfg.showRam) add("RAM ${state.hardware.ramPercent}%" to EmeraldAccent)
-        if (hudCfg.showBatTemp) add("Pin ${String.format("%.1f", state.battery.temperatureC)}°C" to AmberAccent)
-        if (hudCfg.showCurrent) add("${state.battery.currentMa}mA" to RoseAccent)
-        if (hudCfg.showPowerW) add("${String.format("%.1f", abs(state.battery.powerW))}W" to AmberAccent)
-        if (hudCfg.showNetSpeed) add("1.2MB/s" to CyanAccent)
-        if (hudCfg.showMatchTimer) add("04:32" to Color.White)
-    }
+    val cpuTemp = state.thermalZones.firstOrNull { it.type.contains("cpu", true) }?.tempC ?: (state.battery.temperatureC + 10.0)
+    val gpuTemp = state.thermalZones.firstOrNull { it.type.contains("gpu", true) }?.tempC ?: (cpuTemp - 4.0)
+    val items = HudPillFormatter.buildSingleRowItems(
+        cfg = hudCfg,
+        cpuPct = state.hardware.cpuLoadPercent,
+        cpuTempC = cpuTemp,
+        gpuPct = 48,
+        gpuTempC = gpuTemp,
+        ramPct = state.hardware.ramPercent,
+        batPct = state.battery.percent,
+        batTempC = state.battery.temperatureC,
+        isCharging = state.battery.isCharging,
+        powerW = state.battery.powerW,
+        currentMa = state.battery.currentMa,
+        frameTimeMs = 16.6,
+        netKbps = 420.0,
+        matchElapsedSec = 272,
+        throttling = false
+    )
 
     val crossColor = runCatching { Color(android.graphics.Color.parseColor(hudCfg.crosshairColorHex)) }
         .getOrDefault(CyanAccent)
@@ -70,7 +77,7 @@ fun HudLivePreviewBox(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(112.dp)
+            .height(92.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(
                 Brush.linearGradient(
@@ -79,39 +86,17 @@ fun HudLivePreviewBox(
             )
             .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
     ) {
-        // Subtle game-horizon grid motif
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            drawLine(
-                color = Color.White.copy(alpha = 0.05f),
-                start = Offset(0f, h * 0.65f),
-                end = Offset(w, h * 0.65f),
-                strokeWidth = 1.dp.toPx()
-            )
-            for (i in 1..4) {
-                val x = w * (i / 5f)
-                drawLine(
-                    color = Color.White.copy(alpha = 0.035f),
-                    start = Offset(x, 0f),
-                    end = Offset(x, h),
-                    strokeWidth = 1.dp.toPx()
-                )
-            }
-        }
-
         Text(
-            text = "LIVE HUD PREVIEW",
-            color = Color.White.copy(alpha = 0.35f),
-            fontSize = 9.sp,
+            text = "XEM TRƯỚC HUD (1 HÀNG)",
+            color = Color.White.copy(alpha = 0.32f),
+            fontSize = 8.5.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(8.dp)
+                .padding(horizontal = 8.dp, vertical = 5.dp)
         )
 
-        // Crosshair preview in center
         if (hudCfg.crosshairEnabled) {
             Canvas(
                 modifier = Modifier
@@ -135,82 +120,133 @@ fun HudLivePreviewBox(
             }
         }
 
-        // Floating HUD pill mock
-        val fontSp = (hudCfg.textSizeSp * 0.85f).coerceIn(8.5f, 12.5f).sp
-        Box(
+        // Ultra-slim single-row capsule pill preview (scrollable horizontally inside preview box)
+        val fontSp = (hudCfg.textSizeSp * 0.94f).coerceIn(7.5f, 12.0f).sp
+        val labelSp = (fontSp.value * 0.80f).sp
+        Row(
             modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(8.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF05080F).copy(alpha = hudCfg.bgAlpha.coerceIn(0.30f, 0.98f)))
-                .border(0.8.dp, CyanAccent.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                .padding(horizontal = 8.dp, vertical = 5.dp)
+                .align(Alignment.CenterStart)
+                .padding(horizontal = 8.dp)
+                .horizontalScroll(rememberScrollState())
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color(0xFF141820).copy(alpha = hudCfg.bgAlpha.coerceIn(0.30f, 0.98f)))
+                .border(0.9.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
+                .padding(horizontal = 7.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                val shown = if (metrics.isEmpty()) listOf("HUD" to CyanAccent) else metrics
-                when (hudCfg.layoutMode) {
-                    "horizontal" -> {
-                        Text(
-                            text = shown.joinToString(" • ") { it.first },
-                            color = Color.White,
-                            fontSize = fontSp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 2
-                        )
+            // Status glowing dot
+            Box(
+                modifier = Modifier
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF22C55E).copy(alpha = 0.30f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(5.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF22C55E))
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+
+            if (hudCfg.showFps) {
+                Text(
+                    text = "${state.hardware.screenRefreshRateHz.coerceAtMost(60)}",
+                    color = Color(0xFFF8FAFC),
+                    fontSize = (fontSp.value * 1.14f).sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Spacer(modifier = Modifier.width(2.dp))
+                Text(
+                    text = "FPS",
+                    color = Color(0xFF94A3B8),
+                    fontSize = (fontSp.value * 0.74f).sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+
+            if (hudCfg.showSparkline) {
+                Spacer(modifier = Modifier.width(4.dp))
+                Canvas(modifier = Modifier.width(34.dp).height(12.dp)) {
+                    val baseY = size.height - 1f
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.22f),
+                        start = Offset(0f, baseY),
+                        end = Offset(size.width, baseY),
+                        strokeWidth = 1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 3f), 0f)
+                    )
+                    val pts = listOf(0.55f, 0.58f, 0.85f, 0.58f, 0.55f, 0.56f, 0.55f)
+                    val p = Path()
+                    pts.forEachIndexed { idx, v ->
+                        val x = idx * (size.width / (pts.size - 1))
+                        val y = (baseY - v * (size.height - 2.dp.toPx())).coerceIn(1f, baseY)
+                        if (idx == 0) p.moveTo(x, y) else p.lineTo(x, y)
                     }
-                    "vertical" -> {
-                        shown.take(4).forEach { (txt, clr) ->
-                            Text(
-                                text = txt,
-                                color = clr,
-                                fontSize = fontSp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                    else -> {
-                        val half = ((shown.size + 1) / 2).coerceAtLeast(1)
-                        val row1 = shown.take(half)
-                        val row2 = shown.drop(half)
-                        Text(
-                            text = row1.joinToString(" • ") { it.first },
-                            color = EmeraldAccent,
-                            fontSize = fontSp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 2
+                    drawPath(p, color = Color(0xFF22C55E), style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round))
+                }
+            }
+
+            if ((hudCfg.showFps || hudCfg.showSparkline) && items.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 5.dp)
+                        .width(1.dp)
+                        .height(10.dp)
+                        .background(Color.White.copy(alpha = 0.20f))
+                )
+            }
+
+            var prevGroup = -1
+            items.forEachIndexed { idx, item ->
+                if (idx > 0) {
+                    if (item.group != prevGroup) {
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 5.dp)
+                                .width(1.dp)
+                                .height(10.dp)
+                                .background(Color.White.copy(alpha = 0.20f))
                         )
-                        if (row2.isNotEmpty()) {
-                            Text(
-                                text = row2.joinToString(" • ") { it.first },
-                                color = Color.White.copy(alpha = 0.88f),
-                                fontSize = fontSp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 2
-                            )
-                        }
+                    } else {
+                        Spacer(modifier = Modifier.width(6.dp))
                     }
                 }
-                if (hudCfg.showSparkline) {
-                    Canvas(
-                        modifier = Modifier
-                            .width(92.dp)
-                            .height(10.dp)
-                    ) {
-                        val pts = listOf(0.45f, 0.72f, 0.58f, 0.84f, 0.76f, 0.90f, 0.80f)
-                        val p = Path()
-                        pts.forEachIndexed { idx, v ->
-                            val x = idx * (size.width / (pts.size - 1))
-                            val y = size.height * (1f - v)
-                            if (idx == 0) p.moveTo(x, y) else p.lineTo(x, y)
-                        }
-                        drawPath(p, color = EmeraldAccent, style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round))
-                    }
+                if (item.label.isNotEmpty()) {
+                    Text(
+                        text = item.label,
+                        color = Color(0xFF94A3B8),
+                        fontSize = labelSp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Spacer(modifier = Modifier.width(2.5.dp))
                 }
+                val vColor = when (item.tone) {
+                    HudValueTone.EMERALD -> Color(0xFF34D399)
+                    HudValueTone.CYAN -> Color(0xFF22D3EE)
+                    HudValueTone.AMBER -> Color(0xFFFBBF24)
+                    HudValueTone.ROSE -> Color(0xFFFB7185)
+                    HudValueTone.NORMAL -> Color(0xFFF8FAFC)
+                }
+                Text(
+                    text = item.value,
+                    color = vColor,
+                    fontSize = fontSp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                prevGroup = item.group
             }
         }
     }
