@@ -721,12 +721,23 @@ fun GpuBenchmarkDialog(
 
     val frameTimesMs = remember { Collections.synchronizedList(mutableListOf<Double>()) }
     var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
-    var extremeMode by remember { mutableStateOf(false) }
+    var loadTier by remember { mutableIntStateOf(1) } // 0: 10× Cao, 1: 30× Nặng, 2: 60× Hủy diệt
     var showFloatingPanel by remember { mutableStateOf(true) }
     var panelOffsetX by remember { mutableFloatStateOf(0f) }
     var panelOffsetY by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(running, durationSec, extremeMode) {
+    val tierLabel = when (loadTier) {
+        0 -> "10×"
+        2 -> "60×"
+        else -> "30×"
+    }
+    val tierAccent = when (loadTier) {
+        0 -> CyanAccent
+        2 -> RoseAccent
+        else -> AmberAccent
+    }
+
+    LaunchedEffect(running, durationSec, loadTier) {
         if (!running) return@LaunchedEffect
         frameTimesMs.clear()
         elapsedSec = 0
@@ -776,13 +787,13 @@ fun GpuBenchmarkDialog(
     ) {
         ConfigureFullscreenDialogWindow()
         Box(modifier = Modifier.fillMaxSize().background(Color(0xFF070B14))) {
-            key(extremeMode) {
+            key(loadTier) {
                 AndroidView(
                     factory = { ctx ->
                         GLSurfaceView(ctx).apply {
                             setEGLContextClientVersion(2)
                             setRenderer(
-                                DiagnosticsEngine.GpuBenchmarkRenderer(extremeMode = extremeMode) { dtMs ->
+                                DiagnosticsEngine.GpuBenchmarkRenderer(loadTier = loadTier) { dtMs ->
                                     if (running) frameTimesMs.add(dtMs)
                                 }
                             )
@@ -808,8 +819,8 @@ fun GpuBenchmarkDialog(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
-                        text = if (running) "GPU 3D ${if (extremeMode) "20×" else "10×"} • ${elapsedSec}s/${durationSec}s" else "Hoàn tất Benchmark GPU",
-                        color = if (extremeMode) RoseAccent else CyanAccent,
+                        text = if (running) "GPU 3D $tierLabel • ${elapsedSec}s/${durationSec}s" else "Hoàn tất Benchmark GPU",
+                        color = tierAccent,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -858,7 +869,7 @@ fun GpuBenchmarkDialog(
                         .offset { IntOffset(panelOffsetX.roundToInt(), panelOffsetY.roundToInt()) }
                         .clip(RoundedCornerShape(18.dp))
                         .background(BentoCardBg.copy(alpha = 0.88f))
-                        .border(1.dp, (if (extremeMode) RoseAccent else CyanAccent).copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                        .border(1.dp, tierAccent.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
                         .pointerInput(Unit) {
                             detectDragGestures { change, dragAmount ->
                                 change.consume()
@@ -905,26 +916,37 @@ fun GpuBenchmarkDialog(
                     }
                     LinearProgressIndicator(
                         progress = { (elapsedSec.toFloat() / durationSec.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                        color = if (extremeMode) RoseAccent else CyanAccent,
+                        color = tierAccent,
                         trackColor = Color.White.copy(alpha = 0.16f),
                         modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp))
                     )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(false to "10× Cao", true to "20× Cực hạn").forEach { (isExt, lbl) ->
-                            val active = extremeMode == isExt
-                            val accent = if (isExt) RoseAccent else CyanAccent
+                        listOf(
+                            Triple(0, "10× Cao", CyanAccent),
+                            Triple(1, "30× Nặng", AmberAccent),
+                            Triple(2, "60× Hủy diệt", RoseAccent)
+                        ).forEach { (tier, lbl, accent) ->
+                            val active = loadTier == tier
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(if (active) accent.copy(alpha = 0.25f) else BentoCardAlt)
                                     .clickable {
-                                        if (extremeMode != isExt) extremeMode = isExt
+                                        if (loadTier != tier) loadTier = tier
                                     }
-                                    .padding(vertical = 8.dp),
+                                    .padding(horizontal = 4.dp, vertical = 8.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(lbl, color = if (active) accent else TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                Text(
+                                    lbl,
+                                    color = if (active) accent else TextPrimary,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }

@@ -558,16 +558,20 @@ object DiagnosticsEngine {
         }
     }
 
-    // --- OpenGL ES 2.0 Heavy 3D GPU Benchmark Renderer (10×–20× Load) ---
+    // --- OpenGL ES 2.0 Flagship Heavy 3D GPU Benchmark Renderer (10× / 30× / 60× Hủy diệt) ---
 
     class GpuBenchmarkRenderer(
-        private val extremeMode: Boolean = false,
+        private val loadTier: Int = 1,
         private val onFrameMs: (Double) -> Unit
     ) : GLSurfaceView.Renderer {
 
-        private val particleCount = 24_000
-        private val knotU = 160
-        private val knotV = 24
+        private val particleCount = when (loadTier) {
+            0 -> 32_000
+            2 -> 64_000
+            else -> 48_000
+        }
+        private val knotU = 200
+        private val knotV = 28
         private val knotVertexCount = knotU * knotV * 6
 
         private var plasmaProgram = 0
@@ -592,7 +596,7 @@ object DiagnosticsEngine {
         private val particleColors: FloatBuffer
 
         init {
-            // Pass 1: full-screen quad for raymarched volumetric FBM plasma shader
+            // Pass 1: full-screen quad for volumetric 3D Gyroid + Fractal Fold + FBM raymarch shader
             quadVertices = allocateBuffer(
                 floatArrayOf(
                     -1f, -1f, 1f, -1f, -1f, 1f,
@@ -600,10 +604,10 @@ object DiagnosticsEngine {
                 )
             )
 
-            // Pass 2: high-poly procedural (p=3, q=2) 3D Torus Knot with analytical normals
+            // Pass 2: ultra-subdivided procedural (p=3, q=2) 3D Torus Knot (11,200 tris per knot)
             val vOut = FloatArray(knotVertexCount * 3)
             val nOut = FloatArray(knotVertexCount * 3)
-            val tubeR = 0.24f
+            val tubeR = 0.23f
             fun knotCenter(u: Double): FloatArray {
                 val p = 3.0
                 val q = 2.0
@@ -623,7 +627,6 @@ object DiagnosticsEngine {
                 val tLen = sqrt((tx * tx + ty * ty + tz * tz).toDouble()).toFloat().coerceAtLeast(1e-5f)
                 tx /= tLen; ty /= tLen; tz /= tLen
 
-                // Build stable orthonormal basis (N, B) around tangent T
                 val upX = 0f; val upY = 0f; val upZ = 1f
                 var bx = ty * upZ - tz * upY
                 var by = tz * upX - tx * upZ
@@ -673,25 +676,25 @@ object DiagnosticsEngine {
             knotVertices = allocateBuffer(vOut)
             knotNormals = allocateBuffer(nOut)
 
-            // Pass 3: 24,000 additive glowing orbiting particles (10× old 2,400)
+            // Pass 3: 32k / 48k / 64k additive glowing orbiting particles
             val rng = Random(2027L)
             val pPos = FloatArray(particleCount * 3)
             val pCol = FloatArray(particleCount * 4)
             for (i in 0 until particleCount) {
                 val theta = rng.nextDouble() * 2.0 * PI
                 val phi = (rng.nextDouble() - 0.5) * PI
-                val radius = 1.65 + rng.nextDouble() * 3.1
+                val radius = 1.55 + rng.nextDouble() * 3.25
                 val cosPhi = kotlin.math.cos(phi)
                 pPos[i * 3] = (radius * cosPhi * kotlin.math.cos(theta)).toFloat()
-                pPos[i * 3 + 1] = (radius * sin(phi)).toFloat() * 0.85f
+                pPos[i * 3 + 1] = (radius * sin(phi)).toFloat() * 0.90f
                 pPos[i * 3 + 2] = (radius * cosPhi * sin(theta)).toFloat()
                 val t = rng.nextFloat()
                 when {
                     t < 0.34f -> { pCol[i * 4] = 0.0f; pCol[i * 4 + 1] = 0.94f; pCol[i * 4 + 2] = 1.0f }
                     t < 0.67f -> { pCol[i * 4] = 1.0f; pCol[i * 4 + 1] = 0.16f; pCol[i * 4 + 2] = 0.52f }
-                    else -> { pCol[i * 4] = 0.62f; pCol[i * 4 + 1] = 0.38f; pCol[i * 4 + 2] = 1.0f }
+                    else -> { pCol[i * 4] = 0.68f; pCol[i * 4 + 1] = 0.36f; pCol[i * 4 + 2] = 1.0f }
                 }
-                pCol[i * 4 + 3] = 0.55f
+                pCol[i * 4 + 3] = 0.42f
             }
             particlePositions = allocateBuffer(pPos)
             particleColors = allocateBuffer(pCol)
@@ -708,8 +711,12 @@ object DiagnosticsEngine {
             GLES20.glEnable(GLES20.GL_DEPTH_TEST)
             GLES20.glEnable(GLES20.GL_BLEND)
 
-            // Volumetric FBM Plasma Shader (14 or 28 raymarch iterations per pixel!)
-            val iters = if (extremeMode) 28 else 14
+            // Volumetric 3D Gyroid + Fractal Fold + FBM Raymarch Shader (24 / 48 / 80 iterations per pixel!)
+            val iters = when (loadTier) {
+                0 -> 24
+                2 -> 80
+                else -> 48
+            }
             val plasmaVs = """
                 attribute vec2 aPos;
                 varying vec2 vUv;
@@ -743,27 +750,40 @@ object DiagnosticsEngine {
                             mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z
                     );
                 }
+                float gyroid(vec3 p) {
+                    return dot(sin(p), cos(p.yzx));
+                }
                 void main() {
                     vec2 uv = vec2(vUv.x * uAspect, vUv.y);
-                    vec3 ro = vec3(0.0, 0.0, uTime * 0.35);
-                    vec3 rd = normalize(vec3(uv, 1.35));
+                    vec3 ro = vec3(sin(uTime * 0.25) * 0.6, cos(uTime * 0.19) * 0.4, uTime * 0.42);
+                    vec3 rd = normalize(vec3(uv, 1.32));
                     vec3 acc = vec3(0.0);
                     float d = 0.0;
+                    float stepLen = ${if (loadTier == 2) "0.095" else if (loadTier == 1) "0.135" else "0.19"};
                     for (int i = 0; i < $iters; i++) {
-                        vec3 p = ro + rd * (0.4 + d);
-                        float n = noise(p * 1.45 + vec3(sin(uTime * 0.2), cos(uTime * 0.17), 0.0));
-                        n += 0.5 * noise(p * 3.1 - uTime * 0.25);
-                        float density = max(0.0, n - 0.62);
-                        vec3 tint = mix(vec3(0.04, 0.36, 0.56), vec3(0.62, 0.08, 0.38), sin(d * 1.6 + uTime * 0.5) * 0.5 + 0.5);
-                        acc += tint * density * 0.11;
-                        d += 0.24;
+                        vec3 p = ro + rd * (0.35 + d);
+                        // Fractal space fold + Gyroid volumetric field
+                        vec3 q = abs(fract(p * 0.48) - 0.5) * 4.2;
+                        float g = abs(gyroid(q + uTime * 0.18));
+                        float fbm = noise(p * 1.55) + 0.5 * noise(p * 3.2 - uTime * 0.22);
+                        ${if (loadTier == 2) "fbm += 0.25 * noise(p * 6.4 + uTime * 0.35);" else ""}
+                        float caustic = exp(-g * 3.6);
+                        float density = max(0.0, fbm - 0.58) * 0.85 + caustic * 0.42;
+                        vec3 tint = mix(
+                            vec3(0.03, 0.46, 0.72),
+                            vec3(0.84, 0.10, 0.46),
+                            sin(d * 2.1 + g + uTime * 0.55) * 0.5 + 0.5
+                        );
+                        acc += tint * density * ${if (loadTier == 2) "0.038" else if (loadTier == 1) "0.056" else "0.088"};
+                        d += stepLen;
                     }
-                    gl_FragColor = vec4(vec3(0.02, 0.03, 0.07) + acc, 1.0);
+                    vec3 tone = acc / (vec3(1.0) + acc * 0.65);
+                    gl_FragColor = vec4(vec3(0.02, 0.03, 0.07) + tone, 1.0);
                 }
             """.trimIndent()
             plasmaProgram = linkProgram(plasmaVs, plasmaFs)
 
-            // Dual-light Blinn-Phong + Fresnel rim shader for high-poly Torus Knots
+            // 4-light orbiting procedural bump-mapped Blinn-Phong + chromatic Fresnel shader
             val knotVs = """
                 uniform mat4 uMVP;
                 uniform mat4 uModel;
@@ -790,22 +810,44 @@ object DiagnosticsEngine {
                 uniform vec3 uRimColor;
                 uniform float uTime;
                 void main() {
-                    vec3 N = normalize(vNormal);
+                    vec3 N0 = normalize(vNormal);
+                    // Procedural 3D micro-bump perturbation for heavy ALU fragment cost
+                    vec3 bump = vec3(
+                        sin(vWorldPos.x * 28.0 + uTime * 2.6) * cos(vWorldPos.y * 24.0),
+                        cos(vWorldPos.y * 28.0 - uTime * 2.1) * sin(vWorldPos.z * 24.0),
+                        sin(vWorldPos.z * 28.0 + uTime * 1.9) * cos(vWorldPos.x * 24.0)
+                    ) * 0.18;
+                    vec3 N = normalize(N0 + bump);
                     vec3 V = normalize(vec3(0.0, 0.4, 5.4) - vWorldPos);
-                    vec3 L1 = normalize(vec3(0.6, 0.8, 0.9));
-                    vec3 L2 = normalize(vec3(-0.7, -0.4, 0.6));
-                    float diff1 = max(dot(N, L1), 0.0);
-                    float diff2 = max(dot(N, L2), 0.0);
-                    vec3 H1 = normalize(L1 + V);
-                    vec3 H2 = normalize(L2 + V);
-                    float spec1 = pow(max(dot(N, H1), 0.0), 42.0);
-                    float spec2 = pow(max(dot(N, H2), 0.0), 28.0);
-                    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.8);
-                    float band = 0.84 + 0.16 * sin(vWorldPos.x * 16.0 + vWorldPos.y * 16.0 + uTime * 3.0);
-                    vec3 col = uBaseColor * band * (0.20 + 0.72 * diff1 + 0.40 * diff2)
-                        + vec3(0.95, 0.98, 1.0) * (spec1 * 0.85 + spec2 * 0.45)
-                        + uRimColor * fresnel * 1.15;
-                    gl_FragColor = vec4(col, 1.0);
+
+                    vec3 L1 = normalize(vec3(sin(uTime * 0.9) * 1.1, 0.85, cos(uTime * 0.9) * 1.1));
+                    vec3 L2 = normalize(vec3(-cos(uTime * 0.7) * 1.1, -0.55, sin(uTime * 0.7) * 1.1));
+                    vec3 L3 = normalize(vec3(0.2, sin(uTime * 1.3) * 1.2, 0.9));
+                    vec3 L4 = normalize(vec3(-0.8, 0.4, -0.7));
+
+                    float d1 = max(dot(N, L1), 0.0);
+                    float d2 = max(dot(N, L2), 0.0);
+                    float d3 = max(dot(N, L3), 0.0);
+                    float d4 = max(dot(N, L4), 0.0);
+
+                    float s1 = pow(max(dot(N, normalize(L1 + V)), 0.0), 56.0);
+                    float s2 = pow(max(dot(N, normalize(L2 + V)), 0.0), 42.0);
+                    float s3 = pow(max(dot(N, normalize(L3 + V)), 0.0), 34.0);
+                    float s4 = pow(max(dot(N, normalize(L4 + V)), 0.0), 28.0);
+
+                    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.6);
+                    vec3 chromRim = vec3(
+                        fresnel * (0.9 + 0.1 * sin(uTime * 2.0)),
+                        fresnel * (0.7 + 0.3 * sin(uTime * 2.0 + 2.1)),
+                        fresnel * (0.85 + 0.15 * sin(uTime * 2.0 + 4.2))
+                    ) * uRimColor * 1.25;
+
+                    float band = 0.78 + 0.22 * sin(vWorldPos.x * 18.0 + vWorldPos.y * 18.0 - uTime * 3.2);
+                    vec3 diff = uBaseColor * band * (0.14 + 0.52 * d1 + 0.34 * d2 + 0.26 * d3 + 0.18 * d4);
+                    vec3 spec = vec3(0.0, 0.95, 1.0) * (s1 * 0.72)
+                        + vec3(1.0, 0.24, 0.62) * (s2 * 0.62)
+                        + vec3(1.0, 1.0, 1.0) * (s3 * 0.50 + s4 * 0.35);
+                    gl_FragColor = vec4(diff + spec + chromRim, 1.0);
                 }
             """.trimIndent()
             knotProgram = linkProgram(knotVs, knotFs)
@@ -855,7 +897,7 @@ object DiagnosticsEngine {
             angle = (angle + 1.05f) % 360f
             timeSec += 0.016f
 
-            // Pass 1: Volumetric Plasma background (depth write off)
+            // Pass 1: Volumetric Gyroid + Fractal FBM Plasma background
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
             GLES20.glDisable(GLES20.GL_DEPTH_TEST)
             GLES20.glDisable(GLES20.GL_BLEND)
@@ -868,7 +910,7 @@ object DiagnosticsEngine {
             GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
             GLES20.glDisableVertexAttribArray(plPos)
 
-            // Pass 2: Nested High-Poly Torus Knots (15,360 tris in 10× / 23,040 tris in 20×)
+            // Pass 2: 3 / 4 / 6 Nested High-Poly Torus Knots (33.6k / 44.8k / 67.2k tris)
             GLES20.glEnable(GLES20.GL_DEPTH_TEST)
             GLES20.glUseProgram(knotProgram)
             val kMvp = GLES20.glGetUniformLocation(knotProgram, "uMVP")
@@ -898,16 +940,25 @@ object DiagnosticsEngine {
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, knotVertexCount)
             }
 
+            // Tier 0 (10×): 3 knots = 33,600 tris
             drawKnot(0.92f, 1.0f, 0.7f, 1.0f, floatArrayOf(0.06f, 0.62f, 0.88f), floatArrayOf(0.0f, 0.95f, 1.0f))
-            drawKnot(0.56f, -1.55f, 0.3f, -0.9f, floatArrayOf(0.86f, 0.14f, 0.45f), floatArrayOf(1.0f, 0.42f, 0.74f))
-            if (extremeMode) {
-                drawKnot(1.26f, 0.6f, -0.8f, 0.5f, floatArrayOf(0.42f, 0.20f, 0.82f), floatArrayOf(0.76f, 0.52f, 1.0f))
+            drawKnot(0.60f, -1.55f, 0.3f, -0.9f, floatArrayOf(0.86f, 0.14f, 0.45f), floatArrayOf(1.0f, 0.42f, 0.74f))
+            drawKnot(1.24f, 0.58f, -0.8f, 0.5f, floatArrayOf(0.42f, 0.20f, 0.82f), floatArrayOf(0.76f, 0.52f, 1.0f))
+
+            // Tier 1 (30×): +1 knot = 44,800 tris
+            if (loadTier >= 1) {
+                drawKnot(0.38f, 2.15f, -0.5f, -0.8f, floatArrayOf(0.10f, 0.82f, 0.56f), floatArrayOf(0.25f, 1.0f, 0.72f))
+            }
+            // Tier 2 (60× Hủy diệt): +2 knots = 67,200 tris
+            if (loadTier >= 2) {
+                drawKnot(1.48f, -0.42f, 0.9f, -0.35f, floatArrayOf(0.96f, 0.56f, 0.08f), floatArrayOf(1.0f, 0.82f, 0.25f))
+                drawKnot(0.78f, -1.18f, -0.4f, 0.95f, floatArrayOf(0.92f, 0.16f, 0.28f), floatArrayOf(1.0f, 0.45f, 0.55f))
             }
 
             GLES20.glDisableVertexAttribArray(kPos)
             GLES20.glDisableVertexAttribArray(kNor)
 
-            // Pass 3: 24,000 Additive Glowing Particles
+            // Pass 3: 32k / 48k / 64k Additive Glowing Particles
             GLES20.glEnable(GLES20.GL_BLEND)
             GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
             GLES20.glDepthMask(false)
