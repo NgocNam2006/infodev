@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infodev.model.HardwareInfo
+import com.infodev.ui.components.AnimatedIntText
 import com.infodev.ui.components.BentoCard
 import com.infodev.ui.components.ChipTag
 import com.infodev.ui.components.FeatureCheckRow
@@ -39,6 +40,7 @@ import com.infodev.ui.theme.AmberAccent
 import com.infodev.ui.theme.BentoCardAlt
 import com.infodev.ui.theme.CyanAccent
 import com.infodev.ui.theme.EmeraldAccent
+import com.infodev.ui.theme.RoseAccent
 import com.infodev.ui.theme.TextPrimary
 import com.infodev.ui.theme.TextSecondary
 import com.infodev.ui.theme.VioletAccent
@@ -120,6 +122,96 @@ fun HardwareTab(hw: HardwareInfo) {
                                 fontSize = 13.sp,
                                 fontFamily = FontFamily.Monospace
                             )
+                        }
+                    }
+                }
+                if (hw.coreFreqs.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(BentoCardAlt)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Text(
+                            "NHỊP TIM TỪNG LÕI CPU (LIVE)",
+                            color = TextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        val coreMeta = hw.clusters.flatMap { cl ->
+                            List(cl.coreCount) { Triple(cl.name, cl.maxMhz.coerceAtLeast(1), Color(cl.colorHex)) }
+                        }
+                        hw.coreFreqs.forEachIndexed { idx, core ->
+                            val (clName, maxMhz, clColor) = coreMeta.getOrElse(idx) {
+                                Triple("Core", (hw.coreFreqs.maxOfOrNull { it.currentMhz } ?: 2000).coerceAtLeast(1), CyanAccent)
+                            }
+                            val frac = (core.currentMhz.toFloat() / maxMhz.toFloat()).coerceIn(0f, 1f)
+                            val isSleep = core.currentMhz <= 0
+                            val isMax = !isSleep && frac >= 0.95f
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "C${core.coreIndex}",
+                                    color = TextPrimary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    modifier = Modifier.width(24.dp),
+                                    maxLines = 1
+                                )
+                                Box(modifier = Modifier.weight(1f)) {
+                                    UsageBar(
+                                        usedFraction = frac,
+                                        barColor = if (isMax) RoseAccent else clColor,
+                                        height = 7.dp
+                                    )
+                                }
+                                if (isSleep) {
+                                    Text(
+                                        text = "SLEEP",
+                                        color = TextSecondary,
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.width(64.dp)
+                                    )
+                                } else {
+                                    AnimatedIntText(
+                                        value = core.currentMhz,
+                                        suffix = " MHz",
+                                        color = if (isMax) RoseAccent else clColor,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.width(64.dp)
+                                    )
+                                }
+                                if (isMax) {
+                                    Text(
+                                        text = "MAX",
+                                        color = RoseAccent,
+                                        fontSize = 8.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                } else {
+                                    Text(
+                                        text = clName.take(5),
+                                        color = TextSecondary,
+                                        fontSize = 9.sp,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
                         }
                     }
                 }

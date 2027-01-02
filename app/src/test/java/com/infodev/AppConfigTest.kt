@@ -16,6 +16,13 @@ class AppConfigTest {
         assertFalse(cfg.reduceMotion)
         assertEquals("vi", cfg.language)
         assertEquals(92, cfg.widgetBgAlpha)
+        assertEquals("dark", cfg.themeMode)
+        assertEquals("bento", cfg.uiStyle)
+        assertFalse(cfg.useDynamicColor)
+        assertEquals(true, cfg.showBottomNavBar)
+        assertFalse(cfg.compactDashboard)
+        assertFalse(cfg.gameHubGridMode)
+        assertEquals("hero,ram_storage,cpu,bat_net,disp_apps,jumps", cfg.dashboardCardOrder)
     }
 
     @Test

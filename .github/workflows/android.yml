@@ -55,27 +55,37 @@ jobs:
       - name: Run Unit Tests & Build Signed Release APK
         run: |
           gradle testDebugUnitTest assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk InfoDev-v1.0.2.apk
+          cp app/build/outputs/apk/release/app-release.apk InfoDev-v1.1.0.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: InfoDev-v1.0.2-apk
-          path: InfoDev-v1.0.2.apk
+          name: InfoDev-v1.1.0-apk
+          path: InfoDev-v1.1.0.apk
 
       - name: Create GitHub Official Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: false
-          name: "InfoDev v1.0.2"
+          name: "InfoDev v1.1.0 (Bento 3.0 UI Overhaul)"
           body: |
-            ### 🔍 InfoDev v1.0.2 — Search & Real App Icons
-            1. **Thêm tìm kiếm trong trình chọn Game (`Chọn danh sách Game`)**:
-               - Lọc nhanh tức thì theo tên game/ứng dụng hoặc tên gói (`packageName`), hữu ích khi duyệt toàn bộ danh sách ứng dụng.
-            2. **Hiển thị Icon ứng dụng thật (Đồng bộ toàn app)**:
-               - **Tab `Ứng dụng`**: Hiển thị icon thật của từng ứng dụng (cả ứng dụng người dùng và ứng dụng hệ thống) với bộ nhớ đệm LRU mượt mà.
-               - **Danh sách chọn Game (`Game Hub`)**: Hiển thị icon thật cạnh tên ứng dụng giúp nhận diện nhanh hơn.
-          files: InfoDev-v1.0.2.apk
+            ### ✨ InfoDev v1.1.0 — Đại tu Giao diện Bento 3.0 & Tương tác Cao cấp
+            1. **Theme Engine 3.0 & Phong cách Thẻ**:
+               - Chọn **3 chế độ màu**: `Tối`, `Sáng (Light Mode)`, `Theo hệ thống` + **Material You (Monet)** trên Android 12+.
+               - Chọn **3 phong cách thẻ**: `Bento 3.0`, `Kính mờ (Glassmorphism)`, `Cyber Dot-Matrix`.
+            2. **Điều hướng & Chuyển động mới**:
+               - **TopBar tự thu gọn** khi cuộn + **Thanh điều hướng nổi (Floating Pill Bar)** 1 tay (tùy chọn bật/tắt).
+               - **Pull-to-Refresh**, chuyển tab động, **Animated Number Counter**, **Shimmer Loading** và phản hồi rung **Haptic Feedback**.
+            3. **Trực quan hóa Dữ liệu & Tương tác**:
+               - **Tổng quan**: Thẻ **Hộ chiếu thiết bị (Device Passport)** với 4 vòng đo nhanh (`CPU/RAM/Pin/Nhiệt`), chế độ **Gọn / Đầy đủ** & **Tùy biến ẩn/hiện/sắp xếp thẻ**.
+               - **Phần cứng**: **Nhịp tim từng lõi CPU (Live Core Bars)** tách màu theo cụm nhân (`SLEEP` / `MAX`).
+               - **Giám sát, Pin & Cảm biến**: **Biểu đồ tương tác chạm-kéo** hiện giá trị chính xác + **Bản đồ Nhiệt độ Trực quan (Thermal Heatmap)**.
+               - **Máy ảnh**: Thanh chọn ống kính **`0.6x • 1x • 2x • Selfie • Tất cả`**.
+               - **Ứng dụng**: **Bottom Sheet Chi tiết** (Icon lớn, Min/Target SDK, SHA-256, Quyền nhạy cảm, **Mở App / Xuất APK**).
+            4. **Game Hub, HUD & Widget Live Preview Studio**:
+               - Nút chuyển đổi **Banner rộng / Lưới 2 cột** trong Game Hub + chỉnh **Căn vị trí ảnh (`Trên/Giữa/Dưới`)** và **Độ tối lớp phủ**.
+               - **Live Preview** trực tiếp cho cả **Cửa sổ nổi HUD** và **Glance Widget** ngay trong app.
+          files: InfoDev-v1.1.0.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

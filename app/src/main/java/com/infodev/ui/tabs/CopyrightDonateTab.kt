@@ -66,9 +66,11 @@ import com.infodev.R
 import com.infodev.data.AppPrefs
 import com.infodev.data.OtaReleaseInfo
 import com.infodev.data.OtaUpdater
+import com.infodev.model.DeviceDashboardState
 import com.infodev.ui.components.BentoCard
 import com.infodev.ui.components.OtaUpdateDialog
 import com.infodev.ui.components.TelemetryRow
+import com.infodev.ui.components.WidgetLivePreviewCard
 import com.infodev.ui.theme.BentoCardAlt
 import com.infodev.ui.theme.CyanAccent
 import com.infodev.ui.theme.EmeraldAccent
@@ -83,7 +85,7 @@ import java.io.File
 import java.io.FileOutputStream
 
 @Composable
-fun CopyrightDonateTab() {
+fun CopyrightDonateTab(state: DeviceDashboardState = DeviceDashboardState()) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val appCfg by AppPrefs.state.collectAsState()
@@ -99,13 +101,71 @@ fun CopyrightDonateTab() {
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 0. Personalization, Theme Engine & Widget Builder (v1.0)
+        // 0. Personalization, Theme Engine 3.0 & Widget Studio (v1.1)
         item {
             BentoCard(
-                title = AppPrefs.tr("Tùy biến Giao diện & Widget", "Theme & Widget Studio"),
+                title = AppPrefs.tr("Giao diện & Widget Studio", "Theme & Widget Studio"),
                 accent = CyanAccent,
-                badge = "Bento 2.0"
+                badge = "Bento 3.0"
             ) {
+                Text(
+                    text = AppPrefs.tr("Chế độ màu", "Theme Mode"),
+                    color = TextSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        "dark" to AppPrefs.tr("Tối", "Dark"),
+                        "light" to AppPrefs.tr("Sáng", "Light"),
+                        "system" to AppPrefs.tr("Hệ thống", "System")
+                    ).forEach { (key, lbl) ->
+                        val active = appCfg.themeMode == key
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (active) CyanAccent.copy(alpha = 0.22f) else BentoCardAlt)
+                                .clickable { AppPrefs.save(context, appCfg.copy(themeMode = key)) }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(lbl, color = if (active) CyanAccent else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = AppPrefs.tr("Phong cách thẻ (UI Style)", "Card UI Style"),
+                    color = TextSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        "bento" to "Bento 3.0",
+                        "glass" to AppPrefs.tr("Kính mờ", "Glass"),
+                        "cyber" to "Cyber"
+                    ).forEach { (key, lbl) ->
+                        val active = appCfg.uiStyle == key
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (active) VioletAccent.copy(alpha = 0.22f) else BentoCardAlt)
+                                .clickable { AppPrefs.save(context, appCfg.copy(uiStyle = key)) }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(lbl, color = if (active) VioletAccent else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = AppPrefs.tr("Màu chủ đạo (Accent)", "Accent Color"),
                     color = TextSecondary,
@@ -120,42 +180,44 @@ fun CopyrightDonateTab() {
                         Triple("violet", "Violet", Color(0xFFA855F7)),
                         Triple("emerald", "Emerald", Color(0xFF10B981))
                     ).forEach { (key, lbl, clr) ->
-                        val active = appCfg.accentPreset == key
+                        val active = !appCfg.useDynamicColor && appCfg.accentPreset == key
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(if (active) clr.copy(alpha = 0.24f) else BentoCardAlt)
-                                .clickable { AppPrefs.save(context, appCfg.copy(accentPreset = key)) }
+                                .clickable { AppPrefs.save(context, appCfg.copy(accentPreset = key, useDynamicColor = false)) }
                                 .padding(vertical = 7.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(lbl, color = if (active) clr else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(lbl, color = if (active) clr else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = AppPrefs.tr("Giảm hiệu ứng chuyển động", "Reduce Motion"),
-                        color = TextPrimary,
-                        fontSize = 12.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(end = 8.dp)
-                    )
-                    Switch(
-                        checked = appCfg.reduceMotion,
-                        onCheckedChange = { checked ->
-                            AppPrefs.save(context, appCfg.copy(reduceMotion = checked))
-                        },
-                        colors = SwitchDefaults.colors(checkedThumbColor = CyanAccent, checkedTrackColor = CyanAccent.copy(alpha = 0.3f))
-                    )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = AppPrefs.tr("Material You (Màu theo hình nền)", "Material You Dynamic Color"),
+                            color = TextPrimary,
+                            fontSize = 12.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
+                        Switch(
+                            checked = appCfg.useDynamicColor,
+                            onCheckedChange = { checked ->
+                                AppPrefs.save(context, appCfg.copy(useDynamicColor = checked))
+                            },
+                            colors = SwitchDefaults.colors(checkedThumbColor = CyanAccent, checkedTrackColor = CyanAccent.copy(alpha = 0.3f))
+                        )
+                    }
                 }
 
                 Row(
@@ -176,6 +238,28 @@ fun CopyrightDonateTab() {
                         onCheckedChange = { checked ->
                             AppPrefs.save(context, appCfg.copy(amoledPureBlack = checked))
                             scope.launch { refreshAllInfoDevWidgets(context) }
+                        },
+                        colors = SwitchDefaults.colors(checkedThumbColor = CyanAccent, checkedTrackColor = CyanAccent.copy(alpha = 0.3f))
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = AppPrefs.tr("Thanh điều hướng nổi (Bottom Bar)", "Floating Bottom Pill Bar"),
+                        color = TextPrimary,
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    )
+                    Switch(
+                        checked = appCfg.showBottomNavBar,
+                        onCheckedChange = { checked ->
+                            AppPrefs.save(context, appCfg.copy(showBottomNavBar = checked))
                         },
                         colors = SwitchDefaults.colors(checkedThumbColor = CyanAccent, checkedTrackColor = CyanAccent.copy(alpha = 0.3f))
                     )
@@ -226,12 +310,14 @@ fun CopyrightDonateTab() {
                                     .clickable { AppPrefs.save(context, appCfg.copy(language = code)) }
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
-                                Text(lbl, color = if (active) CyanAccent else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text(lbl, color = if (active) CyanAccent else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
                         }
                     }
                 }
 
+                Spacer(modifier = Modifier.height(10.dp))
+                WidgetLivePreviewCard(appCfg = appCfg, state = state)
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(
@@ -256,7 +342,7 @@ fun CopyrightDonateTab() {
 
         // 1. Copyright & Author Card
         item {
-            BentoCard(title = AppPrefs.tr("Bản quyền & Tác giả", "Copyright & Author"), accent = CyanAccent, badge = "v1.0.2") {
+            BentoCard(title = AppPrefs.tr("Bản quyền & Tác giả", "Copyright & Author"), accent = CyanAccent, badge = "v1.1.0") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
@@ -276,7 +362,7 @@ fun CopyrightDonateTab() {
                 Spacer(modifier = Modifier.height(12.dp))
                 TelemetryRow(AppPrefs.tr("Tác giả", "Author"), "Hồ Ngọc Nam (NgocNam2006)")
                 TelemetryRow("Package ID", "com.infodev")
-                TelemetryRow(AppPrefs.tr("Phiên bản", "Version"), "1.0.2 (Game Hub Icons & Search)")
+                TelemetryRow(AppPrefs.tr("Phiên bản", "Version"), "1.1.0 (Bento 3.0 UI Overhaul)")
                 TelemetryRow(AppPrefs.tr("Giấy phép", "License"), "MIT License (App & Web)")
                 TelemetryRow(AppPrefs.tr("Nền tảng", "Stack"), "Kotlin • Jetpack Compose • Glance")
                 TelemetryRow("Website", "ngocnam2006.github.io/infodev", CyanAccent)

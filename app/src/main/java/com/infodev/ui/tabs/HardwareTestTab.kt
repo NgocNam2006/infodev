@@ -87,6 +87,7 @@ import com.infodev.data.HardwareCollector
 import com.infodev.model.DeviceDashboardState
 import com.infodev.service.FloatingMonitorService
 import com.infodev.ui.components.BentoCard
+import com.infodev.ui.components.HudLivePreviewBox
 import com.infodev.ui.components.NeonWaveformChart
 import com.infodev.ui.components.TelemetryRow
 import com.infodev.ui.components.UsedPhoneInspectorDialog
@@ -446,7 +447,11 @@ fun HardwareTestTab(currentBatPercent: Int = 0, state: DeviceDashboardState? = n
                     color = TextSecondary,
                     fontSize = 12.sp
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+                if (state != null) {
+                    HudLivePreviewBox(hudCfg = hudCfg, state = state)
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = {

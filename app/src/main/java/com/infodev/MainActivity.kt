@@ -10,6 +10,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,7 +37,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -48,6 +57,7 @@ import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,6 +68,7 @@ import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -71,8 +82,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -106,6 +123,7 @@ import com.infodev.ui.theme.BentoBorder
 import com.infodev.ui.theme.BentoCardBg
 import com.infodev.ui.theme.CyanAccent
 import com.infodev.ui.theme.EmeraldAccent
+import com.infodev.ui.theme.IsLightTheme
 import com.infodev.ui.theme.ObsidianBg
 import com.infodev.ui.theme.RoseAccent
 import com.infodev.ui.theme.TextPrimary
@@ -124,6 +142,21 @@ class MainActivity : ComponentActivity() {
         setContent {
             val appCfg by AppPrefs.state.collectAsState()
             ThongTinThietBiTheme(appConfig = appCfg) {
+                val light = IsLightTheme
+                LaunchedEffect(light) {
+                    enableEdgeToEdge(
+                        statusBarStyle = if (light) {
+                            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                        } else {
+                            SystemBarStyle.dark(Color.TRANSPARENT)
+                        },
+                        navigationBarStyle = if (light) {
+                            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                        } else {
+                            SystemBarStyle.dark(Color.TRANSPARENT)
+                        }
+                    )
+                }
                 MainScreen()
             }
         }
@@ -132,17 +165,35 @@ class MainActivity : ComponentActivity() {
 
 private data class DrawerNavItem(val label: String, val icon: ImageVector, val topBarTitle: String = label.substringBefore(" ("))
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(vm: DeviceViewModel = viewModel()) {
     val state by vm.state.collectAsState()
+    val isRefreshing by vm.isRefreshing.collectAsState()
     val appCfg by AppPrefs.state.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
     var selectedTab by remember { mutableIntStateOf(0) }
+    var topBarCollapsed by remember { mutableStateOf(false) }
     var otaRelease by remember { mutableStateOf<OtaReleaseInfo?>(null) }
     var showOtaDialog by remember { mutableStateOf(false) }
+
+    val collapseConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -14f && !topBarCollapsed) topBarCollapsed = true
+                else if (available.y > 14f && topBarCollapsed) topBarCollapsed = false
+                return Offset.Zero
+            }
+        }
+    }
+
+    LaunchedEffect(selectedTab) {
+        topBarCollapsed = false
+    }
 
     LaunchedEffect(Unit) {
         if (!GameSpaceOverlayService.isRunning && !AutoGameWatcherService.isRunning) {
@@ -179,7 +230,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
             DrawerNavItem("Tests & HUD", Icons.Outlined.Build, "Tests & HUD"),
             DrawerNavItem("Game Hub", Icons.Outlined.SportsEsports, "Game Hub"),
             DrawerNavItem("System & ROM", Icons.Outlined.SettingsSuggest, "System"),
-            DrawerNavItem("Settings & Info", Icons.Outlined.Copyright, "Settings & v1.0")
+            DrawerNavItem("Settings & Info", Icons.Outlined.Copyright, "Settings & v1.1")
         )
     } else {
         listOf(
@@ -194,7 +245,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
             DrawerNavItem("Kiểm tra & Cửa sổ nổi", Icons.Outlined.Build, "Kiểm tra & HUD"),
             DrawerNavItem("Game Hub & Benchmark", Icons.Outlined.SportsEsports, "Game Hub"),
             DrawerNavItem("Hệ thống & ROM", Icons.Outlined.SettingsSuggest, "Hệ thống"),
-            DrawerNavItem("Cài đặt & Bản quyền", Icons.Outlined.Copyright, "Cài đặt & v1.0")
+            DrawerNavItem("Cài đặt & Bản quyền", Icons.Outlined.Copyright, "Cài đặt & v1.1")
         )
     }
 
@@ -211,6 +262,13 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
             perms.add(Manifest.permission.BLUETOOTH_CONNECT)
         }
         permissionLauncher.launch(perms.toTypedArray())
+    }
+
+    fun selectTab(idx: Int) {
+        if (selectedTab != idx) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            selectedTab = idx
+        }
     }
 
     ModalNavigationDrawer(
@@ -242,11 +300,13 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                             ) {
                                 Text(
-                                    text = "v1.0.2",
+                                    text = "v1.1.0",
                                     color = EmeraldAccent,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
@@ -256,7 +316,9 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                             text = state.system.deviceDisplayName.ifEmpty { "Thông tin thiết bị" },
                             color = CyanAccent,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
@@ -268,7 +330,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                         NavigationDrawerItem(
                             selected = selected,
                             onClick = {
-                                selectedTab = idx
+                                selectTab(idx)
                                 scope.launch { drawerState.close() }
                             },
                             icon = {
@@ -282,7 +344,9 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 Text(
                                     text = item.label,
                                     fontSize = 14.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             },
                             colors = NavigationDrawerItemDefaults.colors(
@@ -312,7 +376,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = 12.dp, vertical = if (topBarCollapsed) 6.dp else 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -321,7 +385,10 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                             modifier = Modifier.weight(1f)
                         ) {
                             IconButton(
-                                onClick = { scope.launch { drawerState.open() } },
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    scope.launch { drawerState.open() }
+                                },
                                 modifier = Modifier.size(38.dp)
                             ) {
                                 Icon(
@@ -350,7 +417,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                         border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f))
                                     ) {
                                         Text(
-                                            text = "v1.0.2",
+                                            text = "v1.1.0",
                                             color = EmeraldAccent,
                                             fontSize = 10.sp,
                                             fontFamily = FontFamily.Monospace,
@@ -361,13 +428,21 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                         )
                                     }
                                 }
-                                Text(
-                                    text = state.system.deviceDisplayName.ifEmpty { "Đang đọc thiết bị..." },
-                                    color = TextSecondary,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                AnimatedVisibility(
+                                    visible = !topBarCollapsed || appCfg.reduceMotion,
+                                    enter = expandVertically() + fadeIn(),
+                                    exit = shrinkVertically() + fadeOut()
+                                ) {
+                                    if (!topBarCollapsed) {
+                                        Text(
+                                            text = state.system.deviceDisplayName.ifEmpty { "Đang đọc thiết bị..." },
+                                            color = TextSecondary,
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -398,7 +473,9 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                             color = EmeraldAccent,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
-                                            fontFamily = FontFamily.Monospace
+                                            fontFamily = FontFamily.Monospace,
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
                                     }
                                 }
@@ -418,7 +495,7 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                 shape = RoundedCornerShape(50),
                                 color = RoseAccent.copy(alpha = 0.14f),
                                 border = BorderStroke(1.dp, RoseAccent.copy(alpha = 0.4f)),
-                                modifier = Modifier.clickable { selectedTab = 11 }
+                                modifier = Modifier.clickable { selectTab(11) }
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -435,7 +512,9 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                                         text = "Donate",
                                         color = RoseAccent,
                                         fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
@@ -449,20 +528,151 @@ fun MainScreen(vm: DeviceViewModel = viewModel()) {
                     .fillMaxSize()
                     .padding(innerPadding)
                     .navigationBarsPadding()
+                    .nestedScroll(collapseConnection)
             ) {
-                when (selectedTab) {
-                    0 -> DashboardTab(state) { navTarget, _ -> selectedTab = navTarget }
-                    1 -> HardwareTab(state.hardware)
-                    2 -> SystemMonitorTab(state)
-                    3 -> BatteryTab(state.battery, state.currentHistory)
-                    4 -> NetworkTab(state.network)
-                    5 -> SensorsTab(state.sensors, state.thermalZones, state.sensorLiveValues)
-                    6 -> CameraTab(state.cameras)
-                    7 -> AppsTab(state.installedApps, state.appCounts)
-                    8 -> HardwareTestTab(currentBatPercent = state.battery.percent, state = state)
-                    9 -> GameHubTab(state)
-                    10 -> SystemTab(state.system, onExportSpecCard = { SpecCardExporter.exportAndShare(context, state) })
-                    11 -> CopyrightDonateTab()
+                PullToRefreshBox(
+                    isRefreshing = isRefreshing,
+                    onRefresh = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        vm.forceRefresh()
+                    },
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    val bottomSpace = if (appCfg.showBottomNavBar) 72.dp else 0.dp
+                    AnimatedContent(
+                        targetState = selectedTab,
+                        transitionSpec = {
+                            if (appCfg.reduceMotion) {
+                                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                            } else {
+                                val dir = if (targetState >= initialState) 1 else -1
+                                (fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 14 * dir }) togetherWith
+                                    (fadeOut(tween(150)) + slideOutHorizontally(tween(150)) { -it / 18 * dir })
+                            }
+                        },
+                        label = "tabTransition",
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(bottom = bottomSpace)
+                    ) { tab ->
+                        when (tab) {
+                            0 -> DashboardTab(state) { navTarget, _ -> selectTab(navTarget) }
+                            1 -> HardwareTab(state.hardware)
+                            2 -> SystemMonitorTab(state)
+                            3 -> BatteryTab(state.battery, state.currentHistory, state.thermalZones)
+                            4 -> NetworkTab(state.network)
+                            5 -> SensorsTab(state.sensors, state.thermalZones, state.sensorLiveValues, state.battery.temperatureC)
+                            6 -> CameraTab(state.cameras)
+                            7 -> AppsTab(state.installedApps, state.appCounts)
+                            8 -> HardwareTestTab(currentBatPercent = state.battery.percent, state = state)
+                            9 -> GameHubTab(state)
+                            10 -> SystemTab(state.system, onExportSpecCard = { SpecCardExporter.exportAndShare(context, state) })
+                            11 -> CopyrightDonateTab(state)
+                        }
+                    }
+                }
+
+                // Floating Bottom Pill Navigation Bar
+                if (appCfg.showBottomNavBar) {
+                    FloatingPillBottomBar(
+                        selectedTab = selectedTab,
+                        isEn = isEn,
+                        onSelectTab = { selectTab(it) },
+                        onOpenMenu = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            scope.launch { drawerState.open() }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingPillBottomBar(
+    selectedTab: Int,
+    isEn: Boolean,
+    onSelectTab: (Int) -> Unit,
+    onOpenMenu: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val quickItems = listOf(
+        Triple(0, if (isEn) "Home" else "Tổng quan", Icons.Outlined.Dashboard),
+        Triple(1, if (isEn) "HW" else "Phần cứng", Icons.Outlined.Memory),
+        Triple(2, if (isEn) "Live" else "Giám sát", Icons.Outlined.MonitorHeart),
+        Triple(9, "Game", Icons.Outlined.SportsEsports)
+    )
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(50),
+        color = BentoCardBg.copy(alpha = if (IsLightTheme) 0.94f else 0.92f),
+        border = BorderStroke(1.dp, BentoBorder),
+        shadowElevation = if (IsLightTheme) 8.dp else 12.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            quickItems.forEach { (idx, label, icon) ->
+                val active = selectedTab == idx
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (active) CyanAccent.copy(alpha = 0.16f) else androidx.compose.ui.graphics.Color.Transparent)
+                        .clickable { onSelectTab(idx) }
+                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = label,
+                            tint = if (active) CyanAccent else TextSecondary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                        Text(
+                            text = label,
+                            color = if (active) CyanAccent else TextSecondary,
+                            fontSize = 9.5.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .weight(0.85f)
+                    .clip(RoundedCornerShape(50))
+                    .clickable { onOpenMenu() }
+                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = Icons.Outlined.Menu,
+                        contentDescription = "Menu",
+                        tint = TextSecondary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Text(
+                        text = "Menu",
+                        color = TextSecondary,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
         }

@@ -27,16 +27,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infodev.model.SensorDetail
 import com.infodev.model.ThermalZoneInfo
 import com.infodev.ui.components.BentoCard
-import com.infodev.ui.components.ChipTag
 import com.infodev.ui.components.MonospaceBox
+import com.infodev.ui.components.ShimmerPlaceholderCard
 import com.infodev.ui.components.TelemetryRow
+import com.infodev.ui.components.ThermalHeatmapCard
 import com.infodev.ui.theme.AmberAccent
 import com.infodev.ui.theme.BentoCardAlt
 import com.infodev.ui.theme.CyanAccent
@@ -50,8 +54,10 @@ import com.infodev.ui.theme.VioletAccent
 fun SensorsTab(
     sensors: List<SensorDetail>,
     thermalZones: List<ThermalZoneInfo>,
-    liveValues: Map<Int, List<Float>>
+    liveValues: Map<Int, List<Float>>,
+    batteryTempC: Double = 32.0
 ) {
+    val haptics = LocalHapticFeedback.current
     val filters = listOf("Tất cả", "Nhiệt độ", "Chuyển động", "Môi trường", "Wake-up")
     var selectedFilter by remember { mutableStateOf("Tất cả") }
 
@@ -84,17 +90,35 @@ fun SensorsTab(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(if (active) CyanAccent.copy(alpha = 0.2f) else BentoCardAlt)
-                            .clickable { selectedFilter = f }
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedFilter = f
+                            }
                             .padding(horizontal = 14.dp, vertical = 7.dp)
                     ) {
                         Text(
                             text = f,
                             color = if (active) CyanAccent else TextSecondary,
                             fontSize = 12.sp,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
+            }
+        }
+
+        if (sensors.isEmpty() && thermalZones.isEmpty()) {
+            item { ShimmerPlaceholderCard(height = 170.dp) }
+            item { ShimmerPlaceholderCard(height = 120.dp) }
+            item { ShimmerPlaceholderCard(height = 120.dp) }
+        }
+
+        // Visual Thermal Heatmap Card
+        if (selectedFilter == "Tất cả" || selectedFilter == "Nhiệt độ") {
+            item(key = "thermal_heatmap") {
+                ThermalHeatmapCard(thermalZones = thermalZones, batteryTempC = batteryTempC)
             }
         }
 
@@ -177,6 +201,7 @@ private fun ThermalChip(zone: ThermalZoneInfo, modifier: Modifier = Modifier) {
             color = TextSecondary,
             fontSize = 11.sp,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         Spacer(modifier = Modifier.width(6.dp))
@@ -185,7 +210,9 @@ private fun ThermalChip(zone: ThermalZoneInfo, modifier: Modifier = Modifier) {
             color = tempColor,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }

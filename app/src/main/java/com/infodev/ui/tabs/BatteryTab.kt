@@ -32,10 +32,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infodev.data.AppPrefs
 import com.infodev.model.BatteryInfo
+import com.infodev.model.ThermalZoneInfo
 import com.infodev.ui.components.BentoCard
 import com.infodev.ui.components.NeonWaveformChart
 import com.infodev.ui.components.TelemetryGauge
 import com.infodev.ui.components.TelemetryRow
+import com.infodev.ui.components.ThermalHeatmapCard
 import com.infodev.ui.theme.AmberAccent
 import com.infodev.ui.theme.BentoCardAlt
 import com.infodev.ui.theme.CyanAccent
@@ -46,7 +48,11 @@ import com.infodev.ui.theme.TextSecondary
 import kotlin.math.abs
 
 @Composable
-fun BatteryTab(bat: BatteryInfo, currentHistory: List<Int>) {
+fun BatteryTab(
+    bat: BatteryInfo,
+    currentHistory: List<Int>,
+    thermalZones: List<ThermalZoneInfo> = emptyList()
+) {
     val accent = if (bat.isCharging) EmeraldAccent else AmberAccent
     var chargeWattScaled by remember { mutableStateOf<List<Int>>(emptyList()) }
     var peakSessionW by remember { mutableDoubleStateOf(0.0) }
@@ -131,6 +137,8 @@ fun BatteryTab(bat: BatteryInfo, currentHistory: List<Int>) {
                     values = if (absHist.size >= 2) absHist else listOf(0, abs(bat.currentMa)),
                     maxValue = maxMa,
                     lineColor = accent,
+                    interactive = true,
+                    unit = " mA",
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(75.dp)
@@ -208,6 +216,8 @@ fun BatteryTab(bat: BatteryInfo, currentHistory: List<Int>) {
                         values = if (chargeWattScaled.size >= 2) chargeWattScaled else listOf(0, chargeWattScaled.first()),
                         maxValue = maxChart,
                         lineColor = EmeraldAccent,
+                        interactive = true,
+                        valueFormatter = { String.format("%.1f W", it / 10.0) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(74.dp)
@@ -228,6 +238,16 @@ fun BatteryTab(bat: BatteryInfo, currentHistory: List<Int>) {
                         Text(AppPrefs.tr("Xóa đồ thị phiên sạc", "Reset Curve"), color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
+            }
+        }
+
+        if (thermalZones.isNotEmpty()) {
+            item(key = "bat_thermal_map") {
+                ThermalHeatmapCard(
+                    thermalZones = thermalZones,
+                    batteryTempC = bat.temperatureC,
+                    compact = true
+                )
             }
         }
     }

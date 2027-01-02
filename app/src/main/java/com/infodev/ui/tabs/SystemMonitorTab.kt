@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,6 +39,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -55,6 +61,10 @@ import com.infodev.ui.theme.RoseAccent
 import com.infodev.ui.theme.TextPrimary
 import com.infodev.ui.theme.TextSecondary
 import com.infodev.ui.theme.VioletAccent
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
 
 @Composable
 fun SystemMonitorTab(state: DeviceDashboardState) {
@@ -555,11 +565,36 @@ private fun MonitorChartCard(
     color: Color,
     warningThreshold: Float? = null
 ) {
+    val haptics = LocalHapticFeedback.current
+    var scrubbedIndex by remember { mutableStateOf<Int?>(null) }
+    val timeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+
+    fun nearestIndex(touchX: Float, widthPx: Float): Int? {
+        if (values.size < 2 || timestamps.size != values.size || windowMs <= 0L || widthPx <= 0f) return null
+        val targetMs = windowStartMs + ((touchX / widthPx).coerceIn(0f, 1f) * windowMs).toLong()
+        var best = 0
+        var bestDiff = Long.MAX_VALUE
+        timestamps.forEachIndexed { idx, ts ->
+            val d = abs(ts - targetMs)
+            if (d < bestDiff) {
+                bestDiff = d
+                best = idx
+            }
+        }
+        return best
+    }
+
+    val activeScrubIdx = scrubbedIndex?.takeIf { it in values.indices && it in timestamps.indices }
+    val headerDisplay = if (activeScrubIdx != null) {
+        val vStr = if (unit == "°C" || unit == "W") String.format("%.1f", values[activeScrubIdx]) else values[activeScrubIdx].toInt().toString()
+        "${timeFmt.format(Date(timestamps[activeScrubIdx]))} • $vStr$unit"
+    } else valueText
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = BentoCardBg,
-        border = BorderStroke(1.dp, BentoBorder)
+        border = BorderStroke(1.dp, if (activeScrubIdx != null) color.copy(alpha = 0.55f) else BentoBorder)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -567,13 +602,22 @@ private fun MonitorChartCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Text(
-                    text = valueText,
+                    text = title,
+                    color = TextPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    maxLines = 1
+                )
+                Text(
+                    text = headerDisplay,
                     color = color,
-                    fontSize = 15.sp,
+                    fontSize = if (activeScrubIdx != null) 12.sp else 15.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
@@ -598,6 +642,31 @@ private fun MonitorChartCard(
                         .height(104.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(BentoCardAlt)
+                        .pointerInput(values, timestamps, windowStartMs, windowMs) {
+                            detectTapGestures { offset ->
+                                val idx = nearestIndex(offset.x, size.width.toFloat())
+                                scrubbedIndex = if (scrubbedIndex == idx) null else idx
+                                if (idx != null) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        }
+                        .pointerInput(values, timestamps, windowStartMs, windowMs) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { offset ->
+                                    val idx = nearestIndex(offset.x, size.width.toFloat())
+                                    scrubbedIndex = idx
+                                    if (idx != null) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                },
+                                onHorizontalDrag = { change, _ ->
+                                    val idx = nearestIndex(change.position.x, size.width.toFloat())
+                                    if (idx != null && idx != scrubbedIndex) {
+                                        scrubbedIndex = idx
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                },
+                                onDragEnd = { scrubbedIndex = null },
+                                onDragCancel = { scrubbedIndex = null }
+                            )
+                        }
                         .padding(6.dp)
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
@@ -652,6 +721,21 @@ private fun MonitorChartCard(
                                 color = color,
                                 style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
                             )
+
+                            if (activeScrubIdx != null) {
+                                val sx = (((timestamps[activeScrubIdx] - windowStartMs).toFloat() / windowMs.toFloat()).coerceIn(0f, 1f)) * w
+                                val snorm = ((values[activeScrubIdx] - minVal) / range).coerceIn(0f, 1f)
+                                val sy = h - snorm * h
+                                drawLine(
+                                    color = color.copy(alpha = 0.78f),
+                                    start = Offset(sx, 0f),
+                                    end = Offset(sx, h),
+                                    strokeWidth = 1.4.dp.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f), 0f)
+                                )
+                                drawCircle(color = color.copy(alpha = 0.35f), radius = 8.dp.toPx(), center = Offset(sx, sy))
+                                drawCircle(color = color, radius = 4.dp.toPx(), center = Offset(sx, sy))
+                            }
                         }
                     }
                 }
@@ -664,7 +748,7 @@ private fun MonitorChartCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text("$winLabel trước", color = TextSecondary, fontSize = 10.sp)
-                Text("Bây giờ", color = TextSecondary, fontSize = 10.sp)
+                Text("Chạm kéo xem mốc • Bây giờ", color = TextSecondary, fontSize = 9.5.sp)
             }
         }
     }

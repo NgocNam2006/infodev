@@ -33,6 +33,9 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
     private val _state = MutableStateFlow(DeviceDashboardState())
     val state: StateFlow<DeviceDashboardState> = _state.asStateFlow()
 
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
     private val sensorManager = application.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val liveValues = ConcurrentHashMap<Int, List<Float>>()
     @Volatile
@@ -79,6 +82,64 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application),
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+
+    fun forceRefresh() {
+        if (_isRefreshing.value) return
+        val ctx = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            _isRefreshing.value = true
+            try {
+                if (ShizukuHelper.hasPermission() || ShizukuHelper.hasRootBinary()) {
+                    cachedIds = ShizukuHelper.readElevatedIds()
+                }
+                val cameras = CameraSensorCollector.collectCameras(ctx)
+                val sensors = CameraSensorCollector.collectSensors(ctx)
+                val appCounts = SystemCollector.collectAppCounts(ctx)
+                val installedApps = SystemCollector.collectInstalledApps(ctx)
+                val hardware = HardwareCollector.collect(ctx)
+                val shizukuGranted = ShizukuHelper.hasPermission()
+                val ids = cachedIds
+                val serialReady = !ids?.fastbootSerial.isNullOrBlank()
+                val rawSystem = SystemCollector.collect(ctx)
+                val resolvedActivation = SystemCollector.formatActivationDate(ids?.activationDate)
+                    ?: rawSystem.activationDate.takeIf { it.isNotBlank() }
+                    ?: if (shizukuGranted || serialReady) "Không có trong hệ thống" else "N/A (Bấm cấp Shizuku / Root)"
+                val system = rawSystem.copy(
+                    shizukuGranted = shizukuGranted || serialReady,
+                    fastbootSerial = ids?.fastbootSerial ?: "N/A",
+                    imei1 = ids?.imei1 ?: "N/A",
+                    imei2 = ids?.imei2 ?: "N/A",
+                    deviceSn = ids?.serialNumber ?: if (shizukuGranted || serialReady) "Không thể lấy được thông tin" else "N/A",
+                    activationDate = resolvedActivation,
+                    selinuxStatus = ids?.selinuxMode ?: rawSystem.selinuxStatus,
+                    rootModules = ids?.rootModules ?: emptyList()
+                )
+                val battery = BatteryNetworkCollector.collectBattery(
+                    context = ctx,
+                    elevatedChargeFullMah = ids?.batteryChargeFullMah,
+                    elevatedDesignMah = ids?.batteryDesignMah,
+                    elevatedCycleCount = ids?.batteryCycleCount
+                )
+                val network = BatteryNetworkCollector.collectNetwork(ctx)
+                val thermalZones = CameraSensorCollector.collectThermalZones(battery.temperatureC)
+                val prev = _state.value
+                _state.value = prev.copy(
+                    hardware = hardware,
+                    system = system,
+                    battery = battery,
+                    network = network,
+                    cameras = cameras,
+                    sensors = sensors,
+                    thermalZones = thermalZones,
+                    sensorLiveValues = liveValues.toMap(),
+                    appCounts = appCounts,
+                    installedApps = installedApps
+                )
+            } finally {
+                _isRefreshing.value = false
+            }
+        }
+    }
 
     private fun loadStaticAndStartPolling() {
         val ctx = getApplication<Application>()

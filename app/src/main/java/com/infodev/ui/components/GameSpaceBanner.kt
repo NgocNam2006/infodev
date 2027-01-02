@@ -38,6 +38,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +48,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -161,10 +164,12 @@ fun GameSpaceBannerCard(
     ) {
         // 1. Background layer: Uploaded Image / Web Logo Art / Cyber Default Backdrop
         if (bgBitmap != null) {
+            val dim = profile.bgDimAlpha.coerceIn(0.10f, 0.85f)
             Image(
                 bitmap = bgBitmap!!,
                 contentDescription = game.name,
                 contentScale = ContentScale.Crop,
+                alignment = BiasAlignment(0f, profile.bgVerticalBias.coerceIn(-1f, 1f)),
                 modifier = Modifier.fillMaxSize()
             )
             // Moody atmospheric dark wash + cyber contrast gradient
@@ -174,9 +179,9 @@ fun GameSpaceBannerCard(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                Color(0x660D1017),
-                                Color(0x4D0D1017),
-                                Color(0xE60B0D12)
+                                Color(0xFF0D1017).copy(alpha = (dim * 0.85f).coerceIn(0.08f, 0.85f)),
+                                Color(0xFF0D1017).copy(alpha = (dim * 0.65f).coerceIn(0.06f, 0.80f)),
+                                Color(0xFF0B0D12).copy(alpha = (dim + 0.35f).coerceIn(0.45f, 0.96f))
                             )
                         )
                     )
@@ -380,6 +385,204 @@ fun GameSpaceBannerCard(
                         maxLines = 1,
                         softWrap = false
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun GameSpaceGridCard(
+    game: InstalledAppInfo,
+    profile: PerGameProfile,
+    bgRefreshNonce: Int,
+    modifier: Modifier = Modifier,
+    onEditBg: () -> Unit,
+    onEditProfile: () -> Unit,
+    onLaunch: () -> Unit
+) {
+    val context = LocalContext.current
+    val appIcon = rememberAppIconBitmap(game.packageName)
+    var bgBitmap by remember(game.packageName, profile.bgMode, profile.customBgPath, profile.customBgUrl, bgRefreshNonce) {
+        mutableStateOf<ImageBitmap?>(null)
+    }
+
+    LaunchedEffect(game.packageName, profile.bgMode, profile.customBgPath, profile.customBgUrl, bgRefreshNonce) {
+        when (profile.bgMode) {
+            "custom" -> {
+                if (profile.customBgPath.isNotBlank()) {
+                    Thread {
+                        val loaded = GameArtCache.loadCachedBg(profile.customBgPath)
+                        Handler(Looper.getMainLooper()).post { bgBitmap = loaded }
+                    }.start()
+                }
+            }
+            "web" -> {
+                Thread {
+                    val localFirst = GameArtCache.webCacheFile(context, game.packageName)
+                    if (localFirst.exists() && localFirst.length() > 1024L && profile.customBgUrl.isBlank()) {
+                        val cached = GameArtCache.loadCachedBg(localFirst.absolutePath)
+                        if (cached != null) {
+                            Handler(Looper.getMainLooper()).post { bgBitmap = cached }
+                            return@Thread
+                        }
+                    }
+                    val fetchedPath = GameArtCache.fetchAndCacheWebBg(
+                        context = context,
+                        pkg = game.packageName,
+                        appName = game.name,
+                        customUrl = profile.customBgUrl
+                    )
+                    val loaded = fetchedPath?.let { GameArtCache.loadCachedBg(it) }
+                    Handler(Looper.getMainLooper()).post { bgBitmap = loaded }
+                }.start()
+            }
+            else -> bgBitmap = null
+        }
+    }
+
+    val accentColor = when (profile.defaultOverlayMode) {
+        1 -> RoseAccent
+        2 -> VioletAccent
+        else -> CyanAccent
+    }
+    val dim = profile.bgDimAlpha.coerceIn(0.10f, 0.85f)
+
+    Box(
+        modifier = modifier
+            .height(172.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF17191E))
+            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
+            .clickable { onLaunch() }
+    ) {
+        if (bgBitmap != null) {
+            Image(
+                bitmap = bgBitmap!!,
+                contentDescription = game.name,
+                contentScale = ContentScale.Crop,
+                alignment = BiasAlignment(0f, profile.bgVerticalBias.coerceIn(-1f, 1f)),
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xFF0D1017).copy(alpha = (dim * 0.8f).coerceIn(0.08f, 0.85f)),
+                                Color(0xFF0B0D12).copy(alpha = (dim + 0.42f).coerceIn(0.55f, 0.96f))
+                            )
+                        )
+                    )
+            )
+        } else {
+            CyberBackdropCanvas(accentColor = RoseAccent)
+        }
+
+        // Top quick icons
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .padding(8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xAA0B0E14))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = if (profile.refreshRateHz > 0) "${profile.refreshRateHz}Hz" else "Auto",
+                    color = accentColor,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xAA0B0E14))
+                        .clickable { onEditBg() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Outlined.Image, contentDescription = "Nền", tint = Color.White, modifier = Modifier.size(13.dp))
+                }
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xAA0B0E14))
+                        .clickable { onEditProfile() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Outlined.Tune, contentDescription = "Hồ sơ", tint = CyanAccent, modifier = Modifier.size(13.dp))
+                }
+            }
+        }
+
+        // Bottom info + Play
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .padding(9.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (appIcon != null) {
+                    Image(
+                        bitmap = appIcon,
+                        contentDescription = game.name,
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(BentoCardAlt),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Outlined.SportsEsports, contentDescription = null, tint = CyanAccent, modifier = Modifier.size(16.dp))
+                    }
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = game.name,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.18f))
+                    .border(0.8.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(50))
+                    .clickable { onLaunch() }
+                    .padding(vertical = 5.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Text("Chơi", color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -668,7 +871,44 @@ fun GameBgPickerDialog(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+            Text("Căn vị trí ảnh & Độ tối lớp phủ", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(-1f to "Trên", 0f to "Giữa", 1f to "Dưới").forEach { (bias, lbl) ->
+                    val active = kotlin.math.abs(profile.bgVerticalBias - bias) < 0.25f
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (active) CyanAccent.copy(alpha = 0.22f) else BentoCardAlt)
+                            .clickable(enabled = !busy) {
+                                onUpdateProfile(profile.copy(bgVerticalBias = bias), false)
+                            }
+                            .padding(vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(lbl, color = if (active) CyanAccent else TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            var localDim by remember(profile.packageName, profile.bgDimAlpha) { mutableStateOf(profile.bgDimAlpha) }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Độ tối lớp phủ (Dim)", color = TextSecondary, fontSize = 11.sp)
+                Text("${(localDim * 100).toInt()}%", color = CyanAccent, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+            }
+            Slider(
+                value = localDim,
+                onValueChange = { localDim = it.coerceIn(0.10f, 0.85f) },
+                onValueChangeFinished = {
+                    onUpdateProfile(profile.copy(bgDimAlpha = localDim), false)
+                },
+                valueRange = 0.10f..0.85f,
+                colors = SliderDefaults.colors(thumbColor = CyanAccent, activeTrackColor = CyanAccent)
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
             Button(
                 onClick = onDismiss,
                 colors = ButtonDefaults.buttonColors(containerColor = BentoCardAlt, contentColor = TextSecondary),

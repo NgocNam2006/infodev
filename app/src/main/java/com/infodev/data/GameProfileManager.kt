@@ -30,7 +30,9 @@ data class PerGameProfile(
     val defaultOverlayMode: Int = 0, // 0: Balanced, 1: Boost [Shizuku], 2: Ultra [Root]
     val bgMode: String = "web", // "web" (auto play store / iTunes / url), "custom" (gallery upload), "default" (dark cyber)
     val customBgPath: String = "",
-    val customBgUrl: String = ""
+    val customBgUrl: String = "",
+    val bgDimAlpha: Float = 0.45f,
+    val bgVerticalBias: Float = 0f
 )
 
 data class AppStorageBreakdown(
@@ -77,7 +79,9 @@ object GameProfileManager {
                     defaultOverlayMode = o.optInt("defaultOverlayMode", 0).coerceIn(0, 2),
                     bgMode = o.optString("bgMode", "web"),
                     customBgPath = o.optString("customBgPath", ""),
-                    customBgUrl = o.optString("customBgUrl", "")
+                    customBgUrl = o.optString("customBgUrl", ""),
+                    bgDimAlpha = o.optDouble("bgDimAlpha", 0.45).toFloat().coerceIn(0.10f, 0.85f),
+                    bgVerticalBias = o.optDouble("bgVerticalBias", 0.0).toFloat().coerceIn(-1f, 1f)
                 )
             }
         }
@@ -116,6 +120,8 @@ object GameProfileManager {
                 put("bgMode", p.bgMode)
                 put("customBgPath", p.customBgPath)
                 put("customBgUrl", p.customBgUrl)
+                put("bgDimAlpha", p.bgDimAlpha.coerceIn(0.10f, 0.85f).toDouble())
+                put("bgVerticalBias", p.bgVerticalBias.coerceIn(-1f, 1f).toDouble())
             })
         }
         context.getSharedPreferences(PREF_PROFILES, Context.MODE_PRIVATE)

@@ -50,6 +50,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -61,6 +62,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -84,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.infodev.data.AppPrefs
 import com.infodev.data.AppStorageBreakdown
 import com.infodev.data.FloatingHudPrefs
 import com.infodev.data.GameCardExporter
@@ -100,6 +103,8 @@ import com.infodev.service.GameSpaceOverlayService
 import com.infodev.ui.components.BentoCard
 import com.infodev.ui.components.GameBgPickerDialog
 import com.infodev.ui.components.GameSpaceBannerCard
+import com.infodev.ui.components.GameSpaceGridCard
+import com.infodev.ui.components.HudLivePreviewBox
 import com.infodev.ui.components.NeonWaveformChart
 import com.infodev.ui.components.TelemetryRow
 import com.infodev.ui.components.rememberAppIconBitmap
@@ -121,6 +126,7 @@ import java.util.Locale
 @Composable
 fun GameHubTab(state: DeviceDashboardState) {
     val context = LocalContext.current
+    val appCfg by AppPrefs.state.collectAsState()
     var suiteCfg by remember { mutableStateOf(GameSuitePrefs.load(context)) }
     var hudCfg by remember { mutableStateOf(FloatingHudPrefs.load(context)) }
     var profiles by remember { mutableStateOf(GameProfileManager.loadAllProfiles(context)) }
@@ -1085,21 +1091,34 @@ fun GameHubTab(state: DeviceDashboardState) {
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f).padding(end = 8.dp)
                             )
-                            Text(
-                                text = if (dockFilterPkg != null) "Xem tất cả" else "Quản lý",
-                                color = CyanAccent,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        if (dockFilterPkg != null) dockFilterPkg = null
-                                        else showAppPicker = true
-                                    }
-                                    .padding(horizontal = 6.dp, vertical = 3.dp)
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                IconButton(
+                                    onClick = { AppPrefs.save(context, appCfg.copy(gameHubGridMode = !appCfg.gameHubGridMode)) },
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (appCfg.gameHubGridMode) Icons.Outlined.ViewAgenda else Icons.Outlined.GridView,
+                                        contentDescription = "Đổi kiểu hiển thị",
+                                        tint = CyanAccent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Text(
+                                    text = if (dockFilterPkg != null) "Xem tất cả" else "Quản lý",
+                                    color = CyanAccent,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            if (dockFilterPkg != null) dockFilterPkg = null
+                                            else showAppPicker = true
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                                )
+                            }
                         }
                     }
 
@@ -1139,6 +1158,32 @@ fun GameHubTab(state: DeviceDashboardState) {
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text("Không tìm thấy game khớp với \"$searchQuery\"", color = TextSecondary, fontSize = 12.sp)
+                            }
+                        }
+                    } else if (appCfg.gameHubGridMode) {
+                        val rows = displayedLibraryGames.chunked(2)
+                        items(rows.size, key = { "grid_row_$it" }) { rowIdx ->
+                            val pair = rows[rowIdx]
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                pair.forEach { game ->
+                                    val prof = profiles[game.packageName] ?: PerGameProfile(packageName = game.packageName)
+                                    GameSpaceGridCard(
+                                        game = game,
+                                        profile = prof,
+                                        bgRefreshNonce = bgRefreshNonce,
+                                        modifier = Modifier.weight(1f),
+                                        onEditBg = { editingBgGame = game },
+                                        onEditProfile = {
+                                            editingProfilePkg = game.packageName
+                                            editingProfileName = game.name
+                                        },
+                                        onLaunch = { launchGameWithProfile(game, prof) }
+                                    )
+                                }
+                                if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     } else {
@@ -1255,6 +1300,8 @@ fun GameHubTab(state: DeviceDashboardState) {
                             accent = CyanAccent,
                             badge = if (hudCfg.crosshairEnabled) "BẬT" else "TẮT"
                         ) {
+                            HudLivePreviewBox(hudCfg = hudCfg, state = state)
+                            Spacer(modifier = Modifier.height(10.dp))
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -2288,9 +2335,11 @@ fun GameHubTab(state: DeviceDashboardState) {
                                                 values = s.fpsHistory,
                                                 maxValue = (s.fpsHistory.maxOrNull() ?: 60).coerceAtLeast(60).toFloat(),
                                                 lineColor = EmeraldAccent,
+                                                interactive = true,
+                                                unit = " FPS",
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .height(46.dp)
+                                                    .height(48.dp)
                                             )
                                         }
                                     }

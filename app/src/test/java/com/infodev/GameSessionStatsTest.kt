@@ -19,6 +19,8 @@ class GameSessionStatsTest {
         assertEquals("web", p.bgMode)
         assertEquals("", p.customBgPath)
         assertEquals("", p.customBgUrl)
+        assertEquals(0.45f, p.bgDimAlpha, 0.001f)
+        assertEquals(0f, p.bgVerticalBias, 0.001f)
     }
 
     @Test
