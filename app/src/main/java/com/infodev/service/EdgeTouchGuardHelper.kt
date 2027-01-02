@@ -18,7 +18,7 @@ import android.view.WindowManager
  */
 object EdgeTouchGuardHelper {
 
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private val activeViews = mutableListOf<View>()
     @Volatile
     private var activeLevel: Int = -1
