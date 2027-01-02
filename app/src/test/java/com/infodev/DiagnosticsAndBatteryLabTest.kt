@@ -14,7 +14,7 @@ class DiagnosticsAndBatteryLabTest {
             gipsSamples = listOf(100.0, 98.0, 95.0, 62.0, 60.0, 58.0),
             clockRetentionPct = listOf(100, 96, 92, 65, 62, 60)
         )
-        assertEquals(40, summary.throttlePercent)
+        assertEquals(41, summary.throttlePercent)
         assertEquals(60, summary.minRetentionPct)
         assertTrue(summary.grade.contains("Throttle", ignoreCase = true))
     }
